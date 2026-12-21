@@ -160,7 +160,9 @@ class DocumentService:
 
     def can_access(self, tenant_id: str, principal_id: str, document_id: str) -> bool:
         record = self.documents.get((tenant_id, document_id))
-        if record is None:
+        if record is None or record.status in {
+            IngestStatus.DELETING, IngestStatus.DELETED
+        }:
             return False
         if record.visibility == "org_public" or record.owner_id == principal_id:
             return True
