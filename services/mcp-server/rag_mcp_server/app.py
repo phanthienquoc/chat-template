@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -17,6 +18,10 @@ from rag_core.auth.jwt_verifier import JwksUnavailable
 
 class TokenVerifier(Protocol):
     def verify(self, token: str) -> TenantContext: ...
+
+
+class McpSessionManager(Protocol):
+    def run(self) -> Any: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,20 +138,29 @@ def create_mcp_app(
     *,
     verifier: TokenVerifier,
     config: ProtectedResourceConfig,
+    session_manager: McpSessionManager,
 ) -> FastAPI:
-    """Expose RFC 9728 metadata and mount an authenticated Streamable HTTP app.
+    """Expose RFC 9728 metadata and a protected Streamable HTTP MCP endpoint.
 
-    Pass the ASGI app returned by the official MCP SDK's
-    `FastMCP.streamable_http_app()` method. The MCP SDK's lifespan remains the
-    host application's responsibility.
+    The host application owns the SDK session-manager lifespan because ASGI
+    mounted sub-app lifespans are not entered by FastAPI.
     """
-    app = FastAPI()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        async with session_manager.run():
+            yield
+
+    app = FastAPI(lifespan=lifespan)
     authenticated_mcp_app = BearerAuthMiddleware(
         mcp_asgi_app,
         verifier=verifier,
         config=config,
     )
-    app.mount("/mcp", authenticated_mcp_app)
+    # The SDK app already exposes its endpoint at /mcp. Mount at root to avoid
+    # accidentally publishing /mcp/mcp. Metadata is registered before this
+    # catch-all mount and remains public.
+    app.mount("/", authenticated_mcp_app)
 
     @app.get("/.well-known/oauth-protected-resource")
     async def protected_resource_metadata() -> dict[str, Any]:
