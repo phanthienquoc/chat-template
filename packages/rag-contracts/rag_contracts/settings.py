@@ -48,7 +48,9 @@ class Settings(BaseSettings):
     oauth_token_endpoint: str | None = None
     oauth_client_id: str | None = None
     oauth_client_secret: SecretStr | None = None
-    oauth_client_auth_method: Literal["client_secret_basic", "client_secret_post"] = "client_secret_basic"
+    oauth_client_auth_method: Literal[
+        "client_secret_basic", "client_secret_post"
+    ] = "client_secret_basic"
     oauth_client_scopes: tuple[str, ...] = ("rag:query",)
     oauth_token_safety_skew_seconds: int = Field(default=30, ge=0, le=300)
     mcp_resource_url: str | None = None
