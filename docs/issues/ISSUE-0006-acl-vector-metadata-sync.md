@@ -48,7 +48,7 @@ Không được bỏ authoritative post-check của doc-service, kể cả khi m
 
 ## Implementation progress update
 
-- Added `acl_version` to vector metadata and stamp it from the trusted ingestion event.
+- The earlier `acl_version` vector field is superseded by SA decision QA-0001: vector metadata uses document-scoped `acl_revision`; tenant `acl_version` remains the cache epoch.
 - Added an allowlisted `VectorStore.update_metadata` port for ACL-only metadata patches.
 - Implemented Pinecone `/vectors/update` calls for known chunk IDs. Updates are ordered; a failed request raises so the job layer can retry the same idempotent patch.
 - Added matching in-memory adapter behavior and tests for grant metadata, ACL version, preservation of vector/content, rejection of tenant reassignment, and Pinecone request payloads.
@@ -58,10 +58,25 @@ The durable workflow is still open: chunk IDs are not yet persisted in a durable
 
 ## Cập nhật tiến độ triển khai
 
-- Đã thêm `acl_version` vào vector metadata và gắn version từ ingestion event đã xác thực.
+- Field vector `acl_version` trước đây được thay theo quyết định QA-0001 của SA: metadata vector dùng `acl_revision` cấp document; `acl_version` cấp tenant chỉ giữ vai trò cache epoch.
 - Đã bổ sung port `VectorStore.update_metadata`, chỉ cho phép cập nhật các trường metadata liên quan ACL.
 - Đã triển khai adapter Pinecone gọi `/vectors/update` theo từng chunk ID. Nếu một request lỗi, adapter phát sinh lỗi để job có thể retry cùng patch theo cách idempotent.
 - Đã bổ sung adapter in-memory và unit test cho metadata cấp quyền, ACL version, bảo toàn vector/nội dung, chặn thay đổi tenant và payload gửi Pinecone.
 - Unit test đã được viết nhưng chưa chạy.
 
 Luồng bền vững vẫn còn thiếu: chunk ID chưa được lưu trong manifest bền vững, ACL update chưa publish metadata-sync job có retry, và Doc Service chưa điều phối cập nhật metadata. Bắt buộc giữ authoritative access post-check theo từng document.
+
+
+## SA decision alignment and implementation progress / Cập nhật theo quyết định SA và tiến độ
+
+- **QA-0001:** `tenants.acl_version` remains tenant-scoped; `document_acl.acl_revision` is the vector metadata revision. The PostgreSQL ACL mutation, both increments and `document.acl.sync.requested` outbox insert are one transaction.
+- The feature branch now contains the repository port, PostgreSQL adapter, RLS-protected outbox schema, and production doc-service wiring for durable document/version registration and trusted ingest-context reads.
+- Ingestion now stamps `context.acl_revision`; Pinecone and in-memory metadata patch allowlists use `acl_revision`, not `acl_version`.
+- The authoritative doc-service ACL check remains in the status/access path.
+
+- **QA-0001:** `tenants.acl_version` vẫn ở cấp tenant; `document_acl.acl_revision` là revision gắn vào metadata vector. Transaction cập nhật ACL, tăng cả hai version và insert outbox `document.acl.sync.requested` được commit/rollback cùng nhau.
+- Feature branch đã có repository port, PostgreSQL adapter, schema outbox có RLS và wiring production doc-service để lưu document/version bền vững, đọc ingest context từ nguồn tin cậy.
+- Ingestion hiện gắn `context.acl_revision`; allowlist metadata patch của Pinecone và in-memory dùng `acl_revision`, không dùng `acl_version`.
+- Giữ authoritative ACL check của doc-service trong luồng status/access.
+
+**Still pending / Còn pending:** outbox dispatcher and ACL-sync consumer, manifest-backed vector patching, durable principal-group membership, ingest-job lifecycle/outbox integration, broader DB integration coverage, and runtime validation. Tests/CI remain NOT RUN / DEFERRED by instruction.
