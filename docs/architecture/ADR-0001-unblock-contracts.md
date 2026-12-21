@@ -145,3 +145,18 @@ The following decisions resolve the Implementer 1 questions recorded in `docs/qa
 5. Initial retry defaults: batch at most 100 vector IDs/request, concurrency at most 4 requests per document/worker (configurable), exponential backoff with jitter (1s base, 60s cap) for transient network/429/5xx errors, and SQS DLQ after 5 receives. Permanent validation/authorization errors require intervention. Replay must be audited. An event completes only after all manifest IDs are confirmed updated.
 
 Các quyết định trên chốt phạm vi version, transactional outbox, khóa manifest, xử lý event cũ và retry/DLQ. Chi tiết song ngữ và handoff nằm trong QA-0001.
+
+
+## 11. Current implementation dependency reconciliation — 2026-12-22 / Đối chiếu dependency implementation hiện tại
+
+The contracts in §§2–4 remain binding. The latest master inspection confirms that the schema exists but the F2.1 repository boundary is not implemented: `DocumentService` still stores document/job/ACL state in memory; its production entrypoint constructs the service without a repository; and `packages/rag-contracts/ports/interfaces.py` has no document repository port. Implementer 1 must land the shared port and PostgreSQL adapter before Implementer 2 integrates F2.2/F2.4. Do not treat the existence of tables in `001_initial_schema.sql` as persistence completion.
+
+Kiểm tra master mới nhất xác nhận schema đã có nhưng ranh giới repository F2.1 chưa được implement: `DocumentService` vẫn lưu document/job/ACL trong memory; production entrypoint khởi tạo service không có repository; và `packages/rag-contracts/ports/interfaces.py` chưa có document repository port. Implementer 1 phải đưa shared port và PostgreSQL adapter vào trước khi Implementer 2 tích hợp F2.2/F2.4. Không xem việc có bảng trong `001_initial_schema.sql` là đã hoàn thành persistence.
+
+**PR dependency order / Thứ tự dependency PR:**
+1. Implementer 1: F2.1 shared port + durable adapter + transaction/outbox foundation.
+2. Implementer 2: F3.4 manifest writer must use the same durable document-version identity and keep FK enforcement; merge only after integration is coherent.
+3. Implementer 2: F2.4 coordinator then integrates the durable repository + manifest and persists per-step progress. PR #20 is currently stacked on PR #18 and must be refreshed against the final dependency base.
+4. Implementer 2: F2.2 ACL mutation/outbox and metadata sync consumes the same repository and QA-0001 event/revision semantics.
+
+Do not merge a downstream stacked PR before its parent contract is available on master. Never force-push; preserve concurrent commits and rebase/apply changes onto the latest remote branch.
