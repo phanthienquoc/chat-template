@@ -114,6 +114,10 @@ class Cache(Protocol):
     async def delete(self, key: str) -> None: ...
 
 
+class TenantConfigStore(Protocol):
+    async def get_active_index(self, tenant_id: str) -> str: ...
+
+
 class AclResolver(Protocol):
     async def resolve(self, tenant_id: str, principal_id: str) -> AclSnapshot: ...
     async def can_access(
