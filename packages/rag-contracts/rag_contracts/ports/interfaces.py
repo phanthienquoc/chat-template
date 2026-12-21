@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, Sequence
 
 from rag_contracts.auth import TenantContext
@@ -123,7 +123,7 @@ class AclResolver(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class AccessToken:
-    value: str
+    value: str = field(repr=False)
     token_type: str
     expires_in: int
 
