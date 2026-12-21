@@ -99,6 +99,7 @@ class CsvAnalyticsHandler:
             {},
             tenant=tenant,
             allowed_datasets=frozenset(dataset.dataset_id for dataset in datasets),
+            allowed_tables=frozenset(table_to_dataset),
             max_rows=self.max_rows,
         )
         if not rows:
