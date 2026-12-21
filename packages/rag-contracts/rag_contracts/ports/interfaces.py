@@ -102,3 +102,6 @@ class Cache(Protocol):
 
 class AclResolver(Protocol):
     async def resolve(self, tenant_id: str, principal_id: str) -> AclSnapshot: ...
+    async def can_access(
+        self, tenant_id: str, principal_id: str, doc_id: str
+    ) -> bool: ...
