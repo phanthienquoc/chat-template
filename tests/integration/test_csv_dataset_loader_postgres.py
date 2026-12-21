@@ -6,7 +6,6 @@ import pytest
 from psycopg import AsyncConnection, errors, sql
 from psycopg.rows import dict_row
 
-from rag_contracts.auth import TenantContext
 from rag_core.chunking.csv import CsvColumn, CsvSchema
 from rag_ingest_worker.csv_dataset import CsvDatasetLoader, _dataset_names
 from rag_query_api.analytics import PostgresDatasetResolver
@@ -180,7 +179,7 @@ async def test_postgres_dataset_resolver_lists_only_acl_accessible_masked_views(
     await provision_document(tenant_id, doc_id)
     loader = CsvDatasetLoader(database_url=DATABASE_URL or "")
     await loader.load(
-        "order_id,amount,customer_email\nA-1,10,private@example.test\n",
+        "order_id,amount,customer_email\\nA-1,10,private@example.test\\n",
         schema(),
         tenant_id=tenant_id,
         dataset_id=doc_id,

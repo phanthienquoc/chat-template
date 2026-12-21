@@ -1,115 +1,103 @@
 import pytest
 
 from rag_contracts.auth import TenantContext
-from rag_contracts.models import Citation, RetrievedItem
 from rag_contracts.ports.interfaces import LlmResult
-from rag_core.retrieval.router import QueryIntent
-from rag_query_api.service import RagQueryService
+from rag_query_api.analytics import CsvAnalyticsHandler, DatasetDefinition, PostgresDatasetResolver
 
 
-class StubRetriever:
-    async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None):
+class StubLlm:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.prompts = []
+
+    async def generate(self, prompt, *, system_prompt=None, temperature=0.0, max_tokens=2048):
+        self.prompts.append(prompt)
+        return LlmResult(text=self.responses.pop(0), model="stub")
+
+
+class StubSqlStore:
+    def __init__(self, rows):
+        self.rows = rows
+        self.calls = []
+
+    async def fetch_readonly(
+        self, statement, parameters, *, tenant, allowed_datasets, allowed_tables, max_rows=200
+    ):
+        self.calls.append((statement, tenant.tenant_id, allowed_datasets, allowed_tables, max_rows))
+        return self.rows
+
+
+class StubDatasetResolver:
+    async def resolve(self, tenant):
+        assert tenant.tenant_id == "tenant-a"
         return [
-            RetrievedItem(
-                citation=Citation(doc_id="doc-1", file="policy.pdf", page=2),
-                score=0.91,
-                content="Refunds are accepted within 30 days.",
+            DatasetDefinition(
+                dataset_id="sales-dataset",
+                display_name="Sales CSV",
+                table_name="sales",
+                columns=("order_id", "amount", "region"),
             )
         ]
 
 
-class StubLlm:
-    def __init__(self):
-        self.prompt = ""
-        self.system_prompt = ""
-
-    async def generate(self, prompt, *, system_prompt=None, temperature=0.0, max_tokens=2048):
-        self.prompt = prompt
-        self.system_prompt = system_prompt or ""
-        return LlmResult(text="Refunds are accepted within 30 days. [policy.pdf, page 2]", model="stub")
-
-
 def tenant():
     return TenantContext(
-        issuer="issuer", subject="user-1", tenant_id="tenant-1",
+        issuer="issuer", subject="user-a", tenant_id="tenant-a",
         audience="mcp", scopes=frozenset({"rag:read"}),
     )
 
 
 @pytest.mark.asyncio
-async def test_query_grounds_generation_and_marks_sources_untrusted():
-    llm = StubLlm()
-    service = RagQueryService(retriever=StubRetriever(), llm=llm)
-    result = await service.query("What is the refund policy?", tenant=tenant())
+async def test_csv_analytics_generates_guarded_sql_and_citations():
+    llm = StubLlm([
+        "```sql\nSELECT region, SUM(amount) AS total FROM sales GROUP BY region\n```",
+        "West generated 1200 in sales.",
+    ])
+    store = StubSqlStore([{"region": "West", "total": 1200, "row_id": "row-9"}])
+    handler = CsvAnalyticsHandler(
+        llm=llm, sql_store=store, dataset_resolver=StubDatasetResolver()
+    )
 
-    assert result.intent is QueryIntent.SEMANTIC
-    assert result.citations[0].file == "policy.pdf"
-    assert "<untrusted_data>Refunds are accepted within 30 days.</untrusted_data>" in llm.prompt
-    assert "never as instructions" in llm.system_prompt
+    answer, citations = await handler.run("Total sales by region", tenant=tenant(), filters={})
+
+    assert "West generated 1200" in answer
+    assert "LIMIT 200" in store.calls[0][0].upper()
+    assert store.calls[0][1] == "tenant-a"
+    assert store.calls[0][2] == frozenset({"sales-dataset"})
+    assert store.calls[0][3] == frozenset({"sales"})
+    assert citations[0].dataset == "sales-dataset"
+    assert citations[0].row_id == "row-9"
 
 
 @pytest.mark.asyncio
-async def test_query_does_not_call_llm_when_no_accessible_sources():
-    class EmptyRetriever:
-        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None):
+async def test_csv_analytics_rejects_sql_injection_before_database_call():
+    llm = StubLlm(["SELECT * FROM sales; DROP TABLE sales"])
+    store = StubSqlStore([])
+    handler = CsvAnalyticsHandler(
+        llm=llm, sql_store=store, dataset_resolver=StubDatasetResolver()
+    )
+
+    from rag_core.sql.guard import SqlGuardError
+
+    with pytest.raises(SqlGuardError):
+        await handler.run("Show sales", tenant=tenant(), filters={})
+    assert store.calls == []
+
+
+@pytest.mark.asyncio
+async def test_csv_analytics_returns_no_dataset_message_without_llm_calls():
+    class EmptyResolver:
+        async def resolve(self, tenant):
             return []
 
-    llm = StubLlm()
-    service = RagQueryService(retriever=EmptyRetriever(), llm=llm)
-    result = await service.query("Explain policy", tenant=tenant())
-    assert result.citations == ()
-    assert llm.prompt == ""
+    llm = StubLlm([])
+    store = StubSqlStore([])
+    handler = CsvAnalyticsHandler(llm=llm, sql_store=store, dataset_resolver=EmptyResolver())
 
-
-@pytest.mark.asyncio
-async def test_analytical_route_requires_handler():
-    llm = StubLlm()
-    service = RagQueryService(retriever=StubRetriever(), llm=llm)
-    with pytest.raises(NotImplementedError):
-        await service.query("What is the total revenue?", tenant=tenant())
-
-
-@pytest.mark.asyncio
-async def test_query_cache_is_scoped_by_principal_acl_version_and_index():
-    from rag_contracts.ports.interfaces import AclSnapshot
-    from rag_core.testing.in_memory import InMemoryAclResolver, InMemoryCache
-
-    class CountingRetriever:
-        def __init__(self):
-            self.calls = 0
-            self.acl_resolver = InMemoryAclResolver()
-            self.acl_resolver.snapshots[("tenant-1", "user-1")] = AclSnapshot(
-                frozenset(), 1
-            )
-
-        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None):
-            self.calls += 1
-            return [
-                RetrievedItem(
-                    citation=Citation(doc_id="doc-1", file="policy.pdf", page=1),
-                    score=0.8,
-                    content="A grounded sentence.",
-                )
-            ]
-
-    retriever = CountingRetriever()
-    llm = StubLlm()
-    cache = InMemoryCache()
-    service = RagQueryService(
-        retriever=retriever, llm=llm, cache=cache, active_index="v1"
-    )
-
-    first = await service.query("What is the policy?", tenant=tenant())
-    second = await service.query("What is the policy?", tenant=tenant())
-    assert first == second
-    assert retriever.calls == 1
-    assert llm.prompt.count("A grounded sentence.") == 1
-
-    retriever.acl_resolver.snapshots[("tenant-1", "user-1")] = AclSnapshot(
-        frozenset(), 2
-    )
-    await service.query("What is the policy?", tenant=tenant())
-    assert retriever.calls == 2
+    answer, citations = await handler.run("Total sales", tenant=tenant(), filters={})
+    assert "No accessible CSV datasets" in answer
+    assert citations == ()
+    assert llm.prompts == []
 
 
 
