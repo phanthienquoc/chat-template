@@ -173,7 +173,9 @@ class DocumentService:
 
     def get_ingest_context(self, tenant_id: str, document_id: str) -> DocumentIngestContext:
         record = self.documents.get((tenant_id, document_id))
-        if record is None:
+        if record is None or record.status in {
+            IngestStatus.DELETING, IngestStatus.DELETED
+        }:
             raise KeyError("document not found")
         return DocumentIngestContext(
             tenant_id=record.tenant_id,
