@@ -28,6 +28,8 @@ class ClientCredentialsConfig:
             raise ValueError("token_endpoint must be an absolute HTTPS URL")
         if not self.client_id or not self.client_secret:
             raise ValueError("client credentials are required")
+        if self.auth_method not in {"client_secret_basic", "client_secret_post"}:
+            raise ValueError("unsupported client authentication method")
         if not 0 <= self.safety_skew_seconds <= 300:
             raise ValueError("safety_skew_seconds must be between 0 and 300")
         if self.timeout_seconds <= 0:
@@ -103,7 +105,7 @@ class ClientCredentialsTokenProvider:
             )
         except httpx.HTTPError as exc:
             raise OAuthTokenEndpointUnavailable("OAuth token endpoint request failed") from exc
-        if response.status_code >= 500:
+        if response.status_code == 429 or response.status_code >= 500:
             raise OAuthTokenEndpointUnavailable(
                 f"OAuth token endpoint returned HTTP {response.status_code}"
             )
