@@ -25,6 +25,7 @@ class VectorMetadata(ContractModel):
     classification: str = "internal"
     page: int | None = Field(default=None, ge=1)
     row_id: str | None = None
+    dataset: str | None = None
     file: str | None = None
     content: str | None = None
     section_title: str | None = None
