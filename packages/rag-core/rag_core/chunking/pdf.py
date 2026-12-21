@@ -152,7 +152,7 @@ class PdfChunker:
                     if not previous.is_table and not unit_block.is_table and self.overlap_tokens:
                         tail = previous.text.split()[-self.overlap_tokens:]
                         while tail and self.token_counter(
-                            " ".join(tail) + "\\n\\n" + unit
+                            " ".join(tail) + "\n\n" + unit
                         ) > self.max_tokens:
                             tail.pop(0)
                         overlap = " ".join(tail)
