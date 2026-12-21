@@ -38,7 +38,6 @@ async def main() -> None:
         "PINECONE_API_KEY": settings.pinecone_api_key,
         "PINECONE_INDEX_HOST": settings.pinecone_index_host,
         "INTERNAL_SERVICE_TOKEN": settings.internal_service_token,
-        "OAUTH_ISSUER": settings.oauth_issuer,
     }
     missing = [name for name, value in required.items() if not value]
     if missing:
