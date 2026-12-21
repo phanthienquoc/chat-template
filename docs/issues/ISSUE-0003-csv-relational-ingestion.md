@@ -20,3 +20,14 @@ CSV schema validation, PII-excluding row serialization, vector embedding and cit
 ## Guardrails
 
 Never accept physical table names directly from a client. Resolve them server-side from accessible dataset metadata, then enforce the SQL AST allowlist again at the database adapter.
+
+## Current-master reconciliation — 2026-12-22 / Đối chiếu master hiện tại — 2026-12-22
+
+The original observation above is stale. Current master contains the transactional CSV dataset loader, ingest-worker wiring, tenant/dataset RLS and masked views (F4.3), and query-api analytics handler/dataset resolver wiring (F6.3). See ISSUE-0009 for implementation details.
+
+Phần mô tả ban đầu phía trên đã cũ. Master hiện tại đã có CSV dataset loader transactional, wiring ingest-worker, RLS tenant/dataset, masked views (F4.3), cùng analytics handler/dataset resolver trong query-api (F6.3). Xem ISSUE-0009 để biết chi tiết implementation.
+
+- **Status / Trạng thái:** Implementation present; acceptance pending / Đã có implementation; chờ nghiệm thu.
+- Remaining gate: run the authored unit/contract tests and disposable PostgreSQL integration tests only when the user-authorized validation phase/environment is available. Do not mark F4.3/F6.3 accepted without evidence.
+- The current code path is no longer a blocker for implementers; this issue is retained as a validation record and is superseded for implementation scope by ISSUE-0009.
+- No test or CI execution was performed during this architecture review.
