@@ -66,6 +66,7 @@ class DocumentService:
         upload_url = await self.object_store.create_upload_url(
             object_key,
             content_type=request.content_type,
+            content_length=request.size_bytes,
             expires_in=self.upload_ttl_seconds,
         )
         self.documents[(tenant.tenant_id, document_id)] = DocumentRecord(
