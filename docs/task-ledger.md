@@ -6,6 +6,10 @@ This ledger records task-level progress for the parallel implementation. The app
 |---|---|---|---|---|
 | 4.1 — CSV schema normalization and row serialization | Implementer 2 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Added duplicate schema-source detection, strict CSV parsing, required-value validation, duplicate primary-key rejection, extra-cell rejection, UTF-8 handling, finite numeric validation and edge-case tests. |
 
+
+| 4.2 — CSV row serialization, embedding and vector upsert | Implementer 2 | Already implemented in worker | Existing unit coverage authored; NOT RUN / DEFERRED | `RagIngestProcessor.process` serializes CSV rows, embeds in batches, adds sparse vectors and upserts tenant-namespaced records; `tests/unit/test_ingest_processor.py` contains CSV ingestion coverage. Verified by source inspection; no new implementation claimed. |
+| 4.3 — PostgreSQL CSV dataset loading, masking and RLS | Implementer 2 | Blocked / incomplete | Required integration tests NOT RUN / DEFERRED | Migration defines `csv_datasets` and tenant RLS, but no write-side dataset loader/repository exists; read adapter is transaction-read-only. See [ISSUE-0009](issues/ISSUE-0009-csv-relational-loader.md). |
+
 ## Current run
 
 - Branch: `feat/rag-mvp-code-first`
