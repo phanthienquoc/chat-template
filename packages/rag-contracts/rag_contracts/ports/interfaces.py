@@ -81,6 +81,9 @@ class VectorStore(Protocol):
         sparse_values: Sequence[float] = (),
         hybrid_alpha: float = 0.7,
     ) -> list[dict[str, Any]]: ...
+    async def update_metadata(
+        self, namespace: str, ids: Sequence[str], metadata: dict[str, Any]
+    ) -> None: ...
     async def delete(self, namespace: str, ids: Sequence[str]) -> None: ...
 
 
