@@ -79,3 +79,6 @@ The tests remain authored but not executed. Continue independent implementation;
 - Hardened the PostgreSQL SQL adapter to execute the AST-guarded statement inside a read-only, tenant-scoped transaction.
 - Added PDF mixed text/scanned-page OCR fallback and table-boundary extraction.
 - Added normalized provider/network error handling and explicit JWKS-unavailable responses.
+
+- Added deterministic sparse lexical hashing and normalized dense/sparse hybrid Pinecone query weighting; retrieval filters by tenant, active index and ACL.
+- Added explicit issues for active-index persistence and incremental provider streaming (`ISSUE-0007`, `ISSUE-0008`).
