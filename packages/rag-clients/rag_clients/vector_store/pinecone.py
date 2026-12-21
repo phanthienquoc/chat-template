@@ -129,6 +129,30 @@ class PineconeVectorStore:
             for match in matches
         ]
 
+
+    async def update_metadata(
+        self, namespace: str, vector_id: str, metadata: dict[str, Any]
+    ) -> None:
+        if not namespace:
+            raise ValueError("namespace is required")
+        if not vector_id:
+            raise ValueError("vector_id is required")
+        if not metadata:
+            raise ValueError("metadata must not be empty")
+        try:
+            response = await self.client.post(
+                f"{self.base_url}/vectors/update",
+                headers=self._headers,
+                json={
+                    "namespace": namespace,
+                    "id": vector_id,
+                    "setMetadata": metadata,
+                },
+            )
+        except httpx.HTTPError as exc:
+            raise map_transport_error(exc) from exc
+        raise_provider_error(response)
+
     async def delete(self, namespace: str, ids: Sequence[str]) -> None:
         if not namespace:
             raise ValueError("namespace is required")
