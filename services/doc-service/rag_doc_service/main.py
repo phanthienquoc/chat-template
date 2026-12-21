@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import boto3
+from fastapi import FastAPI
 
 from rag_contracts.settings import get_settings
 from rag_core.auth.fastapi import tenant_dependency
@@ -13,7 +14,7 @@ from rag_doc_service.app import create_app
 from rag_doc_service.service import DocumentService
 
 
-def build_app():
+def build_app() -> FastAPI:
     settings = get_settings()
     required = {
         "UPLOAD_BUCKET": settings.upload_bucket,
