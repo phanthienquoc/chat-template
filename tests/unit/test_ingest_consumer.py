@@ -180,3 +180,41 @@ async def test_consumer_does_not_acknowledge_when_retry_publish_fails() -> None:
 
     assert source.acknowledged == []
     assert job.idempotency_key not in state._active
+
+
+
+@pytest.mark.asyncio
+async def test_state_store_rejects_stale_attempt_after_retry_is_scheduled() -> None:
+    job = make_job()
+    state = InMemoryIngestStateStore()
+    assert await state.claim(job.idempotency_key, 1)
+    await state.transition(job.idempotency_key, IngestStatus.PARSING)
+    await state.transition(job.idempotency_key, IngestStatus.RETRY_SCHEDULED)
+    await state.schedule_retry(job.idempotency_key, 2)
+
+    assert not await state.claim(job.idempotency_key, 1)
+    assert await state.claim(job.idempotency_key, 2)
+    await state.release(job.idempotency_key)
+
+
+@pytest.mark.asyncio
+async def test_consumer_does_not_acknowledge_when_dead_letter_publish_fails() -> None:
+    job = make_job(attempt=3)
+    source = FakeQueue([job])
+    retry = FakeQueue()
+    dead_letter = FakeQueue()
+    dead_letter.publish_error = ConnectionError("dead-letter queue unavailable")
+    state = InMemoryIngestStateStore()
+
+    async def handler(received: IngestJob, context: IngestJobContext) -> None:
+        raise ValueError("invalid PDF")
+
+    consumer = IngestConsumer(
+        source, retry, dead_letter, state, handler, max_attempts=3
+    )
+    with pytest.raises(ConnectionError):
+        await consumer.run_once()
+
+    assert source.acknowledged == []
+    assert state.statuses[job.idempotency_key] is IngestStatus.PARSING
+    assert job.idempotency_key not in state._active
