@@ -57,3 +57,25 @@ class UploadUrl(ContractModel):
     upload_url: HttpUrl
     object_key: str = Field(min_length=1)
     expires_in_seconds: int = Field(gt=0, le=3600)
+
+
+class AclUpdate(ContractModel):
+    visibility: Literal["private", "group", "org_public"] = "private"
+    allowed_users: tuple[str, ...] = ()
+    allowed_groups: tuple[str, ...] = ()
+    classification: str = Field(default="internal", min_length=1, max_length=64)
+
+
+class DocumentIngestContext(ContractModel):
+    tenant_id: str = Field(min_length=1)
+    doc_id: str = Field(min_length=1)
+    owner_id: str = Field(min_length=1)
+    filename: str = Field(min_length=1)
+    object_key: str = Field(min_length=1)
+    doc_version_hash: str = Field(min_length=1)
+    source_type: Literal["pdf", "csv"]
+    visibility: Literal["private", "group", "org_public"]
+    allowed_users: tuple[str, ...] = ()
+    allowed_groups: tuple[str, ...] = ()
+    classification: str = "internal"
+    index_version: str = "v1"
