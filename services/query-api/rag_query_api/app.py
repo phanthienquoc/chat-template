@@ -13,6 +13,7 @@ from rag_contracts.auth import TenantContext
 from rag_contracts.models import QueryRequest
 from rag_contracts.ports.errors import (
     ContentBlocked,
+    ProviderError,
     ProviderRateLimited,
     ProviderUnavailable,
 )
@@ -64,6 +65,8 @@ def create_app(
             raise HTTPException(status_code=503, detail="An upstream service is unavailable") from exc
         except ContentBlocked as exc:
             raise HTTPException(status_code=422, detail="The provider blocked this content") from exc
+        except ProviderError as exc:
+            raise HTTPException(status_code=502, detail="An upstream provider request failed") from exc
 
         async def stream() -> AsyncIterator[str]:
             yield _sse("status", {"status": "retrieved", "intent": result.intent.value})
