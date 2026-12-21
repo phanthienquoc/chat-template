@@ -14,7 +14,7 @@ However, when a document is shared with a new user/group, the Pinecone pre-filte
 
 1. Persist chunk IDs in the document chunk manifest.
 2. Add a vector-store metadata update port and Pinecone implementation.
-3. On ACL update, increment tenant `acl_version` and enqueue a metadata-sync job transactionally.
+3. On ACL update, increment tenant `acl_version` and document `acl_revision`, then enqueue `document.acl.sync.requested` through the PostgreSQL transactional outbox.
 4. Update all chunks for the document from the authoritative ACL record.
 5. Make synchronization idempotent and retryable; keep post-check mandatory.
 6. Add tests for direct-user/group grants, revocation, stale metadata and retry failure.
@@ -38,7 +38,7 @@ Tuy nhiên, khi chia sẻ document cho user/group mới, pre-filter có thể ch
 ### Công việc cần làm
 1. Lưu chunk IDs trong document chunk manifest.
 2. Thêm vector-store metadata update port và Pinecone adapter.
-3. Khi cập nhật ACL, tăng `acl_version` và enqueue metadata-sync job trong transaction.
+3. Khi cập nhật ACL, tăng `acl_version` cấp tenant và `acl_revision` cấp document, sau đó enqueue `document.acl.sync.requested` qua PostgreSQL transactional outbox.
 4. Đồng bộ metadata mọi chunk theo ACL authoritative.
 5. Bảo đảm idempotent, retry được và giữ post-check bắt buộc.
 6. Test grant trực tiếp/theo group, revoke, metadata cũ và retry lỗi.
