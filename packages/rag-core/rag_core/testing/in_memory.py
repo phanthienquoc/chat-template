@@ -130,11 +130,13 @@ class InMemoryObjectStore:
         self.objects: dict[str, bytes] = {}
 
     async def create_upload_url(
-        self, key: str, *, content_type: str, expires_in: int = 900
+        self, key: str, *, content_type: str, content_length: int, expires_in: int = 900
     ) -> str:
+        if content_length < 1:
+            raise ValueError("content_length must be positive")
         if expires_in < 1 or expires_in > 3600:
             raise ValueError("expires_in must be between 1 and 3600")
-        return f"https://objects.invalid/upload/{key}?content_type={content_type}"
+        return f"https://objects.invalid/upload/{key}?content_type={content_type}&content_length={content_length}"
 
     async def get(self, key: str) -> bytes:
         return self.objects[key]
