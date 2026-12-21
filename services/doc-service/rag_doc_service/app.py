@@ -12,6 +12,7 @@ from rag_contracts.events import IngestJob
 from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest, UploadUrl
 from rag_contracts.ports.errors import ProviderUnavailable
 from rag_core.auth.fastapi import require_scope
+from rag_core.observability import RequestContextMiddleware
 from rag_doc_service.service import DocumentService
 
 
@@ -131,4 +132,5 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
 
+    app.add_middleware(RequestContextMiddleware)
     return app
