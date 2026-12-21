@@ -9,7 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
 
 from rag_contracts.auth import TenantContext
-from rag_core.auth.jwt_verifier import JwtVerifier
+from rag_core.auth.jwt_verifier import JwksUnavailable, JwtVerifier
 
 
 def tenant_dependency(verifier: JwtVerifier) -> Callable[..., TenantContext]:
@@ -26,6 +26,11 @@ def tenant_dependency(verifier: JwtVerifier) -> Callable[..., TenantContext]:
             )
         try:
             return verifier.verify(credentials.credentials)
+        except JwksUnavailable as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="OAuth issuer signing keys are unavailable",
+            ) from exc
         except InvalidTokenError as exc:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
