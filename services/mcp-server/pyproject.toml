@@ -7,6 +7,5 @@ dependencies = ["rag-contracts", "fastapi>=0.115,<1", "mcp>=1.12,<2"]
 [tool.uv.sources]
 rag-contracts = { workspace = true }
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+[tool.uv]
+package = false
