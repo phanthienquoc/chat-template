@@ -34,7 +34,15 @@ class DocumentContextResolver(Protocol):
 
 
 class ChunkManifestWriter(Protocol):
-    async def persist(self, *, tenant_id: str, doc_id: str, doc_version_hash: str, index_version: str, chunk_ids: tuple[str, ...]) -> None: ...
+    async def persist(
+        self,
+        *,
+        tenant_id: str,
+        doc_id: str,
+        doc_version_hash: str,
+        index_version: str,
+        chunk_ids: tuple[str, ...],
+    ) -> None: ...
 
 
 class CsvDatasetWriter(Protocol):
@@ -229,7 +237,13 @@ class RagIngestProcessor:
         await self.vector_store.upsert(job.tenant_id, records)
         chunk_ids = tuple(record.id for record in records)
         if self.chunk_manifest_writer is not None:
-            await self.chunk_manifest_writer.persist(tenant_id=job.tenant_id, doc_id=job.doc_id, doc_version_hash=context.doc_version_hash, index_version=context.index_version, chunk_ids=chunk_ids)
+            await self.chunk_manifest_writer.persist(
+                tenant_id=job.tenant_id,
+                doc_id=job.doc_id,
+                doc_version_hash=context.doc_version_hash,
+                index_version=context.index_version,
+                chunk_ids=chunk_ids,
+            )
         return IngestResult(
             tenant_id=job.tenant_id,
             doc_id=job.doc_id,
