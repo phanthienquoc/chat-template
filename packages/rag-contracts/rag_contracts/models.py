@@ -57,6 +57,7 @@ class UploadUrl(ContractModel):
     upload_url: HttpUrl
     object_key: str = Field(min_length=1)
     expires_in_seconds: int = Field(gt=0, le=3600)
+    required_headers: dict[str, str] = Field(default_factory=dict)
 
 
 class AclUpdate(ContractModel):
