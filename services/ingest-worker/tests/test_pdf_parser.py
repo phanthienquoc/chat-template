@@ -69,7 +69,7 @@ async def test_scanned_pages_use_ocr_and_keep_page_metadata(
 @pytest.mark.asyncio
 async def test_scanned_pdf_requires_ocr_provider(fake_pdf_reader: None) -> None:
     with pytest.raises(ValueError, match="no OCR provider"):
-        await parser.PdfParser().parse(b"", doc_id="doc-3", source_file="scan.pdf")
+        await parser.PdfParser().parse(b"|", doc_id="doc-3", source_file="scan.pdf")
 
 
 @pytest.mark.asyncio
@@ -91,13 +91,13 @@ async def test_ocr_duplicate_or_out_of_range_pages_are_rejected(
     ])
     with pytest.raises(ValueError, match="duplicate page"):
         await parser.PdfParser(duplicate).parse(
-            b"", doc_id="doc-5", source_file="scan.pdf"
+            b"|", doc_id="doc-5", source_file="scan.pdf"
         )
 
     out_of_range = FakeOcrProvider([OcrPage(page_number=2, markdown="bad")])
     with pytest.raises(ValueError, match="out-of-range"):
         await parser.PdfParser(out_of_range).parse(
-            b"", doc_id="doc-6", source_file="scan.pdf"
+            b"|", doc_id="doc-6", source_file="scan.pdf"
         )
 
 
