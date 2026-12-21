@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from botocore.exceptions import BotoCoreError, ClientError
 
 from rag_contracts.ports.errors import ProviderUnavailable
+from rag_contracts.ports.interfaces import ObjectInfo
 
 
 class S3ObjectStore:
@@ -25,11 +26,14 @@ class S3ObjectStore:
             raise ValueError("object key must be a safe relative path")
 
     async def create_upload_url(
-        self, key: str, *, content_type: str, content_length: int, expires_in: int = 900
+        self, key: str, *, content_type: str, content_length: int,
+        checksum_sha256: str, expires_in: int = 900,
     ) -> str:
         self._validate_key(key)
         if content_length < 1:
             raise ValueError("content_length must be positive")
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", checksum_sha256):
+            raise ValueError("checksum_sha256 must be a SHA-256 hex digest")
         if not 1 <= expires_in <= 3600:
             raise ValueError("upload URL expiry must be between 1 and 3600 seconds")
         try:
@@ -41,11 +45,27 @@ class S3ObjectStore:
                     "Key": key,
                     "ContentType": content_type,
                     "ContentLength": content_length,
+                    "Metadata": {"sha256": checksum_sha256.lower()},
                 },
                 ExpiresIn=expires_in,
             )
         except (ClientError, BotoCoreError) as exc:
             raise ProviderUnavailable("S3 could not create an upload URL") from exc
+
+    async def head(self, key: str) -> ObjectInfo:
+        self._validate_key(key)
+        try:
+            response = await asyncio.to_thread(
+                self.client.head_object, Bucket=self.bucket, Key=key
+            )
+        except (ClientError, BotoCoreError) as exc:
+            raise ProviderUnavailable("S3 object metadata could not be read") from exc
+        metadata = response.get("Metadata", {})
+        checksum = metadata.get("sha256")
+        return ObjectInfo(
+            size_bytes=int(response.get("ContentLength", 0)),
+            checksum_sha256=str(checksum).lower() if checksum else None,
+        )
 
     async def get(self, key: str) -> bytes:
         self._validate_key(key)
