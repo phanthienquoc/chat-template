@@ -67,3 +67,46 @@ async def test_analytical_route_requires_handler():
     service = RagQueryService(retriever=StubRetriever(), llm=llm)
     with pytest.raises(NotImplementedError):
         await service.query("What is the total revenue?", tenant=tenant())
+
+
+@pytest.mark.asyncio
+async def test_query_cache_is_scoped_by_principal_acl_version_and_index():
+    from rag_contracts.ports.interfaces import AclSnapshot
+    from rag_core.testing.in_memory import InMemoryAclResolver, InMemoryCache
+
+    class CountingRetriever:
+        def __init__(self):
+            self.calls = 0
+            self.acl_resolver = InMemoryAclResolver()
+            self.acl_resolver.snapshots[("tenant-1", "user-1")] = AclSnapshot(
+                frozenset(), 1
+            )
+
+        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None):
+            self.calls += 1
+            return [
+                RetrievedItem(
+                    citation=Citation(doc_id="doc-1", file="policy.pdf", page=1),
+                    score=0.8,
+                    content="A grounded sentence.",
+                )
+            ]
+
+    retriever = CountingRetriever()
+    llm = StubLlm()
+    cache = InMemoryCache()
+    service = RagQueryService(
+        retriever=retriever, llm=llm, cache=cache, active_index="v1"
+    )
+
+    first = await service.query("What is the policy?", tenant=tenant())
+    second = await service.query("What is the policy?", tenant=tenant())
+    assert first == second
+    assert retriever.calls == 1
+    assert llm.prompt.count("A grounded sentence.") == 1
+
+    retriever.acl_resolver.snapshots[("tenant-1", "user-1")] = AclSnapshot(
+        frozenset(), 2
+    )
+    await service.query("What is the policy?", tenant=tenant())
+    assert retriever.calls == 2
