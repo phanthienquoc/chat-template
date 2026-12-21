@@ -13,8 +13,8 @@ import yaml
 from rag_contracts.settings import get_settings
 from rag_core.chunking.csv import CsvSchema
 from rag_clients.object_store.s3 import S3ObjectStore
-from rag_clients.providers.bedrock import TextractOcrProvider
 from rag_clients.providers.factory import create_provider_bundle
+from rag_clients.providers.textract import TextractOcrProvider
 from rag_clients.queue.sqs import SqsJobQueue
 from rag_clients.vector_store.pinecone import PineconeVectorStore
 from rag_ingest_worker.doc_service_client import DocServiceContextResolver
