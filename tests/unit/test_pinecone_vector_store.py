@@ -125,3 +125,17 @@ async def test_pinecone_acl_metadata_update_is_noop_for_empty_ids():
         await store.update_metadata(
             "tenant-a", [], {"allowed_users": ["user-b"], "acl_version": 2}
         )
+
+
+@pytest.mark.asyncio
+async def test_pinecone_acl_metadata_update_rejects_boolean_acl_version():
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={}))
+    ) as client:
+        store = PineconeVectorStore(
+            api_key="secret", index_host="https://index.example", client=client
+        )
+        with pytest.raises(ValueError, match="non-negative integer"):
+            await store.update_metadata(
+                "tenant-a", ["chunk-1"], {"acl_version": True}
+            )
