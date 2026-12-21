@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from psycopg import AsyncConnection, sql
+from psycopg.errors import InsufficientPrivilege
 
 from rag_core.chunking.csv import CsvColumn, CsvSchema
 from rag_ingest_worker.csv_dataset_loader import PostgresCsvDatasetLoader, _dataset_names
@@ -89,6 +90,11 @@ async def test_postgres_csv_view_masks_pii_and_enforces_tenant_rls():
                 )
                 row = await cursor.fetchone()
                 assert row == ("C-1", None)
+                with pytest.raises(InsufficientPrivilege):
+                    async with admin.transaction():
+                        await admin.execute(
+                            sql.SQL("SELECT * FROM {}").format(sql.Identifier(data_table))
+                        )
 
             async with admin.transaction():
                 await admin.execute(
