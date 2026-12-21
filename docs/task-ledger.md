@@ -5,10 +5,14 @@ This ledger records task-level progress for the parallel implementation. The app
 | Task | Owner | Implementation status | Validation status | Notes |
 |---|---|---|---|---|
 | 1.1 — JWT/JWKS middleware and TenantContext | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | RS256/JWKS validation, scope checks and authoritative TenantContext; validation remains deferred. |
-| 1.3 — Internal Client Credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on authorization-server and RFC 8707/resource-indicator decision; see ISSUE-0004. |
-| 2.4 — Document deletion cascade (Pinecone manifest, Postgres, S3) | Implementer 2 | Blocked / prerequisites missing | NOT RUN / DEFERRED | Document records are in-memory and ingest chunk IDs are not persisted to `chunk_manifest`; safe cascade cannot be implemented yet. See [ISSUE-0011](issues/ISSUE-0011-document-deletion-cascade.md) and ISSUE-0002. |
+| 1.3 — Internal Client Credentials | Implementer 1 | Provider-neutral port/client on draft PR #22; downstream wiring pending F7.3 and issuer verification | Unit tests authored; NOT RUN / DEFERRED | PR #22 is 1 commit behind master and currently reports mergeable=false; no production client/secret provisioned. See ISSUE-0004. |
+| 2.1 — Durable document/version/ACL/job repository | Implementer 1 | Not present on master; F2.1 foundation remains blocking | NOT RUN / DEFERRED | `DocumentService` still uses in-memory dictionaries; no repository port/PostgreSQL adapter/outbox wiring. See ISSUE-0002. |
+| 2.2 — Transactional ACL mutation and vector metadata sync | Implementer 2 | Contract decided; durable handler/outbox/consumer not present on master | NOT RUN / DEFERRED | Depends on F2.1 shared repository; use QA-0001 `acl_revision` + tenant `acl_version` and outbox contract. See ISSUE-0006. |
+| 2.3 — Durable document lifecycle/status and ingest job persistence | Implementer 1 | Not present on master; part of F2.1 repository foundation | NOT RUN / DEFERRED | Persist upload/version/job transitions and transactional outbox; do not treat in-memory state as durable. See ISSUE-0002. |
+| 2.4 — Document deletion cascade (Pinecone manifest, Postgres, S3) | Implementer 2 | Coordinator draft exists on stacked PR #20; end-to-end blocked | Unit tests authored; NOT RUN / DEFERRED | PR #20 is based on PR #18, not master; F2.1 durable repository and merged F3.4 manifest are prerequisites. See ISSUE-0011. |
 | 3.2 — PDF text-layer + OCR parser | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Text-layer extraction, OCR fallback for scanned pages, mixed-PDF handling and page metadata. |
 | 3.3 — Structure-aware PDF chunker | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Preserves table blocks and numbered sections; configurable 400–800 token target and 12.5% overlap. |
+| 3.4 — Durable deterministic chunk manifest | Implementer 2 | Implementation on draft PR #18; not merged; F2.1 FK prerequisite remains | Unit/integration tests authored; NOT RUN / DEFERRED | QA-0002 F3.4-QA-01 and QA-03 responses are recorded; PR branch is 7 commits behind master. Do not merge before F2.1 and branch refresh. |
 | 5.1 — Semantic vs analytical router | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Accent-insensitive Vietnamese analytical intent patterns plus English patterns; semantic default. |
 | 5.3 — Grounded generation and citations | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Evidence wrapped as untrusted data; citation output and optional reranking after ACL post-check. |
 | 7.1 — MCP Streamable HTTP OAuth resource boundary | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | FastMCP Streamable HTTP host, JWT/JWKS validation, RFC 9728 metadata and session-manager lifespan. |
@@ -225,3 +229,28 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - Implementation quota F11.2 đã có trên master; branch Implementer 2 cũ đang behind 2 commit và không có commit riêng. Không tiếp tục F11.2 trên branch cũ.
 - Branch mới nhất của Implementer 1 đang behind master 23 commit và không có commit riêng. Branch PDF parser cũ vẫn diverged (ahead 61 / behind 37); chỉ apply lại các thay đổi task lẻ còn thiếu đã xác minh trên branch mới từ master hiện tại.
 - Validation F11.2 vẫn pending: unit tests và disposable Redis integration tests vẫn NOT RUN / DEFERRED.
+
+
+## Solution Architect review — 2026-12-22 (latest master 8dca29a)
+
+- Re-inspected the recursive master tree, all tracked Markdown under `docs/`, the three draw.io diagrams, approved plan and architecture overview, ADR-0001, task ledger, issue records, QA records, contracts/OpenAPI, initial PostgreSQL migration, and the doc-service production entrypoint/service.
+- Confirmed F2.1 is still absent on master: `DocumentService` owns in-memory dictionaries for documents, jobs, ACL, groups and tenant ACL versions; `main.py` constructs it without a repository; `rag-contracts/ports/interfaces.py` has no document repository port. Migration tables exist, but schema alone is not persistence.
+- Current branch/PR facts: PR #18 (F3.4) is draft, 7 commits behind master; PR #20 (F2.4) is draft and stacked on the F3.4 branch rather than master; PR #22 (F1.3 provider) is draft, 1 commit behind master and currently reports mergeable=false. No PR was merged or rebased in this review.
+- Implementer 1 branch `feat/rag-mvp-implementer-1-latest` has zero unique commits and is 31 commits behind master. Active Implementer 1 work is on PR #22; do not treat the stale branch as current work.
+- F1.3 provider-neutral seam is present on PR #22, but F7.3 downstream query-api/doc-service wiring remains missing and task 0.3 issuer/resource-indicator compatibility is an operator dependency.
+- F2.4 coordinator code is available on PR #20 against a stacked dependency; keep draft until F2.1 and F3.4 are integrated and the branch is refreshed. F3.4 is not on master and cannot satisfy the manifest FK prerequisite end-to-end yet.
+- F5.4 active-index pointer, F5.3 true streaming, F9.1 CDK/EKS and F11.1 complete OTel/audit remain implementation work, not external blockers. F9.1's EKS construct selection depends on task 0.5 spike, but independent CDK network/data/observability work must not wait for it.
+- F4.3/F6.3 CSV implementation, F8.2 provider hardening, F10.2 security coverage, F11.2 quota implementation remain acceptance/validation pending where tests or environment checks are authored but not executed.
+- No tests, lint, type checks, builds, Helm/CDK commands, GitHub Actions or deployments were run. No workflow or cloud settings were changed.
+- Handoffs and blocker status are detailed in [QA-0003](qas/QA-0003-solution-architect-blocker-review.md).
+
+- Đã rà soát recursive tree của master, toàn bộ Markdown trong `docs/`, ba sơ đồ draw.io, plan/architecture gốc, ADR-0001, task ledger, issues, QA, contracts/OpenAPI, migration PostgreSQL và entrypoint/service của doc-service.
+- Xác nhận F2.1 chưa có trên master: `DocumentService` vẫn dùng dictionary trong memory; production entrypoint chưa inject repository; contracts chưa có DocumentRepository port. Có bảng trong migration không đồng nghĩa đã có persistence.
+- Trạng thái nhánh/PR: PR #18 draft và chậm master 7 commit; PR #20 draft, xếp lớp trên branch F3.4 chứ không base master; PR #22 draft, chậm master 1 commit và GitHub báo mergeable=false. Không merge/rebase PR nào trong lượt review.
+- Branch `feat/rag-mvp-implementer-1-latest` không có commit riêng và chậm master 31 commit. Công việc Implementer 1 hiện thấy trên PR #22; không xem branch cũ là nhánh đang triển khai.
+- F1.3 provider-neutral seam đã có trên PR #22; F7.3 wiring downstream vẫn thiếu và task 0.3 cần operator xác minh issuer/resource indicator.
+- F2.4 coordinator có trên PR #20 nhưng đang phụ thuộc branch; giữ draft cho đến khi F2.1 và F3.4 tích hợp và branch được cập nhật. F3.4 chưa có trên master nên FK manifest chưa được giải quyết end-to-end.
+- F5.4, F5.3, F9.1 và F11.1 vẫn là phần implementation còn thiếu; task 0.5 chỉ chặn lựa chọn EKS construct, không được chặn CDK network/data/observability độc lập.
+- F4.3/F6.3, F8.2, F10.2 và F11.2 vẫn chờ acceptance/validation trong các môi trường phù hợp.
+- Không chạy tests, lint, type checks, build, Helm/CDK, GitHub Actions hoặc deploy. Không sửa workflow/cloud settings.
+- Handoff và trạng thái blocker chi tiết nằm trong [QA-0003](qas/QA-0003-solution-architect-blocker-review.md).
