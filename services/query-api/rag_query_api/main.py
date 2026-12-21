@@ -5,19 +5,22 @@ from __future__ import annotations
 import httpx
 from fastapi import FastAPI
 
+from rag_clients.cache.quotas import RedisQuotaStore
+from rag_clients.cache.redis import RedisCache
+from rag_clients.providers.factory import create_provider_bundle
+from rag_clients.sql_store.postgres import PostgresSqlStore
+from rag_clients.vector_store.pinecone import PineconeVectorStore
 from rag_contracts.settings import get_settings
 from rag_core.auth.acl_resolver import DocServiceAclResolver
 from rag_core.auth.fastapi import tenant_dependency
 from rag_core.auth.jwt_verifier import JwtVerifier
+from rag_core.observability import inject_trace_headers
+from rag_core.quotas import TenantQuotaManager
 from rag_core.retrieval.retriever import RagRetriever
-from rag_clients.cache.redis import RedisCache
-from rag_clients.sql_store.postgres import PostgresSqlStore
-from rag_clients.providers.factory import create_provider_bundle
-from rag_clients.vector_store.pinecone import PineconeVectorStore
 from rag_query_api.analytics import CsvAnalyticsHandler, PostgresDatasetResolver
 from rag_query_api.app import create_app
+from rag_query_api.quota import QuotaAwareLlmProvider, QuotaAwareRagQueryService
 from rag_query_api.service import RagQueryService
-from rag_core.observability import inject_trace_headers
 
 
 def build_app() -> FastAPI:
@@ -52,6 +55,16 @@ def build_app() -> FastAPI:
         client=http_client,
     )
     acl_cache = RedisCache.from_url(settings.redis_url)
+    quota_manager = TenantQuotaManager(
+        store=RedisQuotaStore(client=acl_cache.client),
+        rpm_limit=settings.tenant_rpm_limit,
+        tpm_limit=settings.tenant_tpm_limit,
+        ocr_pages_monthly_limit=settings.tenant_ocr_pages_monthly_limit,
+    )
+    quota_llm = QuotaAwareLlmProvider(
+        delegate=providers.llm,
+        quota_manager=quota_manager,
+    )
     acl_resolver = DocServiceAclResolver(
         base_url=settings.doc_service_url,
         service_token=settings.internal_service_token.get_secret_value(),
@@ -73,17 +86,21 @@ def build_app() -> FastAPI:
         acl_resolver=acl_resolver,
     )
     analytical_handler = CsvAnalyticsHandler(
-        llm=providers.llm,
+        llm=quota_llm,
         sql_store=sql_store,
         dataset_resolver=dataset_resolver,
     )
     query_service = RagQueryService(
         retriever=retriever,
-        llm=providers.llm,
+        llm=quota_llm,
         active_index=settings.active_index,
         analytical_handler=analytical_handler,
         cache=acl_cache,
         cache_ttl_seconds=settings.query_cache_ttl_seconds,
+    )
+    query_service = QuotaAwareRagQueryService(
+        delegate=query_service,
+        quota_manager=quota_manager,
     )
     verifier = JwtVerifier(
         issuer=settings.oauth_issuer or "",

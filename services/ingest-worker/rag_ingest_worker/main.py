@@ -11,16 +11,18 @@ import httpx
 import yaml
 from botocore.config import Config
 
-from rag_contracts.settings import get_settings
-from rag_core.chunking.csv import CsvSchema
+from rag_clients.cache.quotas import RedisQuotaStore
 from rag_clients.object_store.s3 import S3ObjectStore
 from rag_clients.providers.factory import create_provider_bundle
 from rag_clients.providers.textract import TextractOcrProvider
 from rag_clients.queue.sqs import SqsJobQueue
 from rag_clients.vector_store.pinecone import PineconeVectorStore
+from rag_contracts.settings import get_settings
+from rag_core.chunking.csv import CsvSchema
+from rag_core.quotas import TenantQuotaManager
 from rag_ingest_worker.csv_dataset import CsvDatasetLoader
 from rag_ingest_worker.doc_service_client import DocServiceContextResolver
-from rag_ingest_worker.processor import RagIngestProcessor
+from rag_ingest_worker.quota_processor import QuotaAwareRagIngestProcessor
 from rag_ingest_worker.worker import IngestWorker
 
 
@@ -53,6 +55,13 @@ async def main() -> None:
         raise RuntimeError("Database, Pinecone and internal service credentials are required")
 
     aws = boto3.Session(region_name=settings.aws_region)
+    quota_store = RedisQuotaStore.from_url(settings.redis_url)
+    quota_manager = TenantQuotaManager(
+        store=quota_store,
+        rpm_limit=settings.tenant_rpm_limit,
+        tpm_limit=settings.tenant_tpm_limit,
+        ocr_pages_monthly_limit=settings.tenant_ocr_pages_monthly_limit,
+    )
     async with httpx.AsyncClient(timeout=45.0) as http_client:
         providers = create_provider_bundle(settings, http_client=http_client)
         object_store = S3ObjectStore(
@@ -79,7 +88,7 @@ async def main() -> None:
             service_token=settings.internal_service_token.get_secret_value(),
             client=http_client,
         )
-        processor = RagIngestProcessor(
+        processor = QuotaAwareRagIngestProcessor(
             object_store=object_store,
             embeddings=providers.embeddings,
             vector_store=vector_store,
@@ -88,9 +97,13 @@ async def main() -> None:
             csv_schemas=load_csv_schemas(Path("configs/csv-schemas")),
             csv_dataset_loader=CsvDatasetLoader(database_url=settings.database_url),
             ocr=TextractOcrProvider(client=aws.client("textract")),
+            quota_manager=quota_manager,
         )
         worker = IngestWorker(queue=queue, processor=processor)
-        await worker.run_forever()
+        try:
+            await worker.run_forever()
+        finally:
+            await quota_store.close()
 
 
 if __name__ == "__main__":

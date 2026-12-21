@@ -19,6 +19,7 @@ This ledger records task-level progress for the parallel implementation. The app
 | 9.3 — Helm chart for services, Redis and eval CronJob | Implementer 1 | Partial implementation; acceptance pending | Helm lint/template NOT RUN; unit tests NOT RUN / DEFERRED | Chart/templates and staging values added; eval runner image/entrypoint and render validation remain outstanding. |
 | 10.2 — Cross-tenant leak, ACL revoke, cache isolation and SQL AST bypass | Implementer 2 | Security regression coverage expanded | Unit/integration tests authored; NOT RUN / DEFERRED | Added immediate document-access revocation, same-tenant principal cache isolation, dataset allowlist isolation, and SQL AST bypass cases. Existing tenant RLS and retriever post-check tests remain in place. |
 | 11.1 — OTel trace context and audit log | Implementer 1 | Partial implementation | Unit tests authored; NOT RUN / DEFERRED | W3C trace/request context and query audit wired; SDK/exporter and complete MCP/ACL/SQL audit coverage remain open; see ISSUE-0010. |
+| 11.2 — Tenant RPM/TPM and monthly OCR page quotas | Implementer 2 | Implementation wired; acceptance pending | Unit/contract/integration tests authored; NOT RUN / DEFERRED | Atomic Redis fixed-window RPM/estimated-TPM counters and idempotent monthly OCR page reservations; configurable defaults 60 RPM, 60,000 estimated TPM and 5,000 OCR pages/month per tenant. |
 | 4.1 — CSV schema normalization and row serialization | Implementer 2 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Added duplicate schema-source detection, strict CSV parsing, required-value validation, duplicate primary-key rejection, extra-cell rejection, UTF-8 handling, finite numeric validation and edge-case tests. |
 
 
@@ -154,3 +155,15 @@ This ledger records task-level progress for the parallel implementation. The app
 - Ghi nhận F2.4 bị chặn trong ISSUE-0011 thay vì làm một phần delete không an toàn. Cascade đúng cần manifest bền vững, tiến độ idempotent và retry giữa Pinecone, Postgres, S3.
 - Tiếp tục các task độc lập F8.2 và F10.2; cả hai đã merge vào master. Không thực hiện thao tác delete trên production/cloud.
 - F2.4 vẫn blocked; không chạy unit tests hoặc destructive integration tests.
+
+
+## Implementer 2 — F11.2 continuation (2026-12-22)
+
+- Re-inspected current `master`, the approved F11.2 quota task, Redis adapter, query API, ingest worker and OCR provider boundary before implementation.
+- Added atomic Redis Lua counters for per-tenant fixed-window RPM and estimated TPM, plus calendar-month OCR page reservations with idempotency keys and rollback on Textract failure.
+- Query API wraps the authenticated query service and LLM provider: one RPM unit is charged per query (including cache hits), and estimated input tokens plus max output tokens are reserved before each LLM call. Exceeding quota returns HTTP 429 with `Retry-After`.
+- OCR quota is enforced by a wrapper around the existing ingest processor/OCR port; PDF page count is read before Textract, reservations are idempotent across job retries, and failed OCR releases a new reservation. Existing odd-task PDF parser/processor files were not edited.
+- Added configurable settings and `.env.example` defaults: 60 requests/minute, 60,000 estimated tokens/minute, and 5,000 OCR pages per tenant per calendar month (UTC).
+- Added unit, contract and optional Redis integration tests for tenant isolation, atomic counters, idempotency, rollback, pre-provider rejection and 429 behavior. Tests are **NOT RUN / DEFERRED**; static/type/lint/build checks were not run because this session has no checked-out working tree or command runner.
+- No odd-numbered task files, workflow files, production/cloud resources or other repositories were changed.
+- F11.2 implementation is wired; acceptance remains pending validation against a disposable Redis instance and the full unit suite.
