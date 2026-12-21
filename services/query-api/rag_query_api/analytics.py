@@ -240,6 +240,15 @@ class PostgresDatasetResolver:
                 groups=acl.groups,
             ):
                 continue
+            dataset_id = row.get("dataset_id")
+            if not isinstance(dataset_id, str) or not dataset_id:
+                continue
+            # The cached group snapshot is a fast pre-filter; this per-document
+            # check is authoritative and closes stale-registry/ACL-revocation gaps.
+            if not await self.acl_resolver.can_access(
+                tenant.tenant_id, tenant.subject, dataset_id
+            ):
+                continue
             definition = self._to_definition(row)
             if definition is not None:
                 accessible.append(definition)

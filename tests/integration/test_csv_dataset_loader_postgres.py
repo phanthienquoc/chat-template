@@ -171,6 +171,9 @@ class StubAclResolver:
 
         return AclSnapshot(groups=frozenset({"finance"}), acl_version=1)
 
+    async def can_access(self, tenant_id, principal_id, doc_id):
+        return principal_id == "finance-user"
+
 
 @pytest.mark.asyncio
 async def test_postgres_dataset_resolver_lists_only_acl_accessible_masked_views():
@@ -179,7 +182,7 @@ async def test_postgres_dataset_resolver_lists_only_acl_accessible_masked_views(
     await provision_document(tenant_id, doc_id)
     loader = CsvDatasetLoader(database_url=DATABASE_URL or "")
     await loader.load(
-        "order_id,amount,customer_email\\nA-1,10,private@example.test\\n",
+        "order_id,amount,customer_email\nA-1,10,private@example.test\n",
         schema(),
         tenant_id=tenant_id,
         dataset_id=doc_id,
