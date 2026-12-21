@@ -56,7 +56,22 @@ class PineconeInferenceEmbeddingProvider:
         raise_provider_error(response)
         payload = response.json()
         data = payload.get("data", [])
-        embeddings = [Embedding(values=tuple(item["values"])) for item in data]
+        embeddings = []
+        for item in data:
+            sparse = item.get("sparse_values", item.get("sparseValues", {}))
+            if isinstance(sparse, dict):
+                sparse_indices = tuple(int(value) for value in sparse.get("indices", []))
+                sparse_values = tuple(float(value) for value in sparse.get("values", []))
+            else:
+                sparse_indices = ()
+                sparse_values = ()
+            embeddings.append(
+                Embedding(
+                    values=tuple(item.get("values", [])),
+                    sparse_indices=sparse_indices,
+                    sparse_values=sparse_values,
+                )
+            )
         if len(embeddings) != len(texts):
             raise ValueError("Pinecone returned an unexpected number of embeddings")
         if any(len(item.values) != self.dimension for item in embeddings):
