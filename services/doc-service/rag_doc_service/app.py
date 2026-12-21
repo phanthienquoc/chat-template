@@ -80,7 +80,7 @@ def create_app(
     ) -> dict[str, str]:
         require_scope(tenant, "rag:read")
         try:
-            current = service.get_status(document_id, tenant=tenant)
+            current = await service.get_status_async(document_id, tenant=tenant)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
         return {"document_id": document_id, "status": current.value}
@@ -93,12 +93,14 @@ def create_app(
     ) -> dict[str, int]:
         require_scope(tenant, "rag:write")
         try:
-            version = service.update_acl(document_id, update, tenant=tenant)
+            tenant_version, document_revision = await service.update_acl_async(
+                document_id, update, tenant=tenant
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
-        return {"acl_version": version}
+        return {"acl_version": tenant_version, "acl_revision": document_revision}
 
     @app.get("/internal/v1/tenants/{tenant_id}/principals/{principal_id}/acl")
     async def resolve_acl(
@@ -116,7 +118,7 @@ def create_app(
         tenant_id: str, principal_id: str, document_id: str, request: Request
     ) -> dict[str, bool]:
         require_internal(request)
-        return {"allowed": service.can_access(tenant_id, principal_id, document_id)}
+        return {"allowed": await service.can_access_async(tenant_id, principal_id, document_id)}
 
     @app.get(
         "/internal/v1/tenants/{tenant_id}/documents/{document_id}/ingest-context",
