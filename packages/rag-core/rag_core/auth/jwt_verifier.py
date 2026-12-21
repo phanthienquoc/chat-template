@@ -6,9 +6,13 @@ from typing import Any
 
 import jwt
 from jwt import PyJWKClient
-from jwt.exceptions import InvalidTokenError
+from jwt.exceptions import InvalidTokenError, PyJWKClientError
 
 from rag_contracts.auth import TenantContext
+
+
+class JwksUnavailable(RuntimeError):
+    """The issuer signing-key endpoint could not be reached or parsed."""
 
 
 class JwtVerifier:
@@ -32,7 +36,10 @@ class JwtVerifier:
     def verify(self, token: str) -> TenantContext:
         if not token or token.count(".") != 2:
             raise InvalidTokenError("Malformed bearer token")
-        signing_key = self._jwks_client.get_signing_key_from_jwt(token)
+        try:
+            signing_key = self._jwks_client.get_signing_key_from_jwt(token)
+        except PyJWKClientError as exc:
+            raise JwksUnavailable("OAuth issuer signing keys are unavailable") from exc
         claims: dict[str, Any] = jwt.decode(
             token,
             signing_key.key,
