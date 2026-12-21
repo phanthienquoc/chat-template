@@ -135,7 +135,7 @@ class RagQueryService:
             answer=generated.text,
             citations=tuple(item.citation for item in items),
             intent=intent,
-            index_version=self.active_index,
+            index_version=active_index,
         )
         await self._cache_result(cache_key, result)
         return result
