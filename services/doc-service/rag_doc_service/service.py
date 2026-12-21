@@ -173,17 +173,31 @@ class DocumentService:
         groups = self._principal_groups.get((tenant_id, principal_id), frozenset())
         return record.visibility == "group" and bool(groups.intersection(record.allowed_groups))
 
-    async def get_ingest_context(self, tenant_id: str, document_id: str) -> DocumentIngestContext:
-        record = self.documents.get((tenant_id, document_id))
-        if record is None or record.status in {
-            IngestStatus.DELETING, IngestStatus.DELETED
-        }:
-            raise KeyError("document not found")
+    def get_ingest_context(self, tenant_id: str, document_id: str) -> DocumentIngestContext:
+        """Compatibility helper for tests and local callers without tenant config."""
+        return self._build_ingest_context(tenant_id, document_id, index_version="v1")
+
+    async def resolve_ingest_context(
+        self, tenant_id: str, document_id: str
+    ) -> DocumentIngestContext:
+        """Resolve the active index from the tenant's authoritative database row."""
         index_version = (
             await self.tenant_config.get_active_index(tenant_id)
             if self.tenant_config is not None
             else "v1"
         )
+        return self._build_ingest_context(
+            tenant_id, document_id, index_version=index_version
+        )
+
+    def _build_ingest_context(
+        self, tenant_id: str, document_id: str, *, index_version: str
+    ) -> DocumentIngestContext:
+        record = self.documents.get((tenant_id, document_id))
+        if record is None or record.status in {
+            IngestStatus.DELETING, IngestStatus.DELETED
+        }:
+            raise KeyError("document not found")
         return DocumentIngestContext(
             tenant_id=record.tenant_id,
             doc_id=record.document_id,
