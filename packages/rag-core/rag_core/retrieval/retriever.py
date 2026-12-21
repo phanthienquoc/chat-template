@@ -19,18 +19,22 @@ class RagRetriever:
         reranker: RerankProvider | None = None,
         active_index: str = "v1",
         sparse_encoder: HashingSparseEncoder | None = None,
+        hybrid_alpha: float = 0.7,
         candidate_multiplier: int = 4,
     ) -> None:
         if candidate_multiplier < 1:
             raise ValueError("candidate_multiplier must be positive")
         if not active_index:
             raise ValueError("active_index is required")
+        if not 0.0 <= hybrid_alpha <= 1.0:
+            raise ValueError("hybrid_alpha must be between 0 and 1")
         self.embeddings = embeddings
         self.vector_store = vector_store
         self.acl_resolver = acl_resolver
         self.reranker = reranker
         self.active_index = active_index
         self.sparse_encoder = sparse_encoder or HashingSparseEncoder()
+        self.hybrid_alpha = hybrid_alpha
         self.candidate_multiplier = candidate_multiplier
 
     async def retrieve(
