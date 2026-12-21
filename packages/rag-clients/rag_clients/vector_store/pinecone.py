@@ -40,9 +40,12 @@ class PineconeVectorStore:
         vectors: list[dict[str, Any]] = []
         for record in records:
             metadata = record.metadata.model_dump(mode="json", exclude_none=True)
+            dense_norm = math.sqrt(sum(value * value for value in record.values))
+            if dense_norm == 0:
+                raise ValueError("dense vectors must not be zero")
             vector: dict[str, Any] = {
                 "id": record.id,
-                "values": list(record.values),
+                "values": [value / dense_norm for value in record.values],
                 "metadata": metadata,
             }
             if record.sparse_indices or record.sparse_values:
@@ -72,6 +75,7 @@ class PineconeVectorStore:
         metadata_filter: dict[str, Any] | None = None,
         sparse_indices: Sequence[int] = (),
         sparse_values: Sequence[float] = (),
+        hybrid_alpha: float = 0.7,
     ) -> list[dict[str, Any]]:
         if not namespace:
             raise ValueError("namespace is required")
@@ -79,15 +83,21 @@ class PineconeVectorStore:
             raise ValueError("query vector must not be empty")
         if not 1 <= top_k <= 50:
             raise ValueError("top_k must be between 1 and 50")
+        if not 0.0 <= hybrid_alpha <= 1.0:
+            raise ValueError("hybrid_alpha must be between 0 and 1")
         if len(sparse_indices) != len(sparse_values):
             raise ValueError("sparse indices and values must have equal lengths")
         if any(index < 0 for index in sparse_indices):
             raise ValueError("sparse indices must be non-negative")
         if any(not math.isfinite(value) for value in sparse_values):
             raise ValueError("sparse values must be finite numbers")
+        dense_norm = math.sqrt(sum(value * value for value in vector))
+        if dense_norm == 0:
+            raise ValueError("query vector must not be zero")
+        effective_alpha = hybrid_alpha if sparse_indices else 1.0
         payload: dict[str, Any] = {
             "namespace": namespace,
-            "vector": list(vector),
+            "vector": [value / dense_norm * effective_alpha for value in vector],
             "topK": top_k,
             "includeMetadata": True,
         }
@@ -96,7 +106,7 @@ class PineconeVectorStore:
         if sparse_indices:
             payload["sparseVector"] = {
                 "indices": list(sparse_indices),
-                "values": list(sparse_values),
+                "values": [value * (1.0 - effective_alpha) for value in sparse_values],
             }
         try:
             response = await self.client.post(
