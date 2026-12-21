@@ -12,6 +12,7 @@ The approved architecture, interface and infrastructure documents in `docs/exter
 | 5.1 — Semantic vs analytical router | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Added accent-insensitive Vietnamese analytical intent patterns while retaining English patterns and semantic-by-default behavior. |
 | 5.3 — Rerank, grounded generation and citations | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Query service wraps source content in `untrusted_data`, asks the LLM to answer only from evidence, and returns citations; retriever applies optional reranking after ACL post-check. |
 | 7.1 — MCP Streamable HTTP OAuth resource boundary | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Added configured FastMCP Streamable HTTP entrypoint, shared JWT/JWKS verifier, RFC 9728 metadata, bearer challenge, scope gate and host-owned SDK session-manager lifespan. MCP tool/resource/prompt registration remains task 7.2. |
+| 9.3 — Helm chart for four services, Redis and eval CronJob | Implementer 1 | Partial implementation; acceptance pending | Helm lint/template NOT RUN; unit tests NOT RUN / DEFERRED | Chart, values, service/deployment templates and opt-in eval CronJob added. Eval runner entrypoint/image and rendering validation remain outstanding. |
 
 ## Implementer 1 — current run (2026-12-22)
 
