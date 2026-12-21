@@ -9,7 +9,7 @@ from uuid import uuid4
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob, IngestStatus, SourceType
 from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest, UploadUrl
-from rag_contracts.ports.interfaces import AclSnapshot, JobQueue, ObjectStore
+from rag_contracts.ports.interfaces import AclSnapshot, JobQueue, ObjectStore, TenantConfigStore
 
 
 @dataclass(slots=True)
@@ -38,6 +38,7 @@ class DocumentService:
         job_queue: JobQueue,
         bucket: str,
         upload_ttl_seconds: int = 900,
+        tenant_config: TenantConfigStore | None = None,
     ) -> None:
         if not bucket:
             raise ValueError("bucket is required")
@@ -47,6 +48,7 @@ class DocumentService:
         self.job_queue = job_queue
         self.bucket = bucket
         self.upload_ttl_seconds = upload_ttl_seconds
+        self.tenant_config = tenant_config
         self.documents: dict[tuple[str, str], DocumentRecord] = {}
         self._idempotency: dict[str, str] = {}
         self._jobs: dict[str, IngestJob] = {}
@@ -171,12 +173,17 @@ class DocumentService:
         groups = self._principal_groups.get((tenant_id, principal_id), frozenset())
         return record.visibility == "group" and bool(groups.intersection(record.allowed_groups))
 
-    def get_ingest_context(self, tenant_id: str, document_id: str) -> DocumentIngestContext:
+    async def get_ingest_context(self, tenant_id: str, document_id: str) -> DocumentIngestContext:
         record = self.documents.get((tenant_id, document_id))
         if record is None or record.status in {
             IngestStatus.DELETING, IngestStatus.DELETED
         }:
             raise KeyError("document not found")
+        index_version = (
+            await self.tenant_config.get_active_index(tenant_id)
+            if self.tenant_config is not None
+            else "v1"
+        )
         return DocumentIngestContext(
             tenant_id=record.tenant_id,
             doc_id=record.document_id,
@@ -189,7 +196,7 @@ class DocumentService:
             allowed_users=record.allowed_users,
             allowed_groups=record.allowed_groups,
             classification=record.classification,
-            index_version="v1",
+            index_version=index_version,
         )
 
     def get_status(self, document_id: str, *, tenant: TenantContext) -> IngestStatus:
