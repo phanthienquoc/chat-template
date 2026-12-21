@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 dependencies = [
   "rag-contracts",
   "rag-core",
+  "rag-clients",
   "fastapi>=0.115,<1",
   "uvicorn[standard]>=0.32,<1",
 ]
@@ -12,6 +13,7 @@ dependencies = [
 [tool.uv.sources]
 rag-contracts = { workspace = true }
 rag-core = { workspace = true }
+rag-clients = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
