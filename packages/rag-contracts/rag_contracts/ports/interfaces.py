@@ -152,6 +152,8 @@ class DocumentRepository(Protocol):
 
     async def get_status(self, tenant_id: str, doc_id: str) -> str: ...
 
+    async def get_acl_version(self, tenant_id: str) -> int: ...
+
     async def can_access(
         self, tenant_id: str, principal_id: str, doc_id: str,
         groups: Sequence[str] = (),
