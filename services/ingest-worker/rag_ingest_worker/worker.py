@@ -52,4 +52,8 @@ class IngestWorker:
 
     async def run_forever(self, *, max_messages: int = 5) -> None:
         while True:
-            await self.run_once(max_messages=max_messages)
+            try:
+                await self.run_once(max_messages=max_messages)
+            except Exception as exc:
+                logger.error("SQS polling failed (%s); retrying", type(exc).__name__)
+                await asyncio.sleep(5)
