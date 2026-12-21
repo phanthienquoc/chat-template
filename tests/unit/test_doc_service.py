@@ -144,3 +144,19 @@ def test_internal_acl_endpoint_requires_service_token(service):
     )
     assert allowed.status_code == 200
     assert allowed.json()["acl_version"] == 0
+
+
+@pytest.mark.asyncio
+async def test_complete_upload_rejects_wrong_object_size(service):
+    uploaded = await service.create_upload(request(), tenant=tenant())
+    service.object_store.objects[uploaded.object_key] = b"wrong-size"
+    with pytest.raises(ValueError, match="size"):
+        await service.complete_upload(uploaded.document_id, tenant=tenant())
+
+
+@pytest.mark.asyncio
+async def test_complete_upload_rejects_wrong_checksum(service):
+    uploaded = await service.create_upload(request(), tenant=tenant())
+    service.object_store.objects[uploaded.object_key] = b"z" * len(UPLOAD_BYTES)
+    with pytest.raises(ValueError, match="checksum"):
+        await service.complete_upload(uploaded.document_id, tenant=tenant())
