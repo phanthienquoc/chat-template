@@ -49,10 +49,25 @@ CREATE TABLE IF NOT EXISTS document_acl (
     allowed_users text[] NOT NULL DEFAULT '{}',
     allowed_groups text[] NOT NULL DEFAULT '{}',
     classification text NOT NULL DEFAULT 'internal',
+    acl_revision bigint NOT NULL DEFAULT 0 CHECK (acl_revision >= 0),
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, doc_id),
     FOREIGN KEY (tenant_id, doc_id) REFERENCES documents(tenant_id, doc_id)
 );
+
+CREATE TABLE IF NOT EXISTS outbox_events (
+    event_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id text NOT NULL REFERENCES tenants(tenant_id),
+    event_type text NOT NULL,
+    aggregate_id text NOT NULL,
+    payload jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    delivered_at timestamptz,
+    delivery_attempts integer NOT NULL DEFAULT 0 CHECK (delivery_attempts >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS outbox_events_pending_idx
+    ON outbox_events (created_at) WHERE delivered_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS chunk_manifest (
     tenant_id text NOT NULL,
@@ -104,6 +119,8 @@ ALTER TABLE document_versions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE document_versions FORCE ROW LEVEL SECURITY;
 ALTER TABLE document_acl ENABLE ROW LEVEL SECURITY;
 ALTER TABLE document_acl FORCE ROW LEVEL SECURITY;
+ALTER TABLE outbox_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE outbox_events FORCE ROW LEVEL SECURITY;
 ALTER TABLE chunk_manifest ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chunk_manifest FORCE ROW LEVEL SECURITY;
 ALTER TABLE ingest_jobs ENABLE ROW LEVEL SECURITY;
@@ -123,6 +140,9 @@ CREATE POLICY versions_tenant_isolation ON document_versions
 CREATE POLICY acl_tenant_isolation ON document_acl
     USING (tenant_id = current_setting('app.tenant_id', true))
     WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+CREATE POLICY outbox_tenant_isolation ON outbox_events
+    USING (tenant_id = current_setting('app.tenant_id', true))
+    WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
 CREATE POLICY manifest_tenant_isolation ON chunk_manifest
     USING (tenant_id = current_setting('app.tenant_id', true))
     WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
@@ -134,7 +154,7 @@ CREATE POLICY datasets_tenant_isolation ON csv_datasets
     WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
 
 GRANT SELECT ON tenants, documents, document_versions, document_acl,
-    chunk_manifest, ingest_jobs, csv_datasets TO rag_readonly;
+    outbox_events, chunk_manifest, ingest_jobs, csv_datasets TO rag_readonly;
 
 -- Local Compose uses the "rag" login role. Grant the read-only role explicitly;
 -- staging must grant rag_readonly to its configured application login role.
