@@ -11,7 +11,7 @@ from rag_contracts.events import IngestJob, SourceType
 from rag_contracts.models import DocumentIngestContext
 from rag_contracts.ports.interfaces import EmbeddingProvider, ObjectStore, OcrProvider, VectorStore
 from rag_contracts.vector_record import VectorMetadata, VectorRecord
-from rag_core.chunking.csv import serialize_csv
+from rag_core.chunking.csv import CsvSchema, serialize_csv
 from rag_core.chunking.pdf import PdfBlock, PdfChunker, extract_pdf_blocks
 
 
