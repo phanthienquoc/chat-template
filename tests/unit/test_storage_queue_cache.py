@@ -1,5 +1,8 @@
 import json
 
+import base64
+import hashlib
+
 import pytest
 
 from rag_contracts.events import IngestJob, SourceType
@@ -13,6 +16,13 @@ class StubS3:
         assert operation == "put_object"
         assert Params["Bucket"] == "rag-test"
         return "https://s3.example/upload"
+
+    def head_object(self, *, Bucket, Key, ChecksumMode):
+        content = b"contents"
+        return {
+            "ContentLength": len(content),
+            "ChecksumSHA256": base64.b64encode(hashlib.sha256(content).digest()).decode(),
+        }
 
     def get_object(self, *, Bucket, Key):
         class Body:
@@ -75,6 +85,9 @@ async def test_s3_adapter_creates_url_reads_and_deletes():
     store = S3ObjectStore(client=StubS3(), bucket="rag-test")
     url = await store.create_upload_url("t1/d1/a.pdf", content_type="application/pdf", content_length=1024, checksum_sha256="a" * 64)
     assert url.startswith("https://")
+    info = await store.head("t1/d1/a.pdf")
+    assert info.size_bytes == 8
+    assert info.checksum_sha256 == hashlib.sha256(b"contents").hexdigest()
     assert await store.get("t1/d1/a.pdf") == b"contents"
     await store.delete("t1/d1/a.pdf")
 
