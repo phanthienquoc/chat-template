@@ -97,6 +97,8 @@ class PdfChunker:
         words = text.split()
         if self.token_counter(text) <= self.max_tokens:
             return [text]
+        if re.match(r"^\\s*(?:#{1,6}\\s+)?(?:\\d+(?:\\.\\d+)*[.)]?|[A-Z][.)])\\s+\\S", text):
+            return [text]
         pieces: list[str] = []
         current: list[str] = []
         for word in words:
