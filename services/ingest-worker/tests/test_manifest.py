@@ -98,4 +98,10 @@ async def test_manifest_writer_sets_tenant_and_upserts_in_one_transaction(monkey
     second_query, second_params = execute.await_args_list[1].args
     assert "INSERT INTO chunk_manifest" in second_query
     assert "ON CONFLICT" in second_query
-    assert second_params == ("tenant-a", "doc-a", "hash-a", "v1", ["chunk-a", "chunk-b"])
+    assert second_params == (
+        "tenant-a",
+        "doc-a",
+        "hash-a",
+        "v1",
+        ["chunk-a", "chunk-b"],
+    )
