@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Callable, Protocol
 from urllib.parse import urlparse
 
@@ -11,6 +12,14 @@ from rag_contracts.ports.interfaces import EmbeddingProvider, ObjectStore, OcrPr
 from rag_contracts.vector_record import VectorMetadata, VectorRecord
 from rag_core.chunking.csv import serialize_csv
 from rag_core.chunking.pdf import PdfBlock, PdfChunker, extract_pdf_blocks
+
+
+@dataclass(frozen=True, slots=True)
+class IngestResult:
+    tenant_id: str
+    doc_id: str
+    index_version: str
+    chunk_ids: tuple[str, ...]
 
 
 class DocumentContextResolver(Protocol):
