@@ -9,6 +9,14 @@ from rag_core.chunking.csv import CsvColumn, CsvSchema
 from rag_ingest_worker.csv_dataset_loader import PostgresCsvDatasetLoader
 
 
+class FakeCursor:
+    def __init__(self, row: tuple[bool, bool] | None = None) -> None:
+        self.row = row
+
+    async def fetchone(self) -> tuple[bool, bool] | None:
+        return self.row
+
+
 class FakeTransaction:
     def __init__(self, connection: FakeConnection) -> None:
         self.connection = connection
@@ -25,6 +33,7 @@ class FakeTransaction:
 class FakeConnection:
     instances: list[FakeConnection] = []
     fail_insert = False
+    role_flags = (False, False)
 
     def __init__(self) -> None:
         self.statements: list[tuple[Any, Any]] = []
@@ -47,8 +56,11 @@ class FakeConnection:
     def transaction(self) -> FakeTransaction:
         return FakeTransaction(self)
 
-    async def execute(self, statement: Any, parameters: Any = None) -> None:
+    async def execute(self, statement: Any, parameters: Any = None) -> FakeCursor:
         self.statements.append((statement, parameters))
+        if "pg_roles" in str(statement):
+            return FakeCursor(self.__class__.role_flags)
+        return FakeCursor()
 
     async def executemany(self, statement: Any, parameters: list[tuple[Any, ...]]) -> None:
         self.statements.append((statement, None))
@@ -61,6 +73,7 @@ class FakeConnection:
 def fake_connection(monkeypatch: pytest.MonkeyPatch) -> None:
     FakeConnection.instances.clear()
     FakeConnection.fail_insert = False
+    FakeConnection.role_flags = (False, False)
     monkeypatch.setattr(loader_module, "AsyncConnection", FakeConnection)
 
 
@@ -207,3 +220,25 @@ async def test_loader_rejects_dataset_ids_that_break_acl_delimiter():
             schema_version="v1",
         )
     assert FakeConnection.instances == []
+
+
+@pytest.mark.asyncio
+async def test_loader_rejects_database_roles_that_bypass_rls():
+    FakeConnection.role_flags = (True, True)
+    loader = PostgresCsvDatasetLoader(database_url="postgresql://test")
+
+    with pytest.raises(PermissionError, match="non-superuser"):
+        await loader.load(
+            "order_id,amount,email\nA-1,12.50,a@example.com\n",
+            csv_schema(),
+            tenant_id="tenant-a",
+            dataset_id="sales",
+            doc_id="doc-a",
+            owner_id="user-a",
+            visibility="private",
+            schema_version="v1",
+        )
+
+    connection = FakeConnection.instances[0]
+    assert connection.rolled_back
+    assert not connection.committed
