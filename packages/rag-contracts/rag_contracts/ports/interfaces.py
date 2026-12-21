@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Protocol, Sequence
+from typing import Any, Literal, Protocol, Sequence
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob
@@ -51,7 +51,9 @@ class LlmProvider(Protocol):
 
 
 class EmbeddingProvider(Protocol):
-    async def embed(self, texts: Sequence[str]) -> list[Embedding]: ...
+    async def embed(
+        self, texts: Sequence[str], *, input_type: Literal["query", "passage"] = "query"
+    ) -> list[Embedding]: ...
 
 
 class RerankProvider(Protocol):
