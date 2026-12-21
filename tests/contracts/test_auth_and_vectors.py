@@ -41,3 +41,24 @@ def test_vector_metadata_requires_tenant_and_acl_fields():
             tenant_id="", doc_id="d1", doc_version_hash="h1", source_type="pdf",
             index_version="v1", visibility="private", owner_id="u1",
         )
+
+
+def test_vector_record_rejects_mismatched_sparse_arrays():
+    metadata = VectorMetadata(
+        tenant_id="t1", doc_id="d1", doc_version_hash="h1", source_type="pdf",
+        index_version="v1", visibility="private", owner_id="u1",
+    )
+    with pytest.raises(ValidationError):
+        VectorRecord(
+            id="d1#h1#p1#c0", values=(0.1,), sparse_indices=(1, 2),
+            sparse_values=(0.5,), metadata=metadata,
+        )
+
+
+def test_vector_record_rejects_non_finite_values():
+    metadata = VectorMetadata(
+        tenant_id="t1", doc_id="d1", doc_version_hash="h1", source_type="pdf",
+        index_version="v1", visibility="private", owner_id="u1",
+    )
+    with pytest.raises(ValidationError):
+        VectorRecord(id="d1#h1#p1#c0", values=(float("nan"),), metadata=metadata)
