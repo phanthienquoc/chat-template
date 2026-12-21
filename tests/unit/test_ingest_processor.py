@@ -66,6 +66,7 @@ async def test_pdf_ingest_extracts_chunks_embeds_and_upserts():
         embeddings=StubEmbeddings(),
         vector_store=vectors,
         bucket="rag-bucket",
+        chunk_manifest_writer=StubChunkManifestWriter(),
         pdf_extractor=lambda _: [
             PdfBlock(page_number=3, section_title="Policy", text="Refunds within 30 days.")
         ],
@@ -93,6 +94,7 @@ async def test_pdf_uses_ocr_when_text_layer_is_empty():
         embeddings=StubEmbeddings(),
         vector_store=vectors,
         bucket="rag-bucket",
+        chunk_manifest_writer=StubChunkManifestWriter(),
         ocr=StubOcr(),
         pdf_extractor=lambda _: [],
         pdf_chunker=PdfChunker(min_tokens=1, max_tokens=20, overlap_ratio=0),
@@ -124,6 +126,7 @@ async def test_csv_ingest_excludes_pii_and_keeps_row_citations():
         embeddings=StubEmbeddings(),
         vector_store=vectors,
         bucket="rag-bucket",
+        chunk_manifest_writer=StubChunkManifestWriter(),
         csv_schemas={"sales": schema},
         csv_dataset_loader=dataset_loader,
     )
@@ -155,6 +158,7 @@ async def test_csv_ingest_requires_schema():
         embeddings=StubEmbeddings(),
         vector_store=InMemoryVectorStore(),
         bucket="rag-bucket",
+        chunk_manifest_writer=StubChunkManifestWriter(),
     )
     schema = CsvSchema(
         dataset_name="sales",
@@ -203,6 +207,7 @@ async def test_pdf_ocr_fills_only_pages_without_text_layer():
         embeddings=StubEmbeddings(),
         vector_store=vectors,
         bucket="rag-bucket",
+        chunk_manifest_writer=StubChunkManifestWriter(),
         ocr=PartialOcr(),
         pdf_extractor=lambda _: [
             PdfBlock(page_number=1, text="Text layer content"),
@@ -213,6 +218,29 @@ async def test_pdf_ocr_fills_only_pages_without_text_layer():
     await processor.process(make_job(), context=context())
     stored = await vectors.query("tenant-a", (0.1, 0.2), top_k=5)
     assert {item["metadata"]["page"] for item in stored} == {1, 2}
+
+
+
+@pytest.mark.asyncio
+async def test_ingest_fails_closed_when_manifest_writer_is_missing():
+    objects = InMemoryObjectStore()
+    objects.objects["tenant-a/doc-a/source"] = b"pdf-bytes"
+    vectors = InMemoryVectorStore()
+    processor = RagIngestProcessor(
+        object_store=objects,
+        embeddings=StubEmbeddings(),
+        vector_store=vectors,
+        bucket="rag-bucket",
+        pdf_extractor=lambda _: [
+            PdfBlock(page_number=1, section_title="Policy", text="Refunds within 30 days.")
+        ],
+        pdf_chunker=PdfChunker(min_tokens=1, max_tokens=20, overlap_ratio=0),
+    )
+
+    with pytest.raises(RuntimeError, match="chunk manifest writer is required"):
+        await processor.process(make_job(), context=context())
+
+    assert vectors.records.get("tenant-a", {}) == {}
 
 
 class StubChunkManifestWriter:
