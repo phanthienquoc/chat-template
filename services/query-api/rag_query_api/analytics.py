@@ -284,6 +284,7 @@ class PostgresDatasetResolver:
             or not display_name
             or not isinstance(table_name, str)
             or cls._IDENTIFIER.fullmatch(table_name) is None
+            or not table_name.startswith("csv_dataset_")
             or not isinstance(columns, (list, tuple))
             or any(
                 not isinstance(column, str)
