@@ -52,6 +52,7 @@ async def test_pdf_ingest_extracts_chunks_embeds_and_upserts():
         object_store=objects,
         embeddings=StubEmbeddings(),
         vector_store=vectors,
+        bucket="rag-bucket",
         pdf_extractor=lambda _: [
             PdfBlock(page_number=3, section_title="Policy", text="Refunds within 30 days.")
         ],
@@ -75,6 +76,7 @@ async def test_pdf_uses_ocr_when_text_layer_is_empty():
         object_store=objects,
         embeddings=StubEmbeddings(),
         vector_store=vectors,
+        bucket="rag-bucket",
         ocr=StubOcr(),
         pdf_extractor=lambda _: [],
         pdf_chunker=PdfChunker(min_tokens=1, max_tokens=20, overlap_ratio=0),
@@ -104,6 +106,7 @@ async def test_csv_ingest_excludes_pii_and_keeps_row_citations():
         object_store=objects,
         embeddings=StubEmbeddings(),
         vector_store=vectors,
+        bucket="rag-bucket",
     )
 
     result = await processor.process(make_job(SourceType.CSV), context=context(schema))
@@ -123,6 +126,7 @@ async def test_csv_ingest_requires_schema():
         object_store=objects,
         embeddings=StubEmbeddings(),
         vector_store=InMemoryVectorStore(),
+        bucket="rag-bucket",
     )
     with pytest.raises(ValueError, match="CsvSchema"):
         await processor.process(make_job(SourceType.CSV), context=context())
