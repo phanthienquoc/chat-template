@@ -1,0 +1,12 @@
+[project]
+name = "rag-doc-service"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["rag-contracts", "fastapi>=0.115,<1", "uvicorn[standard]>=0.32,<1"]
+
+[tool.uv.sources]
+rag-contracts = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
