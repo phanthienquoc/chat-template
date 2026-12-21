@@ -103,8 +103,8 @@ def test_schema_rejects_pii_primary_key():
 def test_typed_rows_preserve_pii_only_for_the_relational_base_table():
     columns = _validated_columns(schema())
     names, rows = _typed_rows(
-        "order_id,order_date,amount,customer_email\\n"
-        "A-1,2026-12-22,10.50,private@example.test\\n",
+        "order_id,order_date,amount,customer_email\n"
+        "A-1,2026-12-22,10.50,private@example.test\n",
         schema(),
         columns,
     )
@@ -120,7 +120,7 @@ async def test_loader_rejects_identifier_injection_before_database_access():
     loader = CsvDatasetLoader(database_url="postgresql://unreachable/rag")
     with pytest.raises(ValueError, match="dataset_id"):
         await loader.load(
-            "order_id,order_date,amount,customer_email\\n",
+            "order_id,order_date,amount,customer_email\n",
             schema(),
             tenant_id="tenant-a",
             dataset_id="sales; DROP TABLE tenants",
@@ -136,9 +136,9 @@ async def test_loader_rejects_duplicate_primary_keys_before_database_access():
     loader = CsvDatasetLoader(database_url="postgresql://unreachable/rag")
     with pytest.raises(ValueError, match="duplicate primary key"):
         await loader.load(
-            "order_id,order_date,amount,customer_email\\n"
-            "A-1,2026-12-22,10,one@example.test\\n"
-            "A-1,2026-12-23,20,two@example.test\\n",
+            "order_id,order_date,amount,customer_email\n"
+            "A-1,2026-12-22,10,one@example.test\n"
+            "A-1,2026-12-23,20,two@example.test\n",
             schema(),
             tenant_id="tenant-a",
             dataset_id="doc-a",
