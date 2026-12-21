@@ -6,10 +6,9 @@ This ledger records task-level progress for the parallel implementation. The app
 |---|---|---|---|---|
 | 1.1 — JWT/JWKS middleware and TenantContext | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | RS256/JWKS validation, scope checks and authoritative TenantContext; validation remains deferred. |
 | 1.3 — Internal Client Credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on authorization-server and RFC 8707/resource-indicator decision; see ISSUE-0004. |
-| 2.4 — Document deletion cascade (Pinecone manifest, Postgres, S3) | Implementer 2 | Blocked / prerequisites missing | NOT RUN / DEFERRED | Document records are in-memory and ingest chunk IDs are not persisted to `chunk_manifest`; safe cascade cannot be implemented yet. See [ISSUE-0011](issues/ISSUE-0011-document-deletion-cascade.md) and ISSUE-0002. |
-| 3.2 — PDF text-layer + OCR parser | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Text-layer extraction, OCR fallback for scanned pages, mixed-PDF handling and page metadata. |
+| 2.4 — Document deletion cascade (Pinecone manifest, Postgres, S3) | Implementer 2 | Coordinator added on feature branch; end-to-end blocked | Unit tests authored; NOT RUN / DEFERRED | Repository-port coordinator enforces exact manifest IDs, retryable per-step progress, CSV cleanup before S3, and fail-closed missing manifest. Requires F2.1 durable repository + merged/validated F3.4. See [ISSUE-0011](issues/ISSUE-0011-document-deletion-cascade.md). |
+| 3.2 — PDF text-layer + OCR parser | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Text-layer extraction, OCR fallback for scanned pages, mixed-PDF handling and page metadata. |\n| 3.4 — Dense+sparse upsert and durable chunk manifest | Implementer 2 | Manifest writer on open PR #18; end-to-end pending F2.1 | Unit tests authored; NOT RUN / DEFERRED | Tenant-scoped idempotent manifest upsert after Pinecone upsert; old-version cleanup and durable document-version prerequisite remain open. |
 | 3.3 — Structure-aware PDF chunker | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Preserves table blocks and numbered sections; configurable 400–800 token target and 12.5% overlap. |
-| 3.4 — Dense+sparse upsert and durable chunk manifest | Implementer 2 | Manifest persistence added; old-version cleanup pending | Unit/contract tests authored; NOT RUN / DEFERRED | Tenant-scoped idempotent manifest upsert is wired after Pinecone upsert; old-version vector cleanup and F2.1 durable document-version dependency remain open. |
 | 5.1 — Semantic vs analytical router | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Accent-insensitive Vietnamese analytical intent patterns plus English patterns; semantic default. |
 | 5.3 — Grounded generation and citations | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Evidence wrapped as untrusted data; citation output and optional reranking after ACL post-check. |
 | 7.1 — MCP Streamable HTTP OAuth resource boundary | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | FastMCP Streamable HTTP host, JWT/JWKS validation, RFC 9728 metadata and session-manager lifespan. |
@@ -228,16 +227,20 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - Validation F11.2 vẫn pending: unit tests và disposable Redis integration tests vẫn NOT RUN / DEFERRED.
 
 
-## Implementer 2 — F3.4 durable chunk manifest / Ghi manifest chunk bền vững (2026-12-22)
+## Implementer 2 — F2.4 deletion coordinator / Bộ điều phối xóa tài liệu F2.4 — 2026-12-22
 
-- Added a PostgreSQL manifest writer using a tenant-scoped transaction and idempotent upsert keyed by tenant, document, version hash and index version.
-- Wired the writer into the ingest-worker entrypoint. The processor persists deterministic chunk IDs after successful Pinecone upsert and before returning; persistence failure propagates so the SQS job is not acknowledged and can safely retry the deterministic upsert.
-- Added unit coverage for manifest contents and failure/retry behavior after vector upsert. Unit tests are NOT RUN / DEFERRED.
-- The writer requires the document-version row created by the durable doc-service repository (F2.1); end-to-end acceptance remains pending that prerequisite and PostgreSQL integration validation.
-- Intended validation commands: uv run pytest tests/unit/test_ingest_processor.py services/ingest-worker/tests/test_manifest.py; uv run pytest. Neither command was executed. No static checks/builds were executed.
+- Created `feat/rag-mvp-even-f2-4-coordinator` from the latest inspected master `c6cf0aa10965fc16c5df712b8682461411b3a181`; no concurrent master commits were present at branch creation.
+- Added a repository-port-driven deletion coordinator. Its durable adapter contract requires `begin_delete` to authorize the actor, transition the document to `DELETING`, increment tenant `acl_version`, and persist/reuse an idempotent operation atomically.
+- The coordinator loads exact persisted chunk IDs and object key, rejects missing/empty/duplicate manifests and mismatched tenant/document context, deletes vectors by ID only, delegates CSV table/view + registry removal to one repository transaction, and deletes the exact object only after earlier steps succeed.
+- Each completed external step is persisted so retries skip completed work; final `DELETED` is requested only after all required steps succeed. No HTTP delete endpoint or production adapter was wired because F2.1 persistence is not yet available.
+- Added fake-adapter tests for exact-ID deletion, CSV identifier use, missing-manifest fail-closed, partial retry, CSV failure ordering, and tenant-context mismatch.
+- Unit tests remain **NOT RUN / DEFERRED** by instruction. No lint/type/build validation was available. No destructive cloud/production operations, migrations, workflows or deployments were performed.
+- F2.4 remains blocked for end-to-end acceptance until F2.1 durable repository and F3.4 manifest writer are merged and validated.
 
-- Đã bổ sung PostgreSQL manifest writer với transaction theo tenant và upsert idempotent theo tenant, document, version hash và index version.
-- Đã nối writer vào entrypoint ingest-worker. Processor lưu chunk ID deterministic sau Pinecone upsert thành công và trước khi return; nếu ghi manifest lỗi, exception được đẩy lên để SQS không acknowledge và retry an toàn bằng deterministic upsert.
-- Bổ sung unit coverage cho nội dung manifest và trường hợp lỗi/retry sau vector upsert. Unit tests NOT RUN / DEFERRED.
-- Writer cần document-version row được tạo bởi durable doc-service repository (F2.1); acceptance end-to-end còn chờ dependency này và PostgreSQL integration validation.
-- Lệnh validation dự kiến: uv run pytest tests/unit/test_ingest_processor.py; uv run pytest. Không chạy hai lệnh này. Không chạy static checks/build.
+- Đã tạo branch `feat/rag-mvp-even-f2-4-coordinator` từ master mới nhất đã kiểm tra `c6cf0aa10965fc16c5df712b8682461411b3a181`; tại thời điểm tạo branch chưa có commit master mới đồng thời.
+- Bổ sung deletion coordinator dựa trên repository port. Contract yêu cầu durable adapter phải authorize actor, chuyển document sang `DELETING`, tăng tenant `acl_version`, và tạo/tái sử dụng deletion operation idempotent trong cùng transaction.
+- Coordinator đọc chunk ID và object key chính xác từ persistence, từ chối manifest thiếu/rỗng/trùng hoặc tenant/document không khớp, chỉ xóa vector theo ID, giao việc drop CSV table/view + registry cho một transaction của repository, và chỉ xóa đúng object sau khi các bước trước thành công.
+- Tiến độ từng external step được lưu bền vững để retry bỏ qua bước đã hoàn tất; chỉ yêu cầu trạng thái `DELETED` sau khi mọi bước bắt buộc thành công. Chưa nối HTTP delete endpoint hay production adapter do F2.1 persistence chưa có.
+- Bổ sung fake-adapter tests cho exact-ID deletion, CSV identifier, fail-closed khi thiếu manifest, partial retry, thứ tự khi CSV lỗi và tenant-context mismatch.
+- Unit tests vẫn **NOT RUN / DEFERRED** theo yêu cầu. Không có môi trường lint/type/build. Không thao tác destructive cloud/production, không chạy migration, không sửa workflow và không deploy.
+- F2.4 vẫn blocked cho nghiệm thu end-to-end đến khi F2.1 durable repository và F3.4 manifest writer được merge/validate.
