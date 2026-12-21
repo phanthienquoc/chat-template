@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     mcp_resource_url: str | None = None
     acl_cache_ttl_seconds: int = Field(default=30, ge=1, le=30)
     query_cache_ttl_seconds: int = Field(default=300, ge=0, le=3600)
+    tenant_rpm_limit: int = Field(default=60, ge=1, le=10000)
+    tenant_tpm_limit: int = Field(default=60000, ge=1, le=10000000)
+    tenant_ocr_pages_monthly_limit: int = Field(default=5000, ge=1, le=1000000)
     active_index_ttl_seconds: int = Field(default=10, ge=1, le=60)
     active_index: str = "v1"
     otel_exporter_otlp_endpoint: str | None = None
