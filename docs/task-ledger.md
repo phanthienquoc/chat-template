@@ -265,3 +265,12 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - Current PR dependencies: PR #18 (F3.4) remains draft and depends on the F2.1 document-version row; PR #20 (F2.4) remains draft and is stacked on PR #18; PR #24 is the new direct-master F2.1 contract foundation. PR #22 (F1.3) remains draft and still requires separate F7.3 wiring plus operator verification of task 0.3.
 - Implementer 1: address QA-0004 on PR #24, then continue the PostgreSQL adapter and production wiring. Implementer 2: rebase/apply PR #18/#20 work onto the shared contract after its method surface is agreed; do not create a parallel repository. Keep old-version manifest cleanup and end-to-end deletion gates.
 - Validation remains NOT RUN / DEFERRED. No tests, CI, static checks, builds, migrations, deployments or cloud operations were executed.
+
+## Implementer 1 — F2.1 QA-0004 contract correction / Chỉnh hợp đồng F2.1 theo QA-0004 — 2026-12-22
+
+- Refreshed from latest master into `feat/rag-mvp-implementer-1-f2-1-repository-v2`; no force-push or master commit.
+- Added atomic deletion lifecycle/progress methods to shared `DocumentRepository`.
+- Selected tenant-scoped outbox polling under FORCE RLS with transaction-local tenant context, worker-owned bounded lease, tenant-scoped delivery acknowledgement and release-on-failure.
+- Extended migration 003 with lease constraints/indexes and added contract coverage.
+- F2.1 remains **IN PROGRESS / NOT ACCEPTED**: PostgreSQL adapter, production wiring and transactional behavior remain outstanding.
+- Tests: **NOT RUN / DEFERRED**. Intended: `uv run pytest tests/contracts/test_document_repository_contract.py`; later full suite: `uv run pytest`. No migration, static check, lint, type check or build was run.
