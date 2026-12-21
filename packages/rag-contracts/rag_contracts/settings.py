@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     upload_bucket: str | None = None
     ingest_queue_url: str | None = None
     redis_url: str = "redis://localhost:6379/0"
+    doc_service_url: str = "http://localhost:8001"
+    internal_service_token: SecretStr | None = None
+    pinecone_index_host: str | None = None
     oauth_issuer: str | None = None
     oauth_jwks_url: str | None = None
     query_api_audience: str | None = None
