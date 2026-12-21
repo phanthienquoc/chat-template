@@ -11,7 +11,7 @@ The approved architecture, interface and infrastructure documents in `docs/exter
 | 4.1 — CSV schema normalization and row serialization | Implementer 2 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Added duplicate schema-source detection, strict CSV parsing, required-value validation, duplicate primary-key rejection, extra-cell rejection, UTF-8 handling, finite numeric validation and edge-case tests. |
 | 5.1 — Semantic vs analytical router | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Added accent-insensitive Vietnamese analytical intent patterns while retaining English patterns and semantic-by-default behavior. |
 | 5.3 — Rerank, grounded generation and citations | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Query service wraps source content in `untrusted_data`, asks the LLM to answer only from evidence, and returns citations; retriever applies optional reranking after ACL post-check. |
-| 7.1 — MCP Streamable HTTP OAuth resource boundary | Implementer 1 | Core adapter implemented; runtime wiring incomplete | Unit tests authored; NOT RUN / DEFERRED | Added RFC 9728 metadata route, resource-metadata bearer challenge, JWT/scope gate and authenticated ASGI mount. A concrete configured FastMCP entrypoint/lifespan is still required. |
+| 7.1 — MCP Streamable HTTP OAuth resource boundary | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Added configured FastMCP Streamable HTTP entrypoint, shared JWT/JWKS verifier, RFC 9728 metadata, bearer challenge, scope gate and host-owned SDK session-manager lifespan. MCP tool/resource/prompt registration remains task 7.2. |
 
 ## Implementer 1 — current run (2026-12-22)
 
@@ -31,3 +31,17 @@ The approved architecture, interface and infrastructure documents in `docs/exter
 - ISSUE-0004 remains open for unresolved OAuth server/client-credentials integration; ISSUE-0002 remains open because repository-level Actions settings cannot be toggled through the connected tool, although no workflow definitions were found in inspected refs.
 - No PR or merge created. Unit tests and required validation remain unverified; merge gate stays closed.
 - No deployment, cloud, infrastructure or production resources were touched.
+
+
+## Implementer 1 — current run (2026-12-22)
+
+- Refreshed branch refs and recent repository commits before editing. Current feature branch remains `feat/rag-pdf-parser-implementer-1`; changes are isolated from master.
+- Re-read the approved plan, architecture, task ledger, MCP service files and existing auth tests.
+- Task 7.1: added `services/mcp-server/rag_mcp_server/main.py` with required OAuth issuer/JWKS/resource configuration, shared JWT verifier, official FastMCP Streamable HTTP app and stateless HTTP mode.
+- Task 7.1: updated the FastAPI host factory to own the MCP SDK session-manager lifespan, protect the SDK app with bearer auth, preserve the public RFC 9728 metadata route and mount the SDK's existing `/mcp` route without producing `/mcp/mcp`.
+- Task 7.1 tests: updated auth tests for required session manager and added lifecycle startup/shutdown coverage. Tests are authored but **NOT RUN / DEFERRED**.
+- Exact deferred unit-test command: `uv run pytest services/mcp-server/tests/test_auth.py`. Full later suite: `uv run pytest`.
+- Static checks/build were not run: connected GitHub operations provide repository reads/writes but no checked-out worktree or command runner. No static validation is claimed.
+- Task 1.3 remains blocked on the approved task 0.3 authorization-server/resource-indicator decision; no Client Credentials behavior was guessed or implemented.
+- Task 7.2 remains Implementer 1's next eligible task. No even-numbered task files were changed.
+- No PR or merge created; unit tests remain deferred. No deployment, production, cloud or infrastructure resources touched.
