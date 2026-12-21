@@ -20,7 +20,7 @@ def record():
 @pytest.mark.asyncio
 async def test_pinecone_upsert_sends_tenant_metadata():
     def handler(request):
-        payload = __import__("json").loads(request.content)
+        payload = json.loads(request.content)
         assert payload["namespace"] == "tenant-a"
         assert payload["vectors"][0]["metadata"]["tenant_id"] == "tenant-a"
         return httpx.Response(200, json={"upsertedCount": 1})
