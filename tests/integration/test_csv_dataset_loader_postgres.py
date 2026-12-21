@@ -93,6 +93,10 @@ async def test_postgres_loader_masks_pii_and_isolates_tenants():
     other_tenant_rows = await read_view(f"other-{uuid4().hex}", doc_id, result.table_name)
     assert other_tenant_rows == []
 
+    # A different dataset allowlist must not reveal rows from this tenant's dataset.
+    other_dataset_rows = await read_view(tenant_id, f"not-{doc_id}", result.table_name)
+    assert other_dataset_rows == []
+
 
 @pytest.mark.asyncio
 async def test_postgres_loader_rolls_back_dataset_replacement_on_registry_failure():

@@ -110,3 +110,64 @@ async def test_query_cache_is_scoped_by_principal_acl_version_and_index():
     )
     await service.query("What is the policy?", tenant=tenant())
     assert retriever.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_query_cache_isolated_between_principals_in_same_tenant():
+    from rag_contracts.ports.interfaces import AclSnapshot
+    from rag_core.testing.in_memory import InMemoryAclResolver, InMemoryCache
+
+    class CountingRetriever:
+        def __init__(self):
+            self.calls = 0
+            self.acl_resolver = InMemoryAclResolver()
+            self.acl_resolver.snapshots[("tenant-1", "user-1")] = AclSnapshot(
+                frozenset({"finance"}), 1
+            )
+            self.acl_resolver.snapshots[("tenant-1", "user-2")] = AclSnapshot(
+                frozenset({"sales"}), 1
+            )
+
+        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None):
+            self.calls += 1
+            return [
+                RetrievedItem(
+                    citation=Citation(doc_id="doc-1", file="report.pdf", page=1),
+                    score=0.8,
+                    content=f"Evidence for {tenant.subject}.",
+                )
+            ]
+
+    class CountingLlm(StubLlm):
+        def __init__(self):
+            super().__init__()
+            self.calls = 0
+
+        async def generate(self, prompt, *, system_prompt=None, temperature=0.0, max_tokens=2048):
+            self.calls += 1
+            self.prompt = prompt
+            self.system_prompt = system_prompt or ""
+            return LlmResult(text=f"Answer {self.calls}", model="stub")
+
+    retriever = CountingRetriever()
+    llm = CountingLlm()
+    service = RagQueryService(
+        retriever=retriever,
+        llm=llm,
+        cache=InMemoryCache(),
+        active_index="v1",
+    )
+    first = await service.query("What is the policy?", tenant=tenant())
+    second_tenant_user = TenantContext(
+        issuer="issuer",
+        subject="user-2",
+        tenant_id="tenant-1",
+        audience="mcp",
+        scopes=frozenset({"rag:read"}),
+    )
+
+    second = await service.query("What is the policy?", tenant=second_tenant_user)
+
+    assert first.answer != second.answer
+    assert retriever.calls == 2
+    assert llm.calls == 2
