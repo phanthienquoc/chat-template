@@ -157,6 +157,7 @@ def create_mcp_app(
         verifier=verifier,
         config=config,
     )
+
     @app.get("/.well-known/oauth-protected-resource")
     async def protected_resource_metadata() -> dict[str, Any]:
         return {
