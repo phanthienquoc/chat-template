@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
 from fastapi import FastAPI
+from mcp.server.fastmcp import FastMCP
 
 from rag_contracts.settings import get_settings
 from rag_core.auth.jwt_verifier import JwtVerifier
