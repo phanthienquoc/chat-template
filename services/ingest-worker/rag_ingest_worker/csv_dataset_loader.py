@@ -233,6 +233,10 @@ class PostgresCsvDatasetLoader:
                     (tenant_id,),
                 )
                 await connection.execute(
+                    "SELECT set_config('app.allowed_datasets', %s, true)",
+                    (dataset_id,),
+                )
+                await connection.execute(
                     sql.SQL("DROP VIEW IF EXISTS {}").format(sql.Identifier(view_name))
                 )
                 await connection.execute(
