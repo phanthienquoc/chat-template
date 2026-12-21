@@ -9,13 +9,13 @@
 ## Evidence / Bằng chứng
 
 - `DocumentService` currently stores document records, ACL state, job IDs and statuses in process memory. Restarting the service loses the records needed to authorize and resume a deletion.
-- The PostgreSQL schema defines `chunk_manifest`, but the ingestion worker does not persist the IDs returned by Pinecone upsert into that manifest.
+- The PostgreSQL schema defines `chunk_manifest`. Implementer 2 has now added a tenant-scoped, idempotent PostgreSQL writer and wired it after Pinecone upsert; end-to-end persistence still requires the durable document-version row from F2.1.
 - The document service has no durable repository for document versions, CSV dataset registry coordination, deletion state, or transactional outbox.
 - The vector store exposes delete-by-ID, but the deletion flow has no trusted persisted manifest from which to obtain the exact chunk IDs.
 - The object store can delete an object, but deleting only S3 while leaving Pinecone/CSV SQL data would create an inconsistent and potentially unsafe partial deletion.
 
 - `DocumentService` hiện lưu document record, ACL, job ID và status trong bộ nhớ tiến trình. Khi service restart, các record cần để xác thực và tiếp tục xóa sẽ mất.
-- PostgreSQL schema đã có bảng `chunk_manifest`, nhưng ingest-worker chưa ghi các chunk ID trả về từ Pinecone upsert vào manifest.
+- PostgreSQL schema đã có bảng `chunk_manifest`. Implementer 2 đã bổ sung writer PostgreSQL theo tenant, upsert idempotent và nối sau Pinecone upsert; persistence end-to-end vẫn cần document-version row bền vững từ F2.1.
 - Doc-service chưa có repository bền vững cho document version, phối hợp CSV dataset registry, trạng thái deletion hoặc transactional outbox.
 - Vector store hỗ trợ delete theo ID, nhưng luồng deletion chưa có manifest đáng tin cậy để lấy chính xác danh sách chunk ID.
 - Object store có thể xóa object, nhưng chỉ xóa S3 trong khi Pinecone/CSV SQL còn dữ liệu sẽ tạo trạng thái xóa dở dang và không an toàn.
@@ -52,9 +52,9 @@
 
 ## Current decision / Quyết định hiện tại
 
-F2.4 remains blocked until the durable document repository and chunk-manifest write path are implemented. Continue independent tasks; do not substitute an in-memory-only cascade for the required durable workflow.
+F3.4 manifest writer is now implemented in the ingest-worker branch, but F2.4 remains blocked until F2.1 durable document/version/job repositories land and F3.4 is merged and validated. Continue independent tasks; do not substitute an in-memory-only cascade.
 
-F2.4 tiếp tục ở trạng thái blocked cho đến khi có document repository bền vững và đường ghi chunk manifest. Tiếp tục các task độc lập; không thay bằng cascade chỉ chạy trong memory.
+F3.4 manifest writer đã được implement trên branch ingest-worker, nhưng F2.4 vẫn blocked đến khi F2.1 durable document/version/job repository được merge và F3.4 được merge/validate. Tiếp tục task độc lập; không thay bằng cascade chỉ chạy trong memory.
 
 ## Architecture handoff — 2026-12-22 / Bàn giao kiến trúc — 2026-12-22
 
