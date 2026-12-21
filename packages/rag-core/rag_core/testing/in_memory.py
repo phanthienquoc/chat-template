@@ -70,7 +70,7 @@ def _matches_filter(metadata: dict[str, Any], filters: dict[str, Any]) -> bool:
                 choices = expected["$in"]
                 if not isinstance(choices, list):
                     return False
-                if isinstance(actual, list):
+                if isinstance(actual, (list, tuple, set)):
                     if not set(actual).intersection(choices):
                         return False
                 elif actual not in choices:
@@ -98,7 +98,7 @@ class InMemoryVectorStore:
         candidates = self.records.get(namespace, {}).values()
         matches = []
         for record in candidates:
-            metadata = record.metadata.model_dump()
+            metadata = record.metadata.model_dump(mode="json")
             if metadata_filter and not _matches_filter(metadata, metadata_filter):
                 continue
             if len(record.values) != len(vector):
