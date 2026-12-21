@@ -14,6 +14,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from rag_contracts.auth import TenantContext
 from rag_core.auth.jwt_verifier import JwksUnavailable
+from rag_core.observability import RequestContextMiddleware
 
 
 class TokenVerifier(Protocol):
@@ -170,4 +171,5 @@ def create_mcp_app(
     # The SDK app already exposes its endpoint at /mcp. Mount at root to avoid
     # accidentally publishing /mcp/mcp. Keep the public metadata route first.
     app.mount("/", authenticated_mcp_app)
+    app.add_middleware(RequestContextMiddleware)
     return app
