@@ -27,6 +27,31 @@ class PdfChunk:
     token_count: int = 0
 
 
+def blocks_from_markdown(page_number: int, markdown: str) -> list[PdfBlock]:
+    """Split extracted Markdown into prose and atomic table blocks."""
+    normalized = re.sub(r"\n{3,}", "\n\n", markdown).strip()
+    blocks: list[PdfBlock] = []
+    current_section: str | None = None
+    for paragraph in re.split(r"\n\s*\n", normalized):
+        text = paragraph.strip()
+        if not text:
+            continue
+        heading = re.match(r"^#{1,6}\s+(.+)$", text.splitlines()[0])
+        if heading:
+            current_section = heading.group(1).strip()
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        is_table = len(lines) >= 2 and sum("|" in line for line in lines) >= 2
+        blocks.append(
+            PdfBlock(
+                page_number=page_number,
+                text=text,
+                section_title=current_section,
+                is_table=is_table,
+            )
+        )
+    return blocks
+
+
 def extract_pdf_blocks(content: bytes) -> list[PdfBlock]:
     """Extract text-layer content page by page. Scanned pages require an OCR adapter."""
     if not content:
@@ -35,9 +60,7 @@ def extract_pdf_blocks(content: bytes) -> list[PdfBlock]:
     blocks: list[PdfBlock] = []
     for page_number, page in enumerate(reader.pages, start=1):
         text = page.extract_text() or ""
-        normalized = re.sub(r"\n{3,}", "\n\n", text).strip()
-        if normalized:
-            blocks.append(PdfBlock(page_number=page_number, text=normalized))
+        blocks.extend(blocks_from_markdown(page_number, text))
     return blocks
 
 
