@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Protocol, Sequence
+from typing import Protocol
 
 from rag_contracts.ports.document_repository import (
     DocumentRepository,
