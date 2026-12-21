@@ -92,6 +92,8 @@ class InMemoryVectorStore:
     async def query(
         self, namespace: str, vector: Sequence[float], *, top_k: int,
         metadata_filter: dict[str, Any] | None = None,
+        sparse_indices: Sequence[int] = (),
+        sparse_values: Sequence[float] = (),
     ) -> list[dict[str, Any]]:
         if top_k < 1:
             raise ValueError("top_k must be positive")
