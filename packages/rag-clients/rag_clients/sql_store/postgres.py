@@ -77,6 +77,6 @@ class PostgresSqlStore:
                     "SELECT set_config('app.allowed_datasets', %s, true)",
                     (",".join(sorted(allowed_datasets)),),
                 )
-                cursor = await connection.execute(statement, parameters)
+                cursor = await connection.execute(safe_statement, parameters)
                 rows = await cursor.fetchmany(max_rows)
                 return [dict(row) for row in rows]
