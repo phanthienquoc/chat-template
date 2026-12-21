@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import re
 from typing import Any
 
@@ -44,7 +45,9 @@ class S3ObjectStore:
                     "Key": key,
                     "ContentType": content_type,
                     "ContentLength": content_length,
-                    "Metadata": {"sha256": checksum_sha256.lower()},
+                    "ChecksumSHA256": base64.b64encode(
+                        bytes.fromhex(checksum_sha256)
+                    ).decode("ascii"),
                 },
                 ExpiresIn=expires_in,
             )
@@ -55,15 +58,17 @@ class S3ObjectStore:
         self._validate_key(key)
         try:
             response = await asyncio.to_thread(
-                self.client.head_object, Bucket=self.bucket, Key=key
+                self.client.head_object, Bucket=self.bucket, Key=key, ChecksumMode="ENABLED"
             )
         except (ClientError, BotoCoreError) as exc:
             raise ProviderUnavailable("S3 object metadata could not be read") from exc
-        metadata = response.get("Metadata", {})
-        checksum = metadata.get("sha256")
+        checksum = response.get("ChecksumSHA256")
+        checksum_hex = (
+            base64.b64decode(checksum, validate=True).hex() if checksum else None
+        )
         return ObjectInfo(
             size_bytes=int(response.get("ContentLength", 0)),
-            checksum_sha256=str(checksum).lower() if checksum else None,
+            checksum_sha256=checksum_hex,
         )
 
     async def get(self, key: str) -> bytes:
