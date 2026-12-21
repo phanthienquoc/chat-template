@@ -35,6 +35,7 @@ class RagIngestProcessor:
         vector_store: VectorStore,
         bucket: str,
         context_resolver: DocumentContextResolver | None = None,
+        csv_schemas: dict[str, CsvSchema] | None = None,
         ocr: OcrProvider | None = None,
         pdf_chunker: PdfChunker | None = None,
         pdf_extractor: Callable[[bytes], list[PdfBlock]] = extract_pdf_blocks,
@@ -49,6 +50,7 @@ class RagIngestProcessor:
         self.vector_store = vector_store
         self.bucket = bucket
         self.context_resolver = context_resolver
+        self.csv_schemas = csv_schemas or {}
         self.ocr = ocr
         self.pdf_chunker = pdf_chunker or PdfChunker()
         self.pdf_extractor = pdf_extractor
@@ -99,9 +101,10 @@ class RagIngestProcessor:
                 for chunk in chunks
             ]
         elif job.source_type is SourceType.CSV:
-            if context.csv_schema is None:
-                raise ValueError("CSV ingestion requires a validated CsvSchema")
-            documents = serialize_csv(content, context.csv_schema, exclude_pii=True)
+            schema = self.csv_schemas.get(job.schema_version)
+            if schema is None:
+                raise ValueError("CSV ingestion requires a configured CsvSchema for schema_version")
+            documents = serialize_csv(content, schema, exclude_pii=True)
             rows = [
                 (1, index, document.row_id, document.metadata["dataset"], document.text)
                 for index, document in enumerate(documents)
