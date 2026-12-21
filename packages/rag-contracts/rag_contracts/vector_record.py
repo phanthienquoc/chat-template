@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-import math\n\nfrom pydantic import Field, model_validator
+import math
+
+from pydantic import Field, model_validator
 
 from rag_contracts.models import ContractModel
 
