@@ -1,5 +1,15 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
+DO $
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rag_readonly') THEN
+        CREATE ROLE rag_readonly NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+    END IF;
+END
+$;
+
+ALTER ROLE rag_readonly SET default_transaction_read_only = on;
+
 CREATE TABLE IF NOT EXISTS tenants (
     tenant_id text PRIMARY KEY,
     acl_version bigint NOT NULL DEFAULT 0 CHECK (acl_version >= 0),
@@ -81,12 +91,12 @@ CREATE TABLE IF NOT EXISTS csv_datasets (
     FOREIGN KEY (tenant_id, doc_id) REFERENCES documents(tenant_id, doc_id)
 );
 
-ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
-ALTER TABLE document_versions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE document_acl ENABLE ROW LEVEL SECURITY;
-ALTER TABLE chunk_manifest ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ingest_jobs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE csv_datasets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE documents ENABLE ROW LEVEL SECURITY;\nALTER TABLE documents FORCE ROW LEVEL SECURITY;
+ALTER TABLE document_versions ENABLE ROW LEVEL SECURITY;\nALTER TABLE document_versions FORCE ROW LEVEL SECURITY;
+ALTER TABLE document_acl ENABLE ROW LEVEL SECURITY;\nALTER TABLE document_acl FORCE ROW LEVEL SECURITY;
+ALTER TABLE chunk_manifest ENABLE ROW LEVEL SECURITY;\nALTER TABLE chunk_manifest FORCE ROW LEVEL SECURITY;
+ALTER TABLE ingest_jobs ENABLE ROW LEVEL SECURITY;\nALTER TABLE ingest_jobs FORCE ROW LEVEL SECURITY;
+ALTER TABLE csv_datasets ENABLE ROW LEVEL SECURITY;\nALTER TABLE csv_datasets FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY documents_tenant_isolation ON documents
     USING (tenant_id = current_setting('app.tenant_id', true))
