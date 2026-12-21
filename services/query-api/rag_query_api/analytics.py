@@ -13,7 +13,10 @@ from sqlglot import exp
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.models import Citation
-from rag_contracts.ports.interfaces import LlmProvider, SqlStore
+from psycopg import AsyncConnection
+from psycopg.rows import dict_row
+
+from rag_contracts.ports.interfaces import AclResolver, LlmProvider, SqlStore
 from rag_core.sql.guard import guard_readonly_sql
 
 
@@ -161,3 +164,128 @@ class CsvAnalyticsHandler:
                 lines = lines[:-1]
             text = "\n".join(lines).strip()
         return text
+
+
+
+class PostgresDatasetResolver:
+    """Resolve only CSV datasets visible to the verified principal and tenant."""
+
+    _IDENTIFIER = re.compile(r"[a-z][a-z0-9_]{0,62}")
+
+    def __init__(
+        self,
+        *,
+        database_url: str,
+        acl_resolver: AclResolver,
+        statement_timeout_ms: int = 5000,
+        max_datasets: int = 200,
+    ) -> None:
+        if not database_url:
+            raise ValueError("database_url is required")
+        if not 100 <= statement_timeout_ms <= 30_000:
+            raise ValueError("statement_timeout_ms must be between 100 and 30000")
+        if not 1 <= max_datasets <= 1000:
+            raise ValueError("max_datasets must be between 1 and 1000")
+        self.database_url = database_url
+        self.acl_resolver = acl_resolver
+        self.statement_timeout_ms = statement_timeout_ms
+        self.max_datasets = max_datasets
+
+    async def resolve(self, tenant: TenantContext) -> Sequence[DatasetDefinition]:
+        if not tenant.tenant_id or not tenant.subject:
+            raise ValueError("verified tenant and principal context are required")
+        acl = await self.acl_resolver.resolve(tenant.tenant_id, tenant.subject)
+
+        async with await AsyncConnection.connect(
+            self.database_url, row_factory=dict_row
+        ) as connection:
+            async with connection.transaction():
+                await connection.execute("SET TRANSACTION READ ONLY")
+                await connection.execute(
+                    "SELECT set_config('app.tenant_id', %s, true)",
+                    (tenant.tenant_id,),
+                )
+                await connection.execute(
+                    "SELECT set_config('statement_timeout', %s, true)",
+                    (f"{self.statement_timeout_ms}ms",),
+                )
+                await connection.execute("SET LOCAL ROLE rag_readonly")
+                cursor = await connection.execute(
+                    """
+                    SELECT
+                        dataset.dataset_id,
+                        document.filename AS display_name,
+                        dataset.table_name,
+                        dataset.allowed_columns,
+                        dataset.owner_id,
+                        dataset.visibility,
+                        dataset.allowed_users,
+                        dataset.allowed_groups
+                    FROM csv_datasets AS dataset
+                    JOIN documents AS document
+                      ON document.tenant_id = dataset.tenant_id
+                     AND document.doc_id = dataset.doc_id
+                    ORDER BY dataset.created_at DESC
+                    LIMIT %s
+                    """,
+                    (self.max_datasets,),
+                )
+                rows = await cursor.fetchmany(self.max_datasets)
+
+        accessible: list[DatasetDefinition] = []
+        for row in rows:
+            if not self._can_access(
+                row,
+                principal_id=tenant.subject,
+                groups=acl.groups,
+            ):
+                continue
+            definition = self._to_definition(row)
+            if definition is not None:
+                accessible.append(definition)
+        return accessible
+
+    @staticmethod
+    def _can_access(
+        row: dict[str, Any],
+        *,
+        principal_id: str,
+        groups: frozenset[str],
+    ) -> bool:
+        visibility = row.get("visibility")
+        owner_id = row.get("owner_id")
+        allowed_users = row.get("allowed_users") or ()
+        allowed_groups = row.get("allowed_groups") or ()
+        if visibility == "org_public" or owner_id == principal_id:
+            return True
+        if principal_id in allowed_users:
+            return True
+        return visibility == "group" and bool(groups.intersection(allowed_groups))
+
+    @classmethod
+    def _to_definition(cls, row: dict[str, Any]) -> DatasetDefinition | None:
+        table_name = row.get("table_name")
+        columns = row.get("allowed_columns")
+        dataset_id = row.get("dataset_id")
+        display_name = row.get("display_name")
+        if (
+            not isinstance(dataset_id, str)
+            or not dataset_id
+            or not isinstance(display_name, str)
+            or not display_name
+            or not isinstance(table_name, str)
+            or cls._IDENTIFIER.fullmatch(table_name) is None
+            or not isinstance(columns, (list, tuple))
+            or any(
+                not isinstance(column, str)
+                or cls._IDENTIFIER.fullmatch(column) is None
+                for column in columns
+            )
+        ):
+            return None
+        return DatasetDefinition(
+            dataset_id=dataset_id,
+            display_name=display_name,
+            table_name=table_name,
+            columns=tuple(columns),
+        )

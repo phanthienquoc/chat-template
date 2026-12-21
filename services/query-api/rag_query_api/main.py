@@ -11,8 +11,10 @@ from rag_core.auth.fastapi import tenant_dependency
 from rag_core.auth.jwt_verifier import JwtVerifier
 from rag_core.retrieval.retriever import RagRetriever
 from rag_clients.cache.redis import RedisCache
+from rag_clients.sql_store.postgres import PostgresSqlStore
 from rag_clients.providers.factory import create_provider_bundle
 from rag_clients.vector_store.pinecone import PineconeVectorStore
+from rag_query_api.analytics import CsvAnalyticsHandler, PostgresDatasetResolver
 from rag_query_api.app import create_app
 from rag_query_api.service import RagQueryService
 from rag_core.observability import inject_trace_headers
@@ -27,12 +29,17 @@ def build_app() -> FastAPI:
         "PINECONE_API_KEY": settings.pinecone_api_key,
         "PINECONE_INDEX_HOST": settings.pinecone_index_host,
         "INTERNAL_SERVICE_TOKEN": settings.internal_service_token,
+        "DATABASE_URL": settings.database_url,
     }
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise RuntimeError(f"Missing required query-api settings: {', '.join(missing)}")
-    if settings.pinecone_api_key is None or settings.internal_service_token is None:
-        raise RuntimeError("Pinecone and internal service credentials are required")
+    if (
+        settings.pinecone_api_key is None
+        or settings.internal_service_token is None
+        or settings.database_url is None
+    ):
+        raise RuntimeError("Pinecone, database and internal service credentials are required")
 
     http_client = httpx.AsyncClient(
         timeout=45.0,
@@ -60,10 +67,21 @@ def build_app() -> FastAPI:
         active_index=settings.active_index,
         hybrid_alpha=settings.hybrid_alpha,
     )
+    sql_store = PostgresSqlStore(database_url=settings.database_url)
+    dataset_resolver = PostgresDatasetResolver(
+        database_url=settings.database_url,
+        acl_resolver=acl_resolver,
+    )
+    analytical_handler = CsvAnalyticsHandler(
+        llm=providers.llm,
+        sql_store=sql_store,
+        dataset_resolver=dataset_resolver,
+    )
     query_service = RagQueryService(
         retriever=retriever,
         llm=providers.llm,
         active_index=settings.active_index,
+        analytical_handler=analytical_handler,
         cache=acl_cache,
         cache_ttl_seconds=settings.query_cache_ttl_seconds,
     )

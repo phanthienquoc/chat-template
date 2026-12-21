@@ -19,7 +19,7 @@ This ledger records task-level progress for the parallel implementation. The app
 
 
 | 4.2 — CSV row serialization, embedding and vector upsert | Implementer 2 | Already implemented in worker | Existing unit coverage authored; NOT RUN / DEFERRED | `RagIngestProcessor.process` serializes CSV rows, embeds in batches, adds sparse vectors and upserts tenant-namespaced records; `tests/unit/test_ingest_processor.py` contains CSV ingestion coverage. Verified by source inspection; no new implementation claimed. |
-| 4.3 — PostgreSQL CSV dataset loading, masking and RLS | Implementer 2 | Implementation added; acceptance pending | Unit/contract tests authored; NOT RUN / DEFERRED; PostgreSQL integration pending | Transactional loader, generated table/view/policy identifiers, tenant+dataset RLS, typed columns, PII-masking view and registry upsert. See [ISSUE-0009](issues/ISSUE-0009-csv-relational-loader.md). |
+| 4.3 — PostgreSQL CSV dataset loading, masking and RLS | Implementer 2 | Implementation added; acceptance pending | Unit/contract tests authored; NOT RUN / DEFERRED; PostgreSQL integration pending | Transactional loader, generated table/view/policy identifiers, tenant+dataset RLS, typed columns, PII-masking view and registry upsert. See [ISSUE-0009](issues/ISSUE-0009-csv-relational-loader.md). |\n| 6.3 — CSV SQL execution with read-only role, tenant RLS and statement timeout | Implementer 2 | Implementation wired; acceptance pending | Unit/integration tests authored; NOT RUN / DEFERRED | Query API now resolves tenant-accessible dataset views from the RLS-protected registry, then executes only allowlisted views via `rag_readonly` with transaction-local tenant and timeout settings. |
 
 ## Current run
 
@@ -68,3 +68,31 @@ This ledger records task-level progress for the parallel implementation. The app
 - Unit tests remain **NOT RUN / DEFERRED**. Static checks, type checks, lint, builds and PostgreSQL integration tests also remain **NOT RUN** because this session has no checked-out working tree or command runner.
 - No workflow files or GitHub Actions settings were changed; Actions are not claimed disabled. No cloud, production, cluster, migration execution or deployment action was performed.
 - F4.3 remains acceptance-pending until validation is run in a suitable environment.
+
+
+## Implementer 2 — F4.3 unblock follow-up / Tiếp tục gỡ block F4.3 — 2026-12-22
+
+- Re-read the even-task branch against current master. The branch is based on current master and contains three Implementer 2 commits; no Implementer 1 source paths are included in this branch delta.
+- Reviewed the CSV loader, worker wiring, migration and tests. Fixed test fixture newline escaping so CSV rows are separated by actual newline characters at runtime.
+- Declared `psycopg[binary]` as a direct ingest-worker dependency because `csv_dataset.py` imports `psycopg` directly.
+- Updated ISSUE-0009 bilingually (Vietnamese + English), preserving the rule that implementation does not imply validation passed.
+- Unit tests, lint, type checks, builds and PostgreSQL integration tests remain **NOT RUN**. F4.3 is implementation-added / acceptance-pending, not complete.
+- No GitHub Actions configuration, production/cloud resources, database migrations, or deployment targets were changed or executed.
+
+- Đã kiểm tra nhánh task chẵn so với master hiện tại. Nhánh dựa trên master mới nhất và có ba commit của Implementer 2; phần thay đổi không chứa đường dẫn source do Implementer 1 sở hữu.
+- Đã rà soát CSV loader, wiring của worker, migration và tests. Sửa fixture để newline trong test tạo dòng CSV thực tế khi chạy.
+- Khai báo trực tiếp `psycopg[binary]` trong dependency của ingest-worker vì `csv_dataset.py` import trực tiếp `psycopg`.
+- Cập nhật ISSUE-0009 song ngữ Việt–Anh; không diễn giải việc có implementation thành validation đã pass.
+- Unit tests, lint, type checks, builds và PostgreSQL integration tests vẫn **NOT RUN**. F4.3 ở trạng thái đã bổ sung implementation / chờ acceptance, chưa complete.
+- Không thay đổi GitHub Actions, tài nguyên production/cloud; không chạy migration trên database thật hay deploy.
+
+
+## Implementer 2 — F6.3 continuation (2026-12-22)
+
+- Inspected current `master`, the approved F6 CSV SQL task definition, query orchestration, SQL guard, PostgreSQL read-only adapter, CSV registry migration, doc-service ACL resolver and existing analytics tests.
+- Wired the existing CSV analytics handler into the query API; it now has a PostgreSQL-backed dataset resolver and the existing `PostgresSqlStore`.
+- Dataset discovery reads only the current tenant's registry rows under `rag_readonly`, transaction-local tenant RLS and statement timeout, then filters rows using owner, explicit-user, group and org-public ACL rules from the cached doc-service group snapshot.
+- Only generated dataset views and non-PII allowed columns are exposed to Text-to-SQL. Actual SQL execution still goes through sqlglot AST guard, non-empty dataset/table allowlists, read-only transaction, `SET LOCAL ROLE rag_readonly`, `app.tenant_id`, `app.allowed_datasets` and statement timeout.
+- Added unit and optional PostgreSQL integration coverage for ACL visibility and unsafe registry identifiers. Tests are **NOT RUN / DEFERRED**; static/type/lint/build checks were not run because this session has no checked-out working tree or command runner.
+- No other repository or odd-numbered task paths were changed. No workflow, deployment, cloud, production or cluster operations were performed.
+- F6.3 acceptance remains pending validation in a disposable PostgreSQL environment.
