@@ -2,7 +2,7 @@
 name = "rag-clients"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["rag-contracts", "psycopg[binary]>=3.2,<4"]
+dependencies = ["rag-contracts", "psycopg[binary]>=3.2,<4", "boto3>=1.35,<2"]
 
 [tool.uv.sources]
 rag-contracts = { workspace = true }
