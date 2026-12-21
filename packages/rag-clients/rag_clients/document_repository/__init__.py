@@ -1,0 +1,1 @@
+"""PostgreSQL document repository adapters."""
