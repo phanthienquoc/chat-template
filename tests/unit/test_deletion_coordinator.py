@@ -39,6 +39,7 @@ class FakeRepository:
         self.calls.append(("csv", kwargs))
         if self.fail_step == "csv":
             raise RuntimeError("csv cleanup failed")
+        self.operation = replace(self.operation, csv_dataset_deleted=True)
 
     async def mark_step_complete(self, *, tenant_id, operation_id, step):
         self.calls.append(("mark", step))
