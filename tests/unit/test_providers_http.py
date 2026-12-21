@@ -89,7 +89,15 @@ async def test_pinecone_embedding_uses_query_or_passage_mode():
 
         body = json.loads(request.content)
         assert body["parameters"]["input_type"] == "passage"
-        return httpx.Response(200, json={"data": [{"values": [0.1, 0.2]}]})
+        return httpx.Response(
+            200,
+            json={
+                "data": [{
+                    "values": [0.1, 0.2],
+                    "sparse_values": {"indices": [2, 8], "values": [0.4, 0.7]},
+                }]
+            },
+        )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         provider = PineconeInferenceEmbeddingProvider(
@@ -97,6 +105,8 @@ async def test_pinecone_embedding_uses_query_or_passage_mode():
         )
         result = await provider.embed(["passage"], input_type="passage")
     assert result[0].values == (0.1, 0.2)
+    assert result[0].sparse_indices == (2, 8)
+    assert result[0].sparse_values == (0.4, 0.7)
 
 
 @pytest.mark.asyncio
