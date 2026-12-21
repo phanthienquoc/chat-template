@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     aws_region: str = "ap-southeast-1"
     upload_bucket: str | None = None
     ingest_queue_url: str | None = None
+    s3_endpoint_url: str | None = None
+    sqs_endpoint_url: str | None = None
     redis_url: str = "redis://localhost:6379/0"
     doc_service_url: str = "http://localhost:8001"
     internal_service_token: SecretStr | None = None
