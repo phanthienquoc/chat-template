@@ -19,5 +19,9 @@ This ledger records task-level progress for the parallel implementation. The app
 - Full unit-test command to run later: `uv run pytest`
 - Unit-test execution: **NOT RUN / DEFERRED**, as explicitly requested.
 - No static/type/lint/build validation was executed in this session because the connected GitHub interface provides repository file operations but no checked-out working tree or command runner.
+- Latest inspected feature-branch head before this run: `9e751bfb67a69e2958dc694d08fa7386903fe71f` (commit list and recursive tree inspected before edits).
+- Current run: confirmed F4.2 is already wired in `RagIngestProcessor` and covered by `tests/unit/test_ingest_processor.py`; recorded F4.3 as blocked in `docs/issues/ISSUE-0009-csv-relational-loader.md` because only a read-only SQL adapter exists and no safe write-side dataset loader/repository is present.
+- GitHub Actions: recursive feature-branch tree contains no `.github/workflows` directory. The connected GitHub fetch interface rejects Actions workflow/permissions endpoints, and the available GitHub connector actions expose no workflow-disable operation. Existing blocker `docs/issues/ISSUE-0002-github-actions-disable-unavailable.md` remains applicable; Actions are **not claimed disabled**.
+- No source code was changed in this run; only task/issue Markdown records were updated. No unit tests, static checks, builds or deployments were run.
 - No merge or deployment performed. Merge remains gated on full unit tests and required validation evidence.
 - The repository did not contain a separate task-ledger file before this run; this file now records only work directly verified in this run. Other task statuses remain unclaimed until inspected and recorded.
