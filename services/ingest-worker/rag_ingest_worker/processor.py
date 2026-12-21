@@ -2,35 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Callable, Literal
+from typing import Callable, Protocol
 from urllib.parse import urlparse
 
 from rag_contracts.events import IngestJob, SourceType
+from rag_contracts.models import DocumentIngestContext
 from rag_contracts.ports.interfaces import EmbeddingProvider, ObjectStore, OcrProvider, VectorStore
 from rag_contracts.vector_record import VectorMetadata, VectorRecord
-from rag_core.chunking.csv import CsvSchema, serialize_csv
+from rag_core.chunking.csv import serialize_csv
 from rag_core.chunking.pdf import PdfBlock, PdfChunker, extract_pdf_blocks
 
 
-@dataclass(frozen=True, slots=True)
-class DocumentIngestContext:
-    filename: str
-    owner_id: str
-    visibility: Literal["private", "group", "org_public"] = "private"
-    allowed_users: tuple[str, ...] = ()
-    allowed_groups: tuple[str, ...] = ()
-    classification: str = "internal"
-    index_version: str = "v1"
-    csv_schema: CsvSchema | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class IngestResult:
-    tenant_id: str
-    doc_id: str
-    index_version: str
-    chunk_ids: tuple[str, ...]
+class DocumentContextResolver(Protocol):
+    async def resolve(self, tenant_id: str, doc_id: str) -> DocumentIngestContext: ...
 
 
 class RagIngestProcessor:
@@ -41,6 +25,7 @@ class RagIngestProcessor:
         embeddings: EmbeddingProvider,
         vector_store: VectorStore,
         bucket: str,
+        context_resolver: DocumentContextResolver | None = None,
         ocr: OcrProvider | None = None,
         pdf_chunker: PdfChunker | None = None,
         pdf_extractor: Callable[[bytes], list[PdfBlock]] = extract_pdf_blocks,
@@ -51,25 +36,41 @@ class RagIngestProcessor:
         if not bucket:
             raise ValueError("bucket is required")
         self.object_store = object_store
-        self.bucket = bucket
         self.embeddings = embeddings
         self.vector_store = vector_store
+        self.bucket = bucket
+        self.context_resolver = context_resolver
         self.ocr = ocr
         self.pdf_chunker = pdf_chunker or PdfChunker()
         self.pdf_extractor = pdf_extractor
         self.embedding_batch_size = embedding_batch_size
 
     async def process(
-        self, job: IngestJob, *, context: DocumentIngestContext
+        self,
+        job: IngestJob,
+        *,
+        context: DocumentIngestContext | None = None,
     ) -> IngestResult:
+        if context is None:
+            if self.context_resolver is None:
+                raise ValueError("a trusted document context resolver is required")
+            context = await self.context_resolver.resolve(job.tenant_id, job.doc_id)
+        if context.tenant_id != job.tenant_id or context.doc_id != job.doc_id:
+            raise ValueError("resolved document context does not match the ingestion event")
+        if context.source_type != job.source_type.value:
+            raise ValueError("resolved document source type does not match the ingestion event")
         if not context.owner_id or not context.filename or not context.index_version:
             raise ValueError("owner_id, filename and index_version are required")
+
         parsed = urlparse(job.s3_uri)
-        if parsed.scheme != "s3" or not parsed.netloc or not parsed.path:
-            raise ValueError("IngestJob must contain a valid s3:// URI")
-        if parsed.netloc != self.bucket:
-            raise ValueError("IngestJob bucket does not match the configured upload bucket")
+        if parsed.scheme != "s3" or parsed.netloc != self.bucket or not parsed.path:
+            raise ValueError("IngestJob S3 URI does not match the configured upload bucket")
         object_key = parsed.path.lstrip("/")
+        if object_key != context.object_key:
+            raise ValueError("IngestJob object key does not match the trusted document record")
+        version_hash = job.idempotency_key.split(":")[-2]
+        if version_hash != context.doc_version_hash:
+            raise ValueError("IngestJob version hash does not match the trusted document record")
         content = await self.object_store.get(object_key)
 
         if job.source_type is SourceType.PDF:
@@ -85,13 +86,7 @@ class RagIngestProcessor:
                 ]
             chunks = self.pdf_chunker.chunk(blocks)
             rows = [
-                (
-                    chunk.page_number,
-                    chunk.chunk_index,
-                    None,
-                    None,
-                    chunk.content,
-                )
+                (chunk.page_number, chunk.chunk_index, None, None, chunk.content)
                 for chunk in chunks
             ]
         elif job.source_type is SourceType.CSV:
@@ -120,14 +115,14 @@ class RagIngestProcessor:
                 page_number, chunk_index, row_id, dataset, text = item
                 record_id = VectorRecord.build_id(
                     job.doc_id,
-                    job.idempotency_key.split(":")[-2],
+                    context.doc_version_hash,
                     page_number,
                     chunk_index,
                 )
                 metadata = VectorMetadata(
                     tenant_id=job.tenant_id,
                     doc_id=job.doc_id,
-                    doc_version_hash=job.idempotency_key.split(":")[-2],
+                    doc_version_hash=context.doc_version_hash,
                     source_type=job.source_type.value,
                     index_version=context.index_version,
                     visibility=context.visibility,
