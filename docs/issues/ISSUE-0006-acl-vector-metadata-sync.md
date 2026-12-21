@@ -45,3 +45,23 @@ Tuy nhiên, khi chia sẻ document cho user/group mới, pre-filter có thể ch
 
 ### Ràng buộc
 Không được bỏ authoritative post-check của doc-service, kể cả khi metadata sync đã ổn định.
+
+## Implementation progress update
+
+- Added `acl_version` to vector metadata and stamp it from the trusted ingestion event.
+- Added an allowlisted `VectorStore.update_metadata` port for ACL-only metadata patches.
+- Implemented Pinecone `/vectors/update` calls for known chunk IDs. Updates are ordered; a failed request raises so the job layer can retry the same idempotent patch.
+- Added matching in-memory adapter behavior and tests for grant metadata, ACL version, preservation of vector/content, rejection of tenant reassignment, and Pinecone request payloads.
+- These tests are authored but have not been executed.
+
+The durable workflow is still open: chunk IDs are not yet persisted in a durable manifest, ACL changes are not yet published to a retryable metadata-sync job, and DocService does not yet orchestrate the patch. The authoritative per-document access post-check remains mandatory.
+
+## Cập nhật tiến độ triển khai
+
+- Đã thêm `acl_version` vào vector metadata và gắn version từ ingestion event đã xác thực.
+- Đã bổ sung port `VectorStore.update_metadata`, chỉ cho phép cập nhật các trường metadata liên quan ACL.
+- Đã triển khai adapter Pinecone gọi `/vectors/update` theo từng chunk ID. Nếu một request lỗi, adapter phát sinh lỗi để job có thể retry cùng patch theo cách idempotent.
+- Đã bổ sung adapter in-memory và unit test cho metadata cấp quyền, ACL version, bảo toàn vector/nội dung, chặn thay đổi tenant và payload gửi Pinecone.
+- Unit test đã được viết nhưng chưa chạy.
+
+Luồng bền vững vẫn còn thiếu: chunk ID chưa được lưu trong manifest bền vững, ACL update chưa publish metadata-sync job có retry, và Doc Service chưa điều phối cập nhật metadata. Bắt buộc giữ authoritative access post-check theo từng document.
