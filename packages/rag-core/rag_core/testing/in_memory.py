@@ -48,6 +48,38 @@ class InMemoryJobQueue:
         self._acknowledged.add(event_id)
 
 
+def _matches_filter(metadata: dict[str, Any], filters: dict[str, Any]) -> bool:
+    for key, expected in filters.items():
+        if key == "$and":
+            if not isinstance(expected, list) or not all(
+                _matches_filter(metadata, item) for item in expected
+            ):
+                return False
+            continue
+        if key == "$or":
+            if not isinstance(expected, list) or not any(
+                _matches_filter(metadata, item) for item in expected
+            ):
+                return False
+            continue
+        actual = metadata.get(key)
+        if isinstance(expected, dict):
+            if "$eq" in expected and actual != expected["$eq"]:
+                return False
+            if "$in" in expected:
+                choices = expected["$in"]
+                if not isinstance(choices, list):
+                    return False
+                if isinstance(actual, list):
+                    if not set(actual).intersection(choices):
+                        return False
+                elif actual not in choices:
+                    return False
+        elif actual != expected:
+            return False
+    return True
+
+
 class InMemoryVectorStore:
     def __init__(self) -> None:
         self.records: dict[str, dict[str, VectorRecord]] = {}
@@ -67,7 +99,7 @@ class InMemoryVectorStore:
         matches = []
         for record in candidates:
             metadata = record.metadata.model_dump()
-            if metadata_filter and any(metadata.get(k) != v for k, v in metadata_filter.items()):
+            if metadata_filter and not _matches_filter(metadata, metadata_filter):
                 continue
             if len(record.values) != len(vector):
                 continue
