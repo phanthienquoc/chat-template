@@ -2,7 +2,13 @@
 name = "rag-ingest-worker"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["rag-contracts", "rag-core", "rag-clients"]
+dependencies = [
+  "rag-contracts",
+  "rag-core",
+  "rag-clients",
+  "boto3>=1.35,<2",
+  "PyYAML>=6,<7",
+]
 
 [tool.uv.sources]
 rag-contracts = { workspace = true }
