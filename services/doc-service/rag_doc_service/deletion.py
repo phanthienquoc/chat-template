@@ -148,6 +148,6 @@ class DocumentDeletionCoordinator:
             operation_id=operation.operation_id,
             state="DELETED",
             vectors_deleted=True,
-            csv_dataset_deleted=(context.source_type != "csv" or True),
+            csv_dataset_deleted=(context.source_type == "csv"),
             object_deleted=True,
         )
