@@ -112,7 +112,7 @@ async def test_csv_ingest_excludes_pii_and_keeps_row_citations():
         embeddings=StubEmbeddings(),
         vector_store=vectors,
         bucket="rag-bucket",
-        csv_schemas={"v1": schema},
+        csv_schemas={"sales": schema},
     )
 
     result = await processor.process(
