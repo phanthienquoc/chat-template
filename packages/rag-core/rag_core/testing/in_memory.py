@@ -135,7 +135,7 @@ class InMemoryVectorStore:
     ) -> None:
         allowed_fields = {
             "visibility", "owner_id", "allowed_users", "allowed_groups",
-            "classification", "acl_version",
+            "classification", "acl_revision",
         }
         if set(metadata) - allowed_fields:
             raise ValueError("metadata patch contains unsupported fields")
