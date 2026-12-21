@@ -48,7 +48,12 @@ class RagRetriever:
             {"allowed_users": {"$in": [tenant.subject]}},
         ]
         if acl.groups:
-            branches.append({"allowed_groups": {"$in": sorted(acl.groups)}})
+            branches.append({
+                "$and": [
+                    {"visibility": {"$eq": "group"}},
+                    {"allowed_groups": {"$in": sorted(acl.groups)}},
+                ]
+            })
         filters: dict[str, Any] = {
             "tenant_id": {"$eq": tenant.tenant_id},
             "$or": branches,
