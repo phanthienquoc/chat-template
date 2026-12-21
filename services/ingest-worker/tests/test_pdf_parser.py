@@ -42,7 +42,7 @@ def fake_pdf_reader(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_text_layer_is_parsed_without_calling_ocr(fake_pdf_reader: None) -> None:
     provider = FakeOcrProvider([])
     result = await parser.PdfParser(provider).parse(
-        b"page one", doc_id="doc-1", source_file="guide.pdf"
+        b"# Overview\\n\\nText layer content", doc_id="doc-1", source_file="guide.pdf"
     )
     assert provider.calls == 0
     assert result.pages[0].extraction_method == "text"
