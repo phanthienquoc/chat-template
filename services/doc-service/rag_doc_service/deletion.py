@@ -102,6 +102,8 @@ class DocumentDeletionCoordinator:
         context = await self.repository.load_deletion_context(
             tenant_id=tenant_id, operation_id=operation.operation_id
         )
+        if context.source_type not in {"pdf", "csv"}:
+            raise InvalidDeletionContext("persisted source_type is unsupported")
         if (
             context.tenant_id != tenant_id
             or context.document_id != document_id
