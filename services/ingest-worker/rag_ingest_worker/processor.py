@@ -92,22 +92,32 @@ class RagIngestProcessor:
 
         if job.source_type is SourceType.PDF:
             blocks = self.pdf_extractor(content)
-            missing_pages = {
-                block.page_number for block in blocks if not block.text.strip()
-            }
-            if missing_pages:
+            if not blocks:
                 if self.ocr is None:
-                    raise ValueError(
-                        "PDF contains scanned pages but no OCR provider is configured"
-                    )
+                    raise ValueError("PDF has no text layer and no OCR provider is configured")
                 pages = await self.ocr.extract(content, content_type="application/pdf")
-                blocks = [block for block in blocks if block.text.strip()]
-                blocks.extend(
+                blocks = [
                     block
                     for page in pages
-                    if page.page_number in missing_pages
                     for block in blocks_from_markdown(page.page_number, page.markdown)
-                )
+                ]
+            else:
+                missing_pages = {
+                    block.page_number for block in blocks if not block.text.strip()
+                }
+                if missing_pages:
+                    if self.ocr is None:
+                        raise ValueError(
+                            "PDF contains scanned pages but no OCR provider is configured"
+                        )
+                    pages = await self.ocr.extract(content, content_type="application/pdf")
+                    blocks = [block for block in blocks if block.text.strip()]
+                    blocks.extend(
+                        block
+                        for page in pages
+                        if page.page_number in missing_pages
+                        for block in blocks_from_markdown(page.page_number, page.markdown)
+                    )
             chunks = self.pdf_chunker.chunk(blocks)
             rows = [
                 (chunk.page_number, chunk.chunk_index, None, None, chunk.content)
