@@ -81,6 +81,8 @@ class PineconeVectorStore:
             raise ValueError("namespace is required")
         if not vector:
             raise ValueError("query vector must not be empty")
+        if any(not math.isfinite(value) for value in vector):
+            raise ValueError("query vector values must be finite numbers")
         if not 1 <= top_k <= 50:
             raise ValueError("top_k must be between 1 and 50")
         if not 0.0 <= hybrid_alpha <= 1.0:
