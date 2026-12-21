@@ -124,3 +124,14 @@ async def test_rejects_invalid_resource_and_empty_scopes():
             await provider.get_token("http://query-api.example", ("rag:query",))
         with pytest.raises(ValueError, match="scope"):
             await provider.get_token(RESOURCE, (" ",))
+
+
+@pytest.mark.asyncio
+async def test_rejects_non_object_token_response():
+    async def handler(request):
+        return httpx.Response(200, json=["not", "an", "object"])
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = ClientCredentialsTokenProvider(config(), client=client)
+        with pytest.raises(OAuthTokenRequestError, match="malformed"):
+            await provider.get_token(RESOURCE, ("rag:query",))
