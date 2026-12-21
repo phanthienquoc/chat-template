@@ -1,14 +1,15 @@
-"""HTTP API for document upload and ingestion lifecycle."""
+"""HTTP API for document upload, ACL and ingestion lifecycle."""
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Callable
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob
-from rag_contracts.models import UploadRequest, UploadUrl
+from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest, UploadUrl
 from rag_core.auth.fastapi import require_scope
 from rag_doc_service.service import DocumentService
 
@@ -16,8 +17,22 @@ from rag_doc_service.service import DocumentService
 def create_app(
     service: DocumentService,
     tenant_provider: Callable[..., TenantContext],
+    *,
+    service_token: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="RAG Document Service", version="1.0.0")
+
+    def require_internal(request: Request) -> None:
+        if not service_token:
+            raise HTTPException(status_code=503, detail="Internal service authentication is not configured")
+        expected = f"Bearer {service_token}"
+        supplied = request.headers.get("Authorization", "")
+        if not secrets.compare_digest(supplied, expected):
+            raise HTTPException(
+                status_code=401,
+                detail="Internal service token required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -62,5 +77,51 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
         return {"document_id": document_id, "status": current.value}
+
+    @app.put("/v1/documents/{document_id}/acl")
+    async def update_acl(
+        document_id: str,
+        update: AclUpdate,
+        tenant: TenantContext = Depends(tenant_provider),
+    ) -> dict[str, int]:
+        require_scope(tenant, "rag:write")
+        try:
+            version = service.update_acl(document_id, update, tenant=tenant)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Document not found") from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"acl_version": version}
+
+    @app.get("/internal/v1/tenants/{tenant_id}/principals/{principal_id}/acl")
+    async def resolve_acl(
+        tenant_id: str, principal_id: str, request: Request
+    ) -> dict[str, object]:
+        require_internal(request)
+        snapshot = service.resolve_acl(tenant_id, principal_id)
+        return {"groups": sorted(snapshot.groups), "acl_version": snapshot.acl_version}
+
+    @app.get(
+        "/internal/v1/tenants/{tenant_id}/principals/{principal_id}"
+        "/documents/{document_id}/access"
+    )
+    async def check_document_access(
+        tenant_id: str, principal_id: str, document_id: str, request: Request
+    ) -> dict[str, bool]:
+        require_internal(request)
+        return {"allowed": service.can_access(tenant_id, principal_id, document_id)}
+
+    @app.get(
+        "/internal/v1/tenants/{tenant_id}/documents/{document_id}/ingest-context",
+        response_model=DocumentIngestContext,
+    )
+    async def get_ingest_context(
+        tenant_id: str, document_id: str, request: Request
+    ) -> DocumentIngestContext:
+        require_internal(request)
+        try:
+            return service.get_ingest_context(tenant_id, document_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Document not found") from exc
 
     return app
