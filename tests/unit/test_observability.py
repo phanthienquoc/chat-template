@@ -7,6 +7,7 @@ from rag_core.observability import (
     RequestContextMiddleware,
     current_request_context,
     emit_audit_event,
+    inject_trace_headers,
     parse_traceparent,
 )
 
@@ -125,3 +126,51 @@ async def test_audit_requires_request_context():
         emit_audit_event(
             tenant_id="t", user_id="u", tool_name="search", status="ok"
         )
+
+
+@pytest.mark.asyncio
+async def test_httpx_hook_propagates_context_headers():
+    captured = {}
+
+    async def app(scope, receive, send):
+        request = __import__("httpx").Request("GET", "https://internal.example")
+        await inject_trace_headers(request)
+        captured.update(request.headers)
+
+    async def send(message):
+        return None
+
+    await RequestContextMiddleware(app)(
+        {"type": "http", "headers": [
+            (b"x-request-id", b"req-forward"),
+            (b"traceparent", VALID_TRACEPARENT.encode()),
+        ]},
+        lambda: None,
+        send,
+    )
+    assert captured["x-request-id"] == "req-forward"
+    assert captured["traceparent"] == VALID_TRACEPARENT
+
+
+@pytest.mark.asyncio
+async def test_httpx_hook_does_not_replace_explicit_trace_headers():
+    from httpx import Request
+
+    async def app(scope, receive, send):
+        request = Request(
+            "GET",
+            "https://internal.example",
+            headers={"x-request-id": "downstream-id", "traceparent": VALID_TRACEPARENT},
+        )
+        await inject_trace_headers(request)
+        assert request.headers["x-request-id"] == "downstream-id"
+        assert request.headers["traceparent"] == VALID_TRACEPARENT
+
+    async def send(message):
+        return None
+
+    await RequestContextMiddleware(app)(
+        {"type": "http", "headers": [(b"x-request-id", b"upstream-id")]},
+        lambda: None,
+        send,
+    )
