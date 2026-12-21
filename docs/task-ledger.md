@@ -13,6 +13,7 @@ This ledger records task-level progress for the parallel implementation. The app
 | 7.1 — MCP Streamable HTTP OAuth resource boundary | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | FastMCP Streamable HTTP host, JWT/JWKS validation, RFC 9728 metadata and session-manager lifespan. |
 | 7.3 — Downstream server credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on 1.3 Client Credentials integration; no credentials flow guessed. |
 | 9.1 — CDK network/EKS foundations | Implementer 1 | Blocked / dependency pending | NOT RUN / DEFERRED | Waiting for approved infrastructure spike 0.5; no cloud resources changed. |
+| 8.2 — Anthropic API + Pinecone Inference embedding/rerank preset | Implementer 2 | Adapter hardening and regression coverage expanded | Unit tests authored; NOT RUN / DEFERRED | Factory and provider adapters exist; added sparse vector consistency, finite embedding values, rerank index/score validation, duplicate detection and 429 mapping tests. |
 | 9.3 — Helm chart for services, Redis and eval CronJob | Implementer 1 | Partial implementation; acceptance pending | Helm lint/template NOT RUN; unit tests NOT RUN / DEFERRED | Chart/templates and staging values added; eval runner image/entrypoint and render validation remain outstanding. |
 | 10.2 — Cross-tenant leak, ACL revoke, cache isolation and SQL AST bypass | Implementer 2 | Security regression coverage expanded | Unit/integration tests authored; NOT RUN / DEFERRED | Added immediate document-access revocation, same-tenant principal cache isolation, dataset allowlist isolation, and SQL AST bypass cases. Existing tenant RLS and retriever post-check tests remain in place. |
 | 11.1 — OTel trace context and audit log | Implementer 1 | Partial implementation | Unit tests authored; NOT RUN / DEFERRED | W3C trace/request context and query audit wired; SDK/exporter and complete MCP/ACL/SQL audit coverage remain open; see ISSUE-0010. |
@@ -111,3 +112,18 @@ This ledger records task-level progress for the parallel implementation. The app
 - Mở rộng security tests cho ACL revoke có hiệu lực ngay, cache isolation giữa hai user cùng tenant, giới hạn dataset trên view và các trường hợp thử bypass SQL AST (hàm nguy hiểm, table function lateral, CTE có lệnh ghi, `LIMIT ALL`, nhiều statement).
 - Test retriever hiện có bao phủ cô lập vector cross-tenant và ACL post-check; PostgreSQL integration tests bao phủ tenant RLS, masking PII, rollback, chặn đọc base table và dataset allowlist.
 - Tests đã được viết nhưng **NOT RUN / DEFERRED**. Chưa kết luận security acceptance hay test pass. Không chạy migration, không sửa Actions/cloud/production và không deploy.
+
+
+## Implementer 2 — F8.2 Pinecone Inference hardening / Cứng hoá Pinecone Inference F8.2 (2026-12-22)
+
+- Rechecked the current provider factory and F8.2 adapters. Anthropic Messages and Pinecone Inference embedding/reranking adapters were already implemented; avoided duplicating them.
+- Hardened Pinecone embedding response validation for finite dense values and matching sparse index/value lengths.
+- Hardened rerank response parsing for valid document indices, finite scores, duplicate indices and requested top_n bounds; preserved support for both `score` and `relevance_score`.
+- Added tests for rerank result mapping, out-of-range/duplicate indices, empty batches and HTTP 429 normalization.
+- Tests are authored but **NOT RUN / DEFERRED**. No provider API calls or external account changes were made.
+
+- Đã kiểm tra provider factory và adapter F8.2 hiện tại. Anthropic Messages và Pinecone Inference embedding/reranking đã có implementation; không tạo trùng.
+- Cứng hoá validation embedding response: dense vector phải hữu hạn, sparse indices/values phải cùng số lượng.
+- Cứng hoá rerank response: kiểm tra index thuộc batch, score hữu hạn, không trùng index và không vượt top_n; vẫn hỗ trợ cả `score` và `relevance_score`.
+- Bổ sung tests cho mapping rerank, index sai phạm vi/trùng lặp, batch rỗng và HTTP 429.
+- Tests đã được viết nhưng **NOT RUN / DEFERRED**. Không gọi provider API và không thay đổi tài khoản bên ngoài.
