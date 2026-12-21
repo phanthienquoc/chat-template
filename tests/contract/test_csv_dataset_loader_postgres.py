@@ -44,15 +44,21 @@ async def test_postgres_csv_view_masks_pii_and_enforces_tenant_rls():
                     (tenant_id,),
                 )
                 await admin.execute(
-                    "INSERT INTO tenants (tenant_id) VALUES (%s)",
-                    (other_tenant_id,),
-                )
-                await admin.execute(
                     """
                     INSERT INTO documents (tenant_id, doc_id, owner_id, filename, source_type)
                     VALUES (%s, %s, %s, %s, 'csv')
                     """,
                     (tenant_id, doc_id, "integration-user", "customers.csv"),
+                )
+
+            async with admin.transaction():
+                await admin.execute(
+                    "SELECT set_config('app.tenant_id', %s, true)",
+                    (other_tenant_id,),
+                )
+                await admin.execute(
+                    "INSERT INTO tenants (tenant_id) VALUES (%s)",
+                    (other_tenant_id,),
                 )
 
             await PostgresCsvDatasetLoader(database_url=DATABASE_URL).load(
