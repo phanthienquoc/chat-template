@@ -2,7 +2,7 @@ import pytest
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.ports.interfaces import LlmResult
-from rag_query_api.analytics import CsvAnalyticsHandler, DatasetDefinition
+from rag_query_api.analytics import CsvAnalyticsHandler, DatasetDefinition, PostgresDatasetResolver
 
 
 class StubLlm:
@@ -98,3 +98,60 @@ async def test_csv_analytics_returns_no_dataset_message_without_llm_calls():
     assert "No accessible CSV datasets" in answer
     assert citations == ()
     assert llm.prompts == []
+
+
+
+def test_postgres_dataset_resolver_applies_owner_user_group_and_public_acl():
+    groups = frozenset({"finance"})
+    base = {
+        "owner_id": "owner-1",
+        "visibility": "private",
+        "allowed_users": [],
+        "allowed_groups": [],
+    }
+    assert PostgresDatasetResolver._can_access(
+        {**base, "owner_id": "user-a"},
+        principal_id="user-a",
+        groups=groups,
+    )
+    assert PostgresDatasetResolver._can_access(
+        {**base, "allowed_users": ["user-a"]},
+        principal_id="user-a",
+        groups=groups,
+    )
+    assert PostgresDatasetResolver._can_access(
+        {**base, "visibility": "group", "allowed_groups": ["finance"]},
+        principal_id="user-a",
+        groups=groups,
+    )
+    assert PostgresDatasetResolver._can_access(
+        {**base, "visibility": "org_public"},
+        principal_id="user-a",
+        groups=groups,
+    )
+    assert not PostgresDatasetResolver._can_access(
+        base,
+        principal_id="user-a",
+        groups=groups,
+    )
+
+
+def test_postgres_dataset_resolver_rejects_unsafe_registry_identifiers():
+    valid = {
+        "dataset_id": "doc-1",
+        "display_name": "Sales.csv",
+        "table_name": "csv_dataset_abc123",
+        "allowed_columns": ["order_id", "amount"],
+    }
+    assert PostgresDatasetResolver._to_definition(valid) == DatasetDefinition(
+        dataset_id="doc-1",
+        display_name="Sales.csv",
+        table_name="csv_dataset_abc123",
+        columns=("order_id", "amount"),
+    )
+    assert PostgresDatasetResolver._to_definition(
+        {**valid, "table_name": "sales; DROP TABLE tenants"}
+    ) is None
+    assert PostgresDatasetResolver._to_definition(
+        {**valid, "allowed_columns": ["amount;SELECT"]}
+    ) is None

@@ -20,6 +20,7 @@ This ledger records task-level progress for the parallel implementation. The app
 
 | 4.2 — CSV row serialization, embedding and vector upsert | Implementer 2 | Already implemented in worker | Existing unit coverage authored; NOT RUN / DEFERRED | `RagIngestProcessor.process` serializes CSV rows, embeds in batches, adds sparse vectors and upserts tenant-namespaced records; `tests/unit/test_ingest_processor.py` contains CSV ingestion coverage. Verified by source inspection; no new implementation claimed. |
 | 4.3 — PostgreSQL CSV dataset loading, masking and RLS | Implementer 2 | Implementation added; acceptance pending | Unit/contract tests authored; NOT RUN / DEFERRED; PostgreSQL integration pending | Transactional loader, generated table/view/policy identifiers, tenant+dataset RLS, typed columns, PII-masking view and registry upsert. See [ISSUE-0009](issues/ISSUE-0009-csv-relational-loader.md). |
+| 6.3 — CSV SQL execution with read-only role, tenant RLS and statement timeout | Implementer 2 | Implementation wired; acceptance pending | Unit/integration tests authored; NOT RUN / DEFERRED | Query API resolves tenant-accessible dataset views from the RLS-protected registry, then executes only allowlisted views via `rag_readonly` with transaction-local tenant and timeout settings. |
 
 ## Current run
 
@@ -85,3 +86,14 @@ This ledger records task-level progress for the parallel implementation. The app
 - Cập nhật ISSUE-0009 song ngữ Việt–Anh; không diễn giải việc có implementation thành validation đã pass.
 - Unit tests, lint, type checks, builds và PostgreSQL integration tests vẫn **NOT RUN**. F4.3 ở trạng thái đã bổ sung implementation / chờ acceptance, chưa complete.
 - Không thay đổi GitHub Actions, tài nguyên production/cloud; không chạy migration trên database thật hay deploy.
+
+
+## Implementer 2 — F6.3 continuation (2026-12-22)
+
+- Inspected current `master`, the approved F6 CSV SQL task definition, query orchestration, SQL guard, PostgreSQL read-only adapter, CSV registry migration, doc-service ACL resolver and existing analytics tests.
+- Wired the existing CSV analytics handler into the query API; it now has a PostgreSQL-backed dataset resolver and the existing `PostgresSqlStore`.
+- Dataset discovery reads only the current tenant's registry rows under `rag_readonly`, transaction-local tenant RLS and statement timeout, then filters rows using owner, explicit-user, group and org-public ACL rules from the cached doc-service group snapshot.
+- Only generated dataset views and non-PII allowed columns are exposed to Text-to-SQL. Actual SQL execution still goes through sqlglot AST guard, non-empty dataset/table allowlists, read-only transaction, `SET LOCAL ROLE rag_readonly`, `app.tenant_id`, `app.allowed_datasets` and statement timeout.
+- Added unit and optional PostgreSQL integration coverage for ACL visibility and unsafe registry identifiers. Tests are **NOT RUN / DEFERRED**; static/type/lint/build checks were not run because this session has no checked-out working tree or command runner.
+- No other repository or odd-numbered task paths were changed. No workflow, deployment, cloud, production or cluster operations were performed.
+- F6.3 acceptance remains pending validation in a disposable PostgreSQL environment.

@@ -8,6 +8,7 @@ from psycopg.rows import dict_row
 
 from rag_core.chunking.csv import CsvColumn, CsvSchema
 from rag_ingest_worker.csv_dataset import CsvDatasetLoader, _dataset_names
+from rag_query_api.analytics import PostgresDatasetResolver
 
 
 DATABASE_URL = os.getenv("RAG_TEST_DATABASE_URL")
@@ -161,3 +162,50 @@ async def test_postgres_loader_does_not_grant_base_table_to_readonly_role():
                         sql.Identifier("public", base_table)
                     )
                 )
+
+
+
+class StubAclResolver:
+    async def resolve(self, tenant_id, principal_id):
+        from rag_contracts.ports.interfaces import AclSnapshot
+
+        return AclSnapshot(groups=frozenset({"finance"}), acl_version=1)
+
+    async def can_access(self, tenant_id, principal_id, doc_id):
+        return principal_id == "finance-user"
+
+
+@pytest.mark.asyncio
+async def test_postgres_dataset_resolver_lists_only_acl_accessible_masked_views():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    await provision_document(tenant_id, doc_id)
+    loader = CsvDatasetLoader(database_url=DATABASE_URL or "")
+    await loader.load(
+        "order_id,amount,customer_email\nA-1,10,private@example.test\n",
+        schema(),
+        tenant_id=tenant_id,
+        dataset_id=doc_id,
+        doc_id=doc_id,
+        owner_id="owner-1",
+        visibility="group",
+        allowed_groups=("finance",),
+        schema_version="v1",
+    )
+    resolver = PostgresDatasetResolver(
+        database_url=DATABASE_URL or "",
+        acl_resolver=StubAclResolver(),
+    )
+    visible = await resolver.resolve(
+        TenantContext(
+            issuer="issuer",
+            subject="finance-user",
+            tenant_id=tenant_id,
+            audience="query-api",
+            scopes=frozenset({"rag:read"}),
+        )
+    )
+    assert len(visible) == 1
+    assert visible[0].dataset_id == doc_id
+    assert visible[0].table_name.startswith("csv_dataset_")
+    assert "customer_email" not in visible[0].columns
