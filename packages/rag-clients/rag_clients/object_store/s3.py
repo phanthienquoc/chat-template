@@ -25,16 +25,23 @@ class S3ObjectStore:
             raise ValueError("object key must be a safe relative path")
 
     async def create_upload_url(
-        self, key: str, *, content_type: str, expires_in: int = 900
+        self, key: str, *, content_type: str, content_length: int, expires_in: int = 900
     ) -> str:
         self._validate_key(key)
+        if content_length < 1:
+            raise ValueError("content_length must be positive")
         if not 1 <= expires_in <= 3600:
             raise ValueError("upload URL expiry must be between 1 and 3600 seconds")
         try:
             return await asyncio.to_thread(
                 self.client.generate_presigned_url,
                 "put_object",
-                Params={"Bucket": self.bucket, "Key": key, "ContentType": content_type},
+                Params={
+                    "Bucket": self.bucket,
+                    "Key": key,
+                    "ContentType": content_type,
+                    "ContentLength": content_length,
+                },
                 ExpiresIn=expires_in,
             )
         except (ClientError, BotoCoreError) as exc:
