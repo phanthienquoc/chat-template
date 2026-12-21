@@ -23,6 +23,8 @@ docker compose up -d
 
 The Compose stack starts PostgreSQL, Redis, MinIO (and creates the upload bucket), and ElasticMQ with an ingest queue and DLQ.
 
+The Pinecone index used by this implementation must be created with the configured embedding dimension and **dotproduct** metric. Dense vectors are normalized before upsert/query; a deterministic sparse hashing encoder supplies lexical vectors. Tune the dense weight with `HYBRID_ALPHA` (default `0.7`).
+
 Install the workspace:
 
 ```bash
