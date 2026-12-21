@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from fastapi import FastAPI
 from jwt.exceptions import InvalidTokenError
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from rag_contracts.auth import TenantContext
-from rag_core.auth.jwt_verifier import JwksUnavailable, JwtVerifier
+from rag_core.auth.jwt_verifier import JwksUnavailable
+
+
+class TokenVerifier(Protocol):
+    def verify(self, token: str) -> TenantContext: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,14 +30,12 @@ class ProtectedResourceConfig:
     required_scope: str = "rag:read"
 
     def __post_init__(self) -> None:
-        if not all(
-            value.startswith("https://")
-            for value in (
-                self.resource_url,
-                self.resource_metadata_url,
-                self.authorization_server_url,
-            )
-        ):
+        urls = (
+            self.resource_url,
+            self.resource_metadata_url,
+            self.authorization_server_url,
+        )
+        if not all(value.startswith("https://") for value in urls):
             raise ValueError("OAuth resource and authorization URLs must use HTTPS")
         if not self.supported_scopes or self.required_scope not in self.supported_scopes:
             raise ValueError("required_scope must be included in supported_scopes")
@@ -46,7 +48,7 @@ class BearerAuthMiddleware:
         self,
         app: ASGIApp,
         *,
-        verifier: JwtVerifier,
+        verifier: TokenVerifier,
         config: ProtectedResourceConfig,
     ) -> None:
         self.app = app
@@ -58,18 +60,12 @@ class BearerAuthMiddleware:
             await self.app(scope, receive, send)
             return
 
-        headers = {
-            key.lower(): value
-            for key, value in scope.get("headers", [])
-        }
+        headers = {key.lower(): value for key, value in scope.get("headers", [])}
         authorization = headers.get(b"authorization", b"").decode("latin-1")
         scheme, _, token = authorization.partition(" ")
         if scheme.casefold() != "bearer" or not token.strip():
             await self._respond(
-                send,
-                401,
-                {"detail": "Bearer token required"},
-                self._challenge(),
+                send, 401, {"detail": "Bearer token required"}, self._challenge()
             )
             return
 
@@ -77,17 +73,12 @@ class BearerAuthMiddleware:
             tenant = self.verifier.verify(token.strip())
         except JwksUnavailable:
             await self._respond(
-                send,
-                503,
-                {"detail": "OAuth issuer signing keys are unavailable"},
+                send, 503, {"detail": "OAuth issuer signing keys are unavailable"}
             )
             return
         except InvalidTokenError:
             await self._respond(
-                send,
-                401,
-                {"detail": "Invalid access token"},
-                self._challenge(),
+                send, 401, {"detail": "Invalid access token"}, self._challenge()
             )
             return
 
@@ -140,7 +131,7 @@ class BearerAuthMiddleware:
 def create_mcp_app(
     mcp_asgi_app: ASGIApp,
     *,
-    verifier: JwtVerifier,
+    verifier: TokenVerifier,
     config: ProtectedResourceConfig,
 ) -> FastAPI:
     """Expose RFC 9728 metadata and mount an authenticated Streamable HTTP app.
