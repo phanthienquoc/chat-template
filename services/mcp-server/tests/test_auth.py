@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
+from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
 from jwt.exceptions import InvalidTokenError
+from collections.abc import AsyncIterator
+
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from rag_contracts.auth import TenantContext
@@ -34,6 +37,20 @@ class StubVerifier:
         if self.result is None:
             raise AssertionError("test verifier requires a result")
         return self.result
+
+
+class StubSessionManager:
+    def __init__(self) -> None:
+        self.started = False
+        self.stopped = False
+
+    @asynccontextmanager
+    async def run(self) -> AsyncIterator[None]:
+        self.started = True
+        try:
+            yield
+        finally:
+            self.stopped = True
 
 
 class EchoAsgi:
@@ -106,7 +123,12 @@ async def request(
 
 @pytest.mark.asyncio
 async def test_protected_resource_metadata_matches_rfc9728_shape() -> None:
-    app = create_mcp_app(EchoAsgi(), verifier=StubVerifier(result=context()), config=config())
+    app = create_mcp_app(
+        EchoAsgi(),
+        verifier=StubVerifier(result=context()),
+        config=config(),
+        session_manager=StubSessionManager(),
+    )
     status, _, body = await request(app, "/.well-known/oauth-protected-resource")
 
     assert status == 200
@@ -205,3 +227,21 @@ def test_resource_urls_must_be_https_and_required_scope_advertised() -> None:
             authorization_server_url=AUTH_SERVER,
             supported_scopes=("rag:other",),
         )
+
+
+
+@pytest.mark.asyncio
+async def test_host_lifespan_starts_and_stops_mcp_session_manager() -> None:
+    manager = StubSessionManager()
+    app = create_mcp_app(
+        EchoAsgi(),
+        verifier=StubVerifier(result=context()),
+        config=config(),
+        session_manager=manager,
+    )
+
+    async with app.router.lifespan_context(app):
+        assert manager.started is True
+        assert manager.stopped is False
+
+    assert manager.stopped is True
