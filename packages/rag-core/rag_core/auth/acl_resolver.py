@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from urllib.parse import quote
 
@@ -35,7 +36,8 @@ class DocServiceAclResolver:
     async def resolve(self, tenant_id: str, principal_id: str) -> AclSnapshot:
         if not tenant_id or not principal_id:
             raise ValueError("tenant_id and principal_id are required")
-        cache_key = f"acl:v1:{quote(tenant_id, safe='')}:{quote(principal_id, safe='')}"
+        principal_hash = hashlib.sha256(principal_id.encode()).hexdigest()
+        cache_key = f"acl:v1:{quote(tenant_id, safe='')}:{principal_hash}"
         try:
             cached = await self.cache.get(cache_key)
         except Exception:
