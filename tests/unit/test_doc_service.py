@@ -160,3 +160,10 @@ async def test_complete_upload_rejects_wrong_checksum(service):
     service.object_store.objects[uploaded.object_key] = b"z" * len(UPLOAD_BYTES)
     with pytest.raises(ValueError, match="checksum"):
         await service.complete_upload(uploaded.document_id, tenant=tenant())
+
+
+@pytest.mark.asyncio
+async def test_private_document_status_is_not_visible_to_other_tenant_users(service):
+    uploaded = await service.create_upload(request(), tenant=tenant())
+    with pytest.raises(KeyError):
+        service.get_status(uploaded.document_id, tenant=tenant(subject="user-b"))
