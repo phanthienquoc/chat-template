@@ -58,6 +58,8 @@ def build_app() -> FastAPI:
         retriever=retriever,
         llm=providers.llm,
         active_index=settings.active_index,
+        cache=acl_cache,
+        cache_ttl_seconds=settings.query_cache_ttl_seconds,
     )
     verifier = JwtVerifier(
         issuer=settings.oauth_issuer or "",
