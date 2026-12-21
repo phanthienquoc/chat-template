@@ -29,7 +29,7 @@ class Citation(ContractModel):
 
 class RetrievedItem(ContractModel):
     citation: Citation
-    score: float = Field(ge=0.0, le=1.0)
+    score: float
     content: str = Field(min_length=1)
 
 
