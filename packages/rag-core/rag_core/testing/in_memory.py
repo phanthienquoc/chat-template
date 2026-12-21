@@ -84,9 +84,13 @@ class InMemoryVectorStore:
 class InMemoryAclResolver:
     def __init__(self) -> None:
         self.snapshots: dict[tuple[str, str], AclSnapshot] = {}
+        self.document_permissions: dict[tuple[str, str, str], bool] = {}
 
     async def resolve(self, tenant_id: str, principal_id: str) -> AclSnapshot:
         return self.snapshots.get((tenant_id, principal_id), AclSnapshot(frozenset(), 0))
+
+    async def can_access(self, tenant_id: str, principal_id: str, doc_id: str) -> bool:
+        return self.document_permissions.get((tenant_id, principal_id, doc_id), False)
 
 
 class InMemoryObjectStore:
