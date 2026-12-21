@@ -185,3 +185,20 @@ async def test_loader_rejects_reserved_column_names():
             visibility="private",
             schema_version="v1",
         )
+
+
+@pytest.mark.asyncio
+async def test_loader_rejects_dataset_ids_that_break_acl_delimiter():
+    loader = PostgresCsvDatasetLoader(database_url="postgresql://test")
+    with pytest.raises(ValueError, match="delimiter"):
+        await loader.load(
+            "order_id,amount,email\nA-1,12.50,a@example.com\n",
+            csv_schema(),
+            tenant_id="tenant-a",
+            dataset_id="sales,other-tenant-dataset",
+            doc_id="doc-a",
+            owner_id="user-a",
+            visibility="private",
+            schema_version="v1",
+        )
+    assert FakeConnection.instances == []
