@@ -7,9 +7,9 @@ import logging
 from pathlib import Path
 
 import boto3
-import httpx
-from botocore.config import Config
 import yaml
+from botocore.config import Config
+import httpx
 
 from rag_contracts.settings import get_settings
 from rag_core.chunking.csv import CsvSchema
