@@ -18,6 +18,7 @@ from rag_clients.providers.factory import create_provider_bundle
 from rag_clients.providers.textract import TextractOcrProvider
 from rag_clients.queue.sqs import SqsJobQueue
 from rag_clients.vector_store.pinecone import PineconeVectorStore
+from rag_ingest_worker.csv_dataset_loader import PostgresCsvDatasetLoader
 from rag_ingest_worker.doc_service_client import DocServiceContextResolver
 from rag_ingest_worker.processor import RagIngestProcessor
 from rag_ingest_worker.worker import IngestWorker
@@ -36,6 +37,7 @@ async def main() -> None:
     required = {
         "UPLOAD_BUCKET": settings.upload_bucket,
         "INGEST_QUEUE_URL": settings.ingest_queue_url,
+        "DATABASE_URL": settings.database_url,
         "PINECONE_API_KEY": settings.pinecone_api_key,
         "PINECONE_INDEX_HOST": settings.pinecone_index_host,
         "INTERNAL_SERVICE_TOKEN": settings.internal_service_token,
@@ -73,6 +75,8 @@ async def main() -> None:
             service_token=settings.internal_service_token.get_secret_value(),
             client=http_client,
         )
+        if settings.database_url is None:
+            raise RuntimeError("DATABASE_URL is required for CSV analytical dataset loading")
         processor = RagIngestProcessor(
             object_store=object_store,
             embeddings=providers.embeddings,
@@ -81,6 +85,7 @@ async def main() -> None:
             context_resolver=context_resolver,
             ocr=TextractOcrProvider(client=aws.client("textract")),
             csv_schemas=load_csv_schemas(Path("configs/csv-schemas")),
+            csv_dataset_loader=PostgresCsvDatasetLoader(database_url=settings.database_url),
         )
         worker = IngestWorker(queue=queue, processor=processor)
         await worker.run_forever()
