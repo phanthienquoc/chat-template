@@ -150,7 +150,7 @@ class DocumentService:
         if principal_id in record.allowed_users:
             return True
         groups = self._principal_groups.get((tenant_id, principal_id), frozenset())
-        return bool(groups.intersection(record.allowed_groups))
+        return record.visibility == "group" and bool(groups.intersection(record.allowed_groups))
 
     def get_ingest_context(self, tenant_id: str, document_id: str) -> DocumentIngestContext:
         record = self.documents.get((tenant_id, document_id))
