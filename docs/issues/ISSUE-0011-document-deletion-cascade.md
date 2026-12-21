@@ -9,13 +9,13 @@
 ## Evidence / Bằng chứng
 
 - `DocumentService` currently stores document records, ACL state, job IDs and statuses in process memory. Restarting the service loses the records needed to authorize and resume a deletion.
-- The PostgreSQL schema defines `chunk_manifest`. Implementer 2 has now added a tenant-scoped, idempotent PostgreSQL writer and wired it after Pinecone upsert; end-to-end persistence still requires the durable document-version row from F2.1.
+- The PostgreSQL schema defines `chunk_manifest`. PR #18 adds a tenant-scoped idempotent writer after Pinecone upsert on `feat/rag-mvp-even-f3-4-manifest`; it is still open and requires the durable document-version row from F2.1.
 - The document service has no durable repository for document versions, CSV dataset registry coordination, deletion state, or transactional outbox.
 - The vector store exposes delete-by-ID, but the deletion flow has no trusted persisted manifest from which to obtain the exact chunk IDs.
 - The object store can delete an object, but deleting only S3 while leaving Pinecone/CSV SQL data would create an inconsistent and potentially unsafe partial deletion.
 
 - `DocumentService` hiện lưu document record, ACL, job ID và status trong bộ nhớ tiến trình. Khi service restart, các record cần để xác thực và tiếp tục xóa sẽ mất.
-- PostgreSQL schema đã có bảng `chunk_manifest`. Implementer 2 đã bổ sung writer PostgreSQL theo tenant, upsert idempotent và nối sau Pinecone upsert; persistence end-to-end vẫn cần document-version row bền vững từ F2.1.
+- PostgreSQL schema đã có bảng `chunk_manifest`. PR #18 bổ sung writer idempotent theo tenant sau Pinecone upsert trên branch `feat/rag-mvp-even-f3-4-manifest`; PR vẫn mở và cần document-version row bền vững từ F2.1.
 - Doc-service chưa có repository bền vững cho document version, phối hợp CSV dataset registry, trạng thái deletion hoặc transactional outbox.
 - Vector store hỗ trợ delete theo ID, nhưng luồng deletion chưa có manifest đáng tin cậy để lấy chính xác danh sách chunk ID.
 - Object store có thể xóa object, nhưng chỉ xóa S3 trong khi Pinecone/CSV SQL còn dữ liệu sẽ tạo trạng thái xóa dở dang và không an toàn.
@@ -52,16 +52,16 @@
 
 ## Current decision / Quyết định hiện tại
 
-F3.4 manifest writer is now implemented in the ingest-worker branch, but F2.4 remains blocked until F2.1 durable document/version/job repositories land and F3.4 is merged and validated. Continue independent tasks; do not substitute an in-memory-only cascade.
+F2.4 remains blocked for end-to-end acceptance. Implementer 2 has added a repository-port-driven deletion coordinator and fake-adapter tests on `feat/rag-mvp-even-f2-4-coordinator`; it fails closed on missing manifests, deletes vectors by exact IDs, preserves step progress for retries, and delays S3 deletion until vector/CSV cleanup succeeds. Production use remains gated on the F2.1 durable repository adapter and merged/validated F3.4 manifest writer.
 
-F3.4 manifest writer đã được implement trên branch ingest-worker, nhưng F2.4 vẫn blocked đến khi F2.1 durable document/version/job repository được merge và F3.4 được merge/validate. Tiếp tục task độc lập; không thay bằng cascade chỉ chạy trong memory.
+F2.4 vẫn blocked cho nghiệm thu end-to-end. Implementer 2 đã bổ sung deletion coordinator dựa trên repository port và fake-adapter tests trên branch `feat/rag-mvp-even-f2-4-coordinator`; coordinator fail-closed khi thiếu manifest, chỉ xóa vector theo ID chính xác, giữ tiến độ từng bước để retry và chỉ xóa S3 sau khi vector/CSV cleanup thành công. Chỉ được dùng production sau khi có F2.1 durable repository adapter và F3.4 manifest writer được merge/validate.
 
 ## Architecture handoff — 2026-12-22 / Bàn giao kiến trúc — 2026-12-22
 
 See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §§2–4.
 
 - **Implementer 2 owns F2.4**, but the task has two explicit prerequisites: Implementer 1 must land F2.1 durable document/version/ACL/job repository; Implementer 2 must land F3.4 durable chunk-manifest persistence before document status becomes INDEXED.
-- Implementer 2 can proceed now with coordinator/state-machine logic against the shared repository interface and fake adapters. Do not duplicate the F2.1 repository and do not implement a partial S3-only delete.
+- Implementer 2 has added coordinator/state-machine logic against a local repository protocol and fake adapters in `services/doc-service/rag_doc_service/deletion.py`; `services/doc-service/tests/test_deletion.py` covers exact-ID deletion, CSV identifiers, missing-manifest fail-closed, partial retry, and CSV failure ordering. This is orchestration only: the durable repository adapter must implement the protocol and transaction guarantees before wiring it into the HTTP service.
 - First transaction: authorize, set DELETING, increment tenant acl_version and persist deletion operation. Then delete vectors by manifest IDs, delete CSV dataset objects/registry by server-generated identifiers, delete exact S3 object/version, and set DELETED only after every required step succeeds.
 - Keep manifest and per-step progress on failure; retries must be idempotent. Missing manifest fails closed and requires reconciliation.
 - F2.4 remains blocked for end-to-end acceptance until F2.1 + F3.4 are merged. Independent even tasks remain unblocked.
