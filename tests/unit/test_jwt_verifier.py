@@ -3,9 +3,14 @@ from datetime import datetime, timedelta, timezone
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
-from jwt.exceptions import InvalidAudienceError, InvalidIssuerError, MissingRequiredClaimError
+from jwt.exceptions import (
+    InvalidAudienceError,
+    InvalidIssuerError,
+    MissingRequiredClaimError,
+    PyJWKClientError,
+)
 
-from rag_core.auth.jwt_verifier import JwtVerifier
+from rag_core.auth.jwt_verifier import JwksUnavailable, JwtVerifier
 
 
 class StaticJwksClient:
@@ -84,3 +89,18 @@ def test_missing_tenant_claim_is_rejected(signing_keys):
     token = jwt.encode(claims, private_key, algorithm="RS256")
     with pytest.raises(MissingRequiredClaimError):
         verifier(public_key).verify(token)
+
+
+def test_jwks_outage_is_not_misreported_as_invalid_user_token():
+    class UnavailableJwksClient:
+        def get_signing_key_from_jwt(self, token):
+            raise PyJWKClientError("issuer unavailable")
+
+    verifier_with_outage = JwtVerifier(
+        issuer="https://issuer.example",
+        audience="https://mcp.example",
+        jwks_url="https://issuer.example/.well-known/jwks.json",
+        jwks_client=UnavailableJwksClient(),
+    )
+    with pytest.raises(JwksUnavailable):
+        verifier_with_outage.verify("header.payload.signature")
