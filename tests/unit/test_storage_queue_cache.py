@@ -73,7 +73,7 @@ def job():
 @pytest.mark.asyncio
 async def test_s3_adapter_creates_url_reads_and_deletes():
     store = S3ObjectStore(client=StubS3(), bucket="rag-test")
-    url = await store.create_upload_url("t1/d1/a.pdf", content_type="application/pdf")
+    url = await store.create_upload_url("t1/d1/a.pdf", content_type="application/pdf", content_length=1024)
     assert url.startswith("https://")
     assert await store.get("t1/d1/a.pdf") == b"contents"
     await store.delete("t1/d1/a.pdf")
