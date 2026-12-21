@@ -186,3 +186,105 @@ async def test_mismatched_tenant_context_fails_closed():
 
     assert vectors.calls == []
     assert objects.calls == []
+
+@pytest.mark.asyncio
+async def test_already_deleted_operation_returns_without_external_calls():
+    repository = FakeRepository()
+    repository.operation = DeletionOperation("op-1", "DELETED", True, False, True)
+    vectors = FakeVectorStore()
+    objects = FakeObjectStore()
+    coordinator = DocumentDeletionCoordinator(
+        repository=repository, vector_store=vectors, object_store=objects
+    )
+
+    result = await coordinator.delete(
+        tenant_id="tenant-a", document_id="doc-a", actor_id="owner-a",
+        idempotency_key="request-7",
+    )
+
+    assert result.state == "DELETED"
+    assert vectors.calls == []
+    assert objects.calls == []
+    assert repository.calls == [("begin", {
+        "tenant_id": "tenant-a", "document_id": "doc-a",
+        "actor_id": "owner-a", "idempotency_key": "request-7",
+    })]
+
+
+@pytest.mark.asyncio
+async def test_invalid_request_identity_is_rejected_before_repository_access():
+    repository = FakeRepository()
+    coordinator = DocumentDeletionCoordinator(
+        repository=repository, vector_store=FakeVectorStore(),
+        object_store=FakeObjectStore(),
+    )
+
+    with pytest.raises(ValueError, match="are required"):
+        await coordinator.delete(
+            tenant_id="", document_id="doc-a", actor_id="owner-a",
+            idempotency_key="request-8",
+        )
+
+    assert repository.calls == []
+
+
+@pytest.mark.asyncio
+async def test_duplicate_manifest_ids_fail_closed_before_side_effects():
+    repository = FakeRepository(vector_ids=("chunk-1", "chunk-1"))
+    vectors = FakeVectorStore()
+    objects = FakeObjectStore()
+    coordinator = DocumentDeletionCoordinator(
+        repository=repository, vector_store=vectors, object_store=objects
+    )
+
+    with pytest.raises(InvalidDeletionContext, match="duplicate IDs"):
+        await coordinator.delete(
+            tenant_id="tenant-a", document_id="doc-a", actor_id="owner-a",
+            idempotency_key="request-9",
+        )
+
+    assert vectors.calls == []
+    assert objects.calls == []
+
+
+@pytest.mark.asyncio
+async def test_csv_context_without_persisted_identifiers_fails_before_object_delete():
+    repository = FakeRepository(source_type="csv")
+    repository.context = replace(
+        repository.context, csv_dataset_id=None, csv_table_name=None
+    )
+    vectors = FakeVectorStore()
+    objects = FakeObjectStore()
+    coordinator = DocumentDeletionCoordinator(
+        repository=repository, vector_store=vectors, object_store=objects
+    )
+
+    with pytest.raises(InvalidDeletionContext, match="CSV deletion requires"):
+        await coordinator.delete(
+            tenant_id="tenant-a", document_id="doc-a", actor_id="owner-a",
+            idempotency_key="request-10",
+        )
+
+    assert vectors.calls == [("tenant-a", ("chunk-1", "chunk-2"))]
+    assert objects.calls == []
+    assert not any(call[0] == "complete" for call in repository.calls)
+
+
+@pytest.mark.asyncio
+async def test_repository_unsupported_state_fails_closed():
+    repository = FakeRepository()
+    repository.operation = DeletionOperation("op-1", "FAILED")
+    vectors = FakeVectorStore()
+    objects = FakeObjectStore()
+    coordinator = DocumentDeletionCoordinator(
+        repository=repository, vector_store=vectors, object_store=objects
+    )
+
+    with pytest.raises(InvalidDeletionContext, match="unsupported deletion state"):
+        await coordinator.delete(
+            tenant_id="tenant-a", document_id="doc-a", actor_id="owner-a",
+            idempotency_key="request-11",
+        )
+
+    assert vectors.calls == []
+    assert objects.calls == []
