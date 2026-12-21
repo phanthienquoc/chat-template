@@ -30,6 +30,7 @@
 
 - PR #24 của F2.1 hiện chỉ cung cấp shared repository port và migration foundation; chưa có PostgreSQL adapter, transaction ACL nguyên tử hoặc production dependency injection.
 - F3.4 manifest persistence chưa được merge. Vì vậy processor chưa được nối vào runtime SQS/outbox và chưa thể nghiệm thu end-to-end.
+- Processor tuần tự hoá event trong một worker instance và đọc lại revision sau khi patch. Trước khi bật nhiều consumer đồng thời vẫn cần distributed per-document lease/monotonic guard; repository port hiện tại chưa cung cấp thao tác đó.
 - Connector chỉ hỗ trợ thao tác file/branch/PR, không có checkout/command runner. Unit tests, static checks, type checks, lint và build đều **NOT RUN / DEFERRED**.
 - Lệnh test dự kiến: `uv run pytest tests/unit/test_acl_metadata_sync.py`; full suite: `uv run pytest`.
 - Static validation dự kiến: `uv run --all-packages ruff check .`; `uv run --all-packages mypy packages services jobs`.
