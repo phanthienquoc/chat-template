@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from rag_contracts.ports.errors import ProviderError, ProviderUnavailable
+from rag_contracts.ports.errors import ProviderUnavailable
 
 
 class S3ObjectStore:
