@@ -30,6 +30,8 @@ def build_app() -> FastAPI:
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise RuntimeError(f"Missing required query-api settings: {', '.join(missing)}")
+    if settings.pinecone_api_key is None or settings.internal_service_token is None:
+        raise RuntimeError("Pinecone and internal service credentials are required")
 
     http_client = httpx.AsyncClient(timeout=45.0)
     providers = create_provider_bundle(settings, http_client=http_client)
