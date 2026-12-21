@@ -264,3 +264,20 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - F2.1 remains **IN PROGRESS / NOT ACCEPTED**: PostgreSQL adapter, production wiring, transactional implementations, and removal of in-memory production state remain outstanding.
 - Intended later commands: `uv run pytest tests/contracts/test_document_repository_contract.py`; `uv run pytest`.
 - Tests: **NOT RUN / DEFERRED**. Migration not executed. Static/type/lint/build not run. No deployment or production/cloud operations.
+
+
+## Implementer 2 — F2.2 partial ACL metadata worker / Worker đồng bộ metadata ACL một phần (2026-12-22)
+
+- Added an outbox-event ACL metadata processor on a branch stacked on Implementer 1's F2.1 repository-port branch. It reloads the current document ACL, reads exact manifest IDs for the event's document version/index, and updates only those Pinecone vectors.
+- Added Pinecone `/vectors/update` support, maximum 100 IDs per batch, maximum 4 concurrent requests per worker processor, and per-instance event serialization. The processor re-reads `acl_revision` after patching and retries with the latest ACL if it changed.
+- Added unit-test source for tenant/event validation, missing/duplicate manifest IDs, exact ID scope, ACL metadata mapping and revision races. Tests are **NOT RUN / DEFERRED**.
+- F2.2 remains unchecked and incomplete: PR #24 still has no PostgreSQL adapter/atomic ACL transaction/outbox wiring; F3.4 manifest persistence is not merged; a cross-replica per-document lease/monotonic guard and live outbox consumer integration remain required. See ISSUE-0012.
+- PR #25 is draft and intentionally based on `feat/rag-mvp-implementer-1-f2-1-repository-port`; no Implementer 1-owned source files were modified.
+- Static/type/lint/build checks were not run because no command-capable checkout is attached. No workflow settings, migrations, production/cloud resources or deployments were changed.
+
+- Đã bổ sung processor xử lý ACL metadata từ outbox event trên branch xếp lớp theo branch repository-port F2.1 của Implementer 1. Processor đọc lại ACL hiện tại, lấy exact manifest ID theo document version/index và chỉ cập nhật đúng các vector đó.
+- Bổ sung Pinecone `/vectors/update`, batch tối đa 100 ID, concurrency tối đa 4 request trong một worker processor và tuần tự hoá event trong từng instance. Processor đọc lại `acl_revision` sau khi patch và retry với ACL mới nhất nếu revision thay đổi.
+- Bổ sung unit-test source cho tenant/event validation, manifest thiếu/trùng, exact ID scope, mapping ACL metadata và revision race. Tests **NOT RUN / DEFERRED**.
+- F2.2 vẫn chưa tick và chưa hoàn thành: PR #24 chưa có PostgreSQL adapter/atomic ACL transaction/outbox wiring; F3.4 manifest persistence chưa merge; vẫn cần distributed per-document lease/monotonic guard và tích hợp live outbox consumer. Xem ISSUE-0012.
+- PR #25 là draft, cố ý base trên `feat/rag-mvp-implementer-1-f2-1-repository-port`; không chỉnh sửa source file thuộc Implementer 1.
+- Chưa chạy static/type/lint/build do không có checkout có thể chạy lệnh. Không thay đổi workflow settings, không chạy migration, không thao tác production/cloud và không deploy.
