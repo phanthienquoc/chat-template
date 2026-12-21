@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from jwt.exceptions import InvalidTokenError
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from rag_contracts.auth import TenantContext
 from rag_core.auth.jwt_verifier import JwksUnavailable
@@ -17,20 +18,26 @@ AUTH_SERVER = "https://auth.example.com"
 
 
 class StubVerifier:
-    def __init__(self, result=None, error=None):
+    def __init__(
+        self,
+        result: TenantContext | None = None,
+        error: Exception | None = None,
+    ) -> None:
         self.result = result
         self.error = error
-        self.tokens = []
+        self.tokens: list[str] = []
 
-    def verify(self, token):
+    def verify(self, token: str) -> TenantContext:
         self.tokens.append(token)
-        if self.error:
+        if self.error is not None:
             raise self.error
+        if self.result is None:
+            raise AssertionError("test verifier requires a result")
         return self.result
 
 
 class EchoAsgi:
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         body = json.dumps(
             {"tenant_id": scope["state"]["tenant_context"].tenant_id}
         ).encode()
@@ -38,7 +45,7 @@ class EchoAsgi:
         await send({"type": "http.response.body", "body": body})
 
 
-def config():
+def config() -> ProtectedResourceConfig:
     return ProtectedResourceConfig(
         resource_url=RESOURCE,
         resource_metadata_url=METADATA,
@@ -46,7 +53,7 @@ def config():
     )
 
 
-def context(scopes=frozenset({"rag:read"})):
+def context(scopes: frozenset[str] = frozenset({"rag:read"})) -> TenantContext:
     return TenantContext(
         issuer=AUTH_SERVER,
         subject="user-1",
@@ -56,16 +63,22 @@ def context(scopes=frozenset({"rag:read"})):
     )
 
 
-async def request(app, path, *, method="GET", headers=()):
-    messages: list[dict[str, Any]] = []
+async def request(
+    app: ASGIApp,
+    path: str,
+    *,
+    method: str = "GET",
+    headers: tuple[tuple[bytes, bytes], ...] = (),
+) -> tuple[int, dict[bytes, bytes], bytes]:
+    messages: list[Message] = []
 
-    async def receive():
+    async def receive() -> Message:
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    async def send(message):
+    async def send(message: Message) -> None:
         messages.append(message)
 
-    scope = {
+    scope: Scope = {
         "type": "http",
         "asgi": {"version": "3.0", "spec_version": "2.3"},
         "http_version": "1.1",
@@ -80,7 +93,9 @@ async def request(app, path, *, method="GET", headers=()):
         "client": ("127.0.0.1", 12345),
     }
     await app(scope, receive, send)
-    start = next(message for message in messages if message["type"] == "http.response.start")
+    start = next(
+        message for message in messages if message["type"] == "http.response.start"
+    )
     body = b"".join(
         message.get("body", b"")
         for message in messages
@@ -90,9 +105,8 @@ async def request(app, path, *, method="GET", headers=()):
 
 
 @pytest.mark.asyncio
-async def test_protected_resource_metadata_matches_rfc9728_shape():
+async def test_protected_resource_metadata_matches_rfc9728_shape() -> None:
     app = create_mcp_app(EchoAsgi(), verifier=StubVerifier(result=context()), config=config())
-
     status, _, body = await request(app, "/.well-known/oauth-protected-resource")
 
     assert status == 200
@@ -105,9 +119,8 @@ async def test_protected_resource_metadata_matches_rfc9728_shape():
 
 
 @pytest.mark.asyncio
-async def test_missing_bearer_returns_resource_metadata_challenge():
+async def test_missing_bearer_returns_resource_metadata_challenge() -> None:
     app = create_mcp_app(EchoAsgi(), verifier=StubVerifier(result=context()), config=config())
-
     status, headers, _ = await request(app, "/mcp", method="POST")
 
     assert status == 401
@@ -117,12 +130,14 @@ async def test_missing_bearer_returns_resource_metadata_challenge():
 
 
 @pytest.mark.asyncio
-async def test_valid_bearer_attaches_verified_tenant_context_to_mcp_scope():
+async def test_valid_bearer_attaches_verified_tenant_context_to_mcp_scope() -> None:
     verifier = StubVerifier(result=context())
     app = create_mcp_app(EchoAsgi(), verifier=verifier, config=config())
-
     status, _, body = await request(
-        app, "/mcp", method="POST", headers=[(b"authorization", b"Bearer signed-token")]
+        app,
+        "/mcp",
+        method="POST",
+        headers=((b"authorization", b"Bearer signed-token"),),
     )
 
     assert status == 200
@@ -131,12 +146,14 @@ async def test_valid_bearer_attaches_verified_tenant_context_to_mcp_scope():
 
 
 @pytest.mark.asyncio
-async def test_invalid_token_returns_401_with_metadata_challenge():
+async def test_invalid_token_returns_401_with_metadata_challenge() -> None:
     verifier = StubVerifier(error=InvalidTokenError("bad signature"))
     app = create_mcp_app(EchoAsgi(), verifier=verifier, config=config())
-
     status, headers, _ = await request(
-        app, "/mcp", method="POST", headers=[(b"authorization", b"Bearer invalid")]
+        app,
+        "/mcp",
+        method="POST",
+        headers=((b"authorization", b"Bearer invalid"),),
     )
 
     assert status == 401
@@ -144,33 +161,37 @@ async def test_invalid_token_returns_401_with_metadata_challenge():
 
 
 @pytest.mark.asyncio
-async def test_jwks_outage_returns_503_not_invalid_token():
+async def test_jwks_outage_returns_503_not_invalid_token() -> None:
     verifier = StubVerifier(error=JwksUnavailable("offline"))
     app = create_mcp_app(EchoAsgi(), verifier=verifier, config=config())
-
     status, _, _ = await request(
-        app, "/mcp", method="POST", headers=[(b"authorization", b"Bearer token")]
+        app,
+        "/mcp",
+        method="POST",
+        headers=((b"authorization", b"Bearer token"),),
     )
 
     assert status == 503
 
 
 @pytest.mark.asyncio
-async def test_missing_scope_is_forbidden():
+async def test_missing_scope_is_forbidden() -> None:
     app = create_mcp_app(
         EchoAsgi(),
         verifier=StubVerifier(result=context(frozenset({"rag:other"}))),
         config=config(),
     )
-
     status, _, _ = await request(
-        app, "/mcp", method="POST", headers=[(b"authorization", b"Bearer token")]
+        app,
+        "/mcp",
+        method="POST",
+        headers=((b"authorization", b"Bearer token"),),
     )
 
     assert status == 403
 
 
-def test_resource_urls_must_be_https_and_required_scope_advertised():
+def test_resource_urls_must_be_https_and_required_scope_advertised() -> None:
     with pytest.raises(ValueError):
         ProtectedResourceConfig(
             resource_url="http://rag.example.com",
