@@ -70,6 +70,9 @@ async def test_pdf_ingest_extracts_chunks_embeds_and_upserts():
     stored = await vectors.query("tenant-a", (0.1, 0.2), top_k=1)
     assert stored[0]["metadata"]["page"] == 3
     assert stored[0]["metadata"]["allowed_groups"] == ["finance"]
+    stored_record = vectors.records["tenant-a"][result.chunk_ids[0]]
+    assert stored_record.sparse_indices
+    assert len(stored_record.sparse_indices) == len(stored_record.sparse_values)
 
 
 @pytest.mark.asyncio
