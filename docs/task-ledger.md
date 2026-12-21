@@ -49,7 +49,7 @@ This ledger records task-level progress for the parallel implementation. The app
   - `uv run pytest tests/unit/test_csv_dataset_loader.py tests/unit/test_csv_serializer.py tests/unit/test_ingest_processor.py`
   - `RAG_TEST_DATABASE_URL=<non-production PostgreSQL URL with migration applied> uv run pytest tests/contract/test_csv_dataset_loader_postgres.py`
   - `uv run pytest`
-  - `uv run ruff check services/ingest-worker/rag_ingest_worker services/ingest-worker/tests`
+  - `uv run ruff check services/ingest-worker/rag_ingest_worker tests/unit/test_csv_dataset_loader.py tests/contract/test_csv_dataset_loader_postgres.py`
   - `uv run mypy services/ingest-worker/rag_ingest_worker`
 - The PostgreSQL contract test requires a database with migration `001_initial_schema.sql` applied and a role that can create the dataset table/view and grant view access. The contract test itself switches to `rag_readonly` when checking read behavior. No production/cloud database was accessed.
 - GitHub Actions remain unverified/unchanged: no supported workflow-disable operation is exposed; no workflow file was deleted or altered and no run was triggered.
