@@ -78,7 +78,8 @@ class VectorStore(Protocol):
 class SqlStore(Protocol):
     async def fetch_readonly(
         self, statement: str, parameters: dict[str, Any], *, tenant: TenantContext,
-        allowed_datasets: frozenset[str], max_rows: int = 200,
+        allowed_datasets: frozenset[str], allowed_tables: frozenset[str],
+        max_rows: int = 200,
     ) -> list[dict[str, Any]]: ...
 
 
