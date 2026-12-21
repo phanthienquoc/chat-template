@@ -167,7 +167,7 @@ def serialize_csv(
             if row_id in seen_ids:
                 raise ValueError(f"row {row_number} has duplicate primary key: {row_id}")
             seen_ids.add(row_id)
-            serialized = "\\n".join(f"{key}: {value}" for key, value in values.items())
+            serialized = "\n".join(f"{key}: {value}" for key, value in values.items())
             rows.append(CsvRowDocument(row_id=row_id, text=serialized, metadata=metadata))
         return rows
     except csv.Error as exc:
