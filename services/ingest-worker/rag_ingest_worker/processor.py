@@ -19,6 +19,7 @@ from rag_core.chunking.pdf import (
     extract_pdf_blocks,
 )
 from rag_core.retrieval.sparse import HashingSparseEncoder
+from rag_ingest_worker.csv_dataset_loader import PostgresCsvDatasetLoader
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +44,7 @@ class RagIngestProcessor:
         bucket: str,
         context_resolver: DocumentContextResolver | None = None,
         csv_schemas: dict[str, CsvSchema] | None = None,
+        csv_dataset_loader: PostgresCsvDatasetLoader | None = None,
         sparse_encoder: HashingSparseEncoder | None = None,
         ocr: OcrProvider | None = None,
         pdf_chunker: PdfChunker | None = None,
@@ -59,6 +61,7 @@ class RagIngestProcessor:
         self.bucket = bucket
         self.context_resolver = context_resolver
         self.csv_schemas = csv_schemas or {}
+        self.csv_dataset_loader = csv_dataset_loader
         self.sparse_encoder = sparse_encoder or HashingSparseEncoder()
         self.ocr = ocr
         self.pdf_chunker = pdf_chunker or PdfChunker()
@@ -189,6 +192,24 @@ class RagIngestProcessor:
                     )
                 )
         await self.vector_store.upsert(job.tenant_id, records)
+        if job.source_type is SourceType.CSV and self.csv_dataset_loader is not None:
+            csv_schema = self.csv_schemas.get(Path(context.filename).stem.casefold()) or (
+                self.csv_schemas.get(job.schema_version)
+            )
+            if csv_schema is None:
+                raise ValueError("CSV dataset loading requires a configured CsvSchema")
+            await self.csv_dataset_loader.load(
+                content,
+                csv_schema,
+                tenant_id=job.tenant_id,
+                dataset_id=job.doc_id,
+                doc_id=job.doc_id,
+                owner_id=context.owner_id,
+                visibility=context.visibility,
+                allowed_users=context.allowed_users,
+                allowed_groups=context.allowed_groups,
+                schema_version=job.schema_version,
+            )
         return IngestResult(
             tenant_id=job.tenant_id,
             doc_id=job.doc_id,
