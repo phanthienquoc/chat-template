@@ -16,10 +16,10 @@
 ## Remaining work
 
 1. **Task 1.3 — Client Credentials:** task 0.3's authorization-server decision and RFC 8707 `resource` compatibility remain unresolved. No server-owned client credentials flow or downstream token provider exists yet.
-2. **Task 7.1 — Runtime wiring:** create a concrete configured `FastMCP.streamable_http_app()` entrypoint and manage the MCP SDK lifespan.
+2. **Task 7.1 — Runtime wiring:** completed in code: configured `FastMCP.streamable_http_app()` entrypoint, host-owned `session_manager.run()` lifespan, protected mount and public RFC 9728 metadata route. Unit tests are authored but NOT RUN / DEFERRED.
 3. **Task 7.2:** implement the four approved tools, three resources and two prompts from the architecture document.
 4. **Task 7.3:** call query-api/doc-service using server-owned credentials and never forward the end-user bearer token.
-5. Add remaining protocol, auth, scope, tenant-isolation and contract tests; execute only in the later validation phase.
+5. **Task 7.2 / 7.3:** implement the approved tools/resources/prompts and downstream server-credential clients; add protocol, auth, scope, tenant-isolation and contract tests. Execute tests only in the later validation phase.
 
 ## Impact
 
@@ -35,3 +35,14 @@ Resolve task 0.3's authorization-server and Resource Indicators compatibility de
 - Do not provision production OAuth clients or secrets.
 - Do not forward user bearer tokens to downstream services.
 - Unit-test execution remains **NOT RUN / DEFERRED**.
+
+
+## Update — 2026-12-22
+
+Task 7.1 runtime wiring was added on `feat/rag-pdf-parser-implementer-1`:
+- `services/mcp-server/rag_mcp_server/main.py` creates the configured FastMCP Streamable HTTP app and shared JWT verifier.
+- The FastAPI host now enters the MCP SDK session manager for the host lifespan; mounting the child ASGI app alone would not start it.
+- The SDK's existing `/mcp` route is mounted behind bearer auth while the RFC 9728 metadata route stays public.
+- Auth/lifespan unit tests were updated and authored; execution remains **NOT RUN / DEFERRED**.
+
+Task 1.3 remains unresolved because the task 0.3 authorization-server and RFC 8707 compatibility decision is not present in the approved repository materials. This issue remains open for 1.3, 7.2 and 7.3.
