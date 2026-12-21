@@ -47,6 +47,7 @@ async def test_create_upload_scopes_object_key_to_verified_tenant(service):
     assert result.object_key.endswith("/report.pdf")
     assert result.required_headers["Content-Length"] == "1024"
     assert result.required_headers["Content-Type"] == "application/pdf"
+    assert result.required_headers["x-amz-checksum-sha256"]
 
 
 @pytest.mark.asyncio
