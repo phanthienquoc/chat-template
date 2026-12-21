@@ -1,0 +1,1 @@
+"""RAG document ingestion worker."""
