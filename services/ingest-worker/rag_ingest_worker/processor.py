@@ -124,6 +124,8 @@ class RagIngestProcessor:
         version_hash = job.idempotency_key.split(":")[-2]
         if version_hash != context.doc_version_hash:
             raise ValueError("IngestJob version hash does not match the trusted document record")
+        if not self.chunk_manifest_writer:
+            raise RuntimeError("chunk manifest writer is required before ingestion can proceed")
         content = await self.object_store.get(object_key)
 
         rows: list[tuple[int, int, str | None, str | None, str]]
