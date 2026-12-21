@@ -19,7 +19,7 @@ _SQL_TYPES = {
     "string": "text",
     "integer": "bigint",
     "number": "numeric",
-    "date": "timestamptz",
+    "date": "date",
     "boolean": "boolean",
 }
 _RESERVED_COLUMNS = frozenset({"tenant_id", "dataset_id", "row_id"})
@@ -71,10 +71,10 @@ def _coerce_value(value: str | None, data_type: str) -> Any:
         return number
     if data_type == "date":
         try:
-            return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            return date.fromisoformat(raw)
         except ValueError:
             try:
-                return datetime.combine(date.fromisoformat(raw), datetime.min.time())
+                return datetime.fromisoformat(raw.replace("Z", "+00:00")).date()
             except ValueError as exc:
                 raise ValueError(f"invalid date value: {raw}") from exc
     if data_type == "boolean":
