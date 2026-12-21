@@ -1,26 +1,39 @@
-# ISSUE-0009 — CSV relational loader and dataset security boundary missing
+# ISSUE-0009 — PostgreSQL CSV loader validation pending
 
-- **Status:** Open
+- **Status:** In progress — implementation added, acceptance evidence pending
 - **Severity:** High
 - **Affected task:** F4.3 (Implementer 2)
-- **Branch:** `feat/rag-mvp-code-first`
+- **Implementation branch:** `feat/implementer-2-f4-3-csv-loader`
 
-## Reproduction / evidence
+## Reproduction / evidence before implementation
 
-The approved plan requires CSV rows to be loaded into tenant-scoped PostgreSQL dataset tables with masked views and RLS. The current repository has a `csv_datasets` registry table and tenant RLS policy in `packages/rag-contracts/migrations/001_initial_schema.sql`, and a read-only query adapter in `packages/rag-clients/rag_clients/sql_store/postgres.py`. It does not expose a CSV dataset writer/loader or a transactional repository for registering dataset metadata and loading rows.
+The approved plan requires CSV rows to be loaded into tenant-scoped PostgreSQL dataset tables with masked views and RLS. The existing migration defined the `csv_datasets` registry and tenant RLS, while `PostgresSqlStore.fetch_readonly` deliberately opened read-only transactions. There was no write-side dataset loader/repository.
 
-The existing `PostgresSqlStore.fetch_readonly` deliberately starts a read-only transaction and cannot be reused for ingestion writes.
+## Changes made
 
-## Impact
+- Added `services/ingest-worker/rag_ingest_worker/csv_dataset_loader.py` with typed CSV parsing, parameterized row writes, server-generated hashed identifiers, transactional table/view/registry updates, and rollback on failure.
+- Added a separate read view with PII columns masked as typed NULLs. The view itself filters by transaction-local `app.tenant_id` and `app.allowed_datasets`; the underlying table also enables and forces RLS. The explicit view predicate ensures tenant/dataset filtering remains effective even when a local database owner role bypasses RLS.
+- Granted `rag_readonly` SELECT on the view only; the physical table is not granted to that role.
+- Wired the loader into `RagIngestProcessor` and the worker entrypoint; `DATABASE_URL` is required for the configured worker.
+- Added unit tests for PII masking, RLS/view predicates, identifier injection resistance, duplicate keys, reserved columns, ACL delimiter validation and transactional rollback.
+- Added a PostgreSQL contract test for masked PII, cross-tenant isolation and denial of direct access to the physical table.
 
-F4.3 acceptance is not met. CSV semantic indexing can run, but analytical CSV queries do not have a trustworthy, durable dataset table/registry and masking boundary to resolve from.
+## Remaining validation / impact
 
-## Attempts
+F4.3 is not yet marked complete. Unit tests and PostgreSQL contract tests have **NOT RUN / DEFERRED** per the explicit instruction. Ruff, mypy and build/type checks have also not run because this GitHub connection exposes remote file operations but no checked-out working tree or command runner. No tests are claimed to pass.
 
-- Inspected the current feature-branch tree, schema migration, SQL store and CSV ingestion processor.
-- Confirmed the existing read-only adapter is not an ingestion API.
-- Did not introduce dynamic table writes without a dedicated safe identifier/transaction design.
+## Commands to run later
+
+```bash
+uv run pytest tests/unit/test_csv_dataset_loader.py tests/unit/test_csv_serializer.py tests/unit/test_ingest_processor.py
+RAG_TEST_DATABASE_URL=<non-production PostgreSQL URL with migration applied> uv run pytest tests/contract/test_csv_dataset_loader_postgres.py
+uv run pytest
+uv run ruff check services/ingest-worker/rag_ingest_worker tests/unit/test_csv_dataset_loader.py tests/contract/test_csv_dataset_loader_postgres.py
+uv run mypy services/ingest-worker/rag_ingest_worker
+```
+
+The PostgreSQL contract test requires the initial schema migration and a test database role with permission to create the dataset table/view and grant view access. It uses a non-production database only; no production/cloud database was accessed.
 
 ## Next action
 
-Implement a dedicated write-side CSV dataset repository/loader using server-generated identifiers, parameterized row values, transactional registry updates, explicit masked-view creation, tenant RLS, and least-privilege grants. Add contract and integration tests for tenant isolation, PII masking, duplicate keys, rollback and identifier injection. Unit tests remain NOT RUN / DEFERRED per project instruction.
+Run the deferred tests and static checks in an isolated non-production environment, resolve any failures, inspect the resulting SQL plans/permissions, then update the task ledger. Keep F4.3 open and do not merge while required validation remains deferred.
