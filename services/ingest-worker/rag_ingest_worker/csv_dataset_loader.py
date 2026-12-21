@@ -173,6 +173,8 @@ class PostgresCsvDatasetLoader:
     ) -> CsvDatasetLoadResult:
         if not tenant_id or not dataset_id or not doc_id or not owner_id:
             raise ValueError("tenant_id, dataset_id, doc_id and owner_id are required")
+        if "," in dataset_id:
+            raise ValueError("dataset_id cannot contain the allowed-dataset delimiter")
         if visibility not in {"private", "group", "org_public"}:
             raise ValueError("unsupported dataset visibility")
         if not schema_version:
