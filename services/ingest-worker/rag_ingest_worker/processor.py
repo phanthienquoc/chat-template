@@ -40,6 +40,7 @@ class RagIngestProcessor:
         object_store: ObjectStore,
         embeddings: EmbeddingProvider,
         vector_store: VectorStore,
+        bucket: str,
         ocr: OcrProvider | None = None,
         pdf_chunker: PdfChunker | None = None,
         pdf_extractor: Callable[[bytes], list[PdfBlock]] = extract_pdf_blocks,
@@ -47,7 +48,10 @@ class RagIngestProcessor:
     ) -> None:
         if not 1 <= embedding_batch_size <= 256:
             raise ValueError("embedding_batch_size must be between 1 and 256")
+        if not bucket:
+            raise ValueError("bucket is required")
         self.object_store = object_store
+        self.bucket = bucket
         self.embeddings = embeddings
         self.vector_store = vector_store
         self.ocr = ocr
@@ -63,6 +67,8 @@ class RagIngestProcessor:
         parsed = urlparse(job.s3_uri)
         if parsed.scheme != "s3" or not parsed.netloc or not parsed.path:
             raise ValueError("IngestJob must contain a valid s3:// URI")
+        if parsed.netloc != self.bucket:
+            raise ValueError("IngestJob bucket does not match the configured upload bucket")
         object_key = parsed.path.lstrip("/")
         content = await self.object_store.get(object_key)
 
