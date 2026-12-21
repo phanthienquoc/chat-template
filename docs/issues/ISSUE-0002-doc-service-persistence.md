@@ -59,3 +59,25 @@ F2.1 chưa được implement trên master. Các bảng SQL trong migration `001
 **Current PR state / Trạng thái PR:** PR #18 (F3.4) and PR #20 (F2.4) remain draft/stacked and are not merged. The durable F2.1 foundation is the critical path. Implementer 1 must publish the shared port + adapter first; Implementer 2 should keep coordinator/manifest work isolated against that contract and rebase/apply onto latest master without force-push.
 
 Validation remains **NOT RUN / DEFERRED**. No unit tests, CI, static checks or builds were run.
+
+## Implementer 1 — F2.1 repository contract foundation / Nền tảng hợp đồng repository F2.1 — 2026-12-22
+
+**Implemented on feature branch / Đã triển khai trên feature branch**
+- Added `DocumentRepository` shared async port and immutable records in `packages/rag-contracts/rag_contracts/ports/document_repository.py`.
+- Added migration `003_document_repository_outbox.sql` for per-document `document_acl.acl_revision`, tenant-RLS-protected outbox records, and idempotent deletion-operation progress.
+- Added contract/migration tests in `tests/contracts/test_document_repository_contract.py`.
+
+**Not yet complete / Chưa hoàn tất**
+- PostgreSQL adapter, transactional method implementations, production dependency injection, and replacement of in-memory `DocumentService` state are not implemented in this slice. F2.1 remains unchecked and must not be treated as complete.
+- Migration and tests were authored only; no database migration, unit test, static check, lint, type check, or build was run.
+
+**Next implementation steps / Bước tiếp theo**
+1. Implement one async PostgreSQL adapter using transaction-local tenant context and a write-capable role.
+2. Implement atomic document/version/owner-ACL creation, tenant-scoped reads, status compare-and-set, job+outbox idempotency, ACL revision+tenant epoch mutation, active-index access, manifest access, and deletion progress.
+3. Inject the adapter from the production entrypoint and retain in-memory state only as a test adapter.
+4. Add adapter/service integration coverage using disposable PostgreSQL; execution remains deferred.
+
+**Evidence / Bằng chứng**
+- Master `DocumentService` currently uses in-process dictionaries.
+- Master production `build_app()` constructs `DocumentService` without a repository dependency.
+- Master shared contracts had no document repository port before this branch.
