@@ -45,3 +45,16 @@ The approved architecture, interface and infrastructure documents in `docs/exter
 - Task 1.3 remains blocked on the approved task 0.3 authorization-server/resource-indicator decision; no Client Credentials behavior was guessed or implemented.
 - Task 7.2 is even-numbered and belongs to Implementer 2; it was not touched. Task 7.3 is odd-numbered but depends on blocked task 1.3, so it remains deferred. Task 9.1 is odd-numbered but depends on unresolved spike 0.5; task 11.1 is an independent odd-numbered candidate for a later run. No even-numbered task files were changed.
 - No PR or merge created; unit tests remain deferred. No deployment, production, cloud or infrastructure resources touched.
+
+
+## Implementer 1 — current run (2026-12-22, Helm task 9.3)
+
+- Re-checked repository metadata, branch refs, latest commits, the approved MVP plan, task ledger, service entrypoints and service settings before editing.
+- Continued on the dedicated branch `feat/rag-pdf-parser-implementer-1`; no other repository or production/cloud resource was touched.
+- Task 9.3: added the `deploy/helm/rag-platform` chart with configurable Deployments for doc-service, query-api, mcp-server and ingest-worker; ClusterIP services for HTTP services; a single Redis Deployment/Service; a service account; staging values; and an opt-in evaluation CronJob.
+- The eval CronJob defaults to disabled because `jobs/eval-runner` currently has no runnable module entrypoint/image. Staging values keep it disabled until that artifact is published. Do not mark task 9.3 accepted until the eval runner integration, chart rendering and Kubernetes manifest checks are verified.
+- Chart documentation records the exact non-deploy validation commands: `helm lint deploy/helm/rag-platform` and `helm template rag-platform deploy/helm/rag-platform -f deploy/helm/rag-platform/values-stg.yaml`.
+- Unit tests: **NOT RUN / DEFERRED** (per instruction). Helm lint/template were not executed because the connected GitHub integration has no checked-out working tree or command runner. No static validation is claimed.
+- Task 1.3 remains blocked on the task 0.3 authorization-server/resource-indicator decision (ISSUE-0004). Task 7.3 remains dependent on 1.3. No even-numbered task was edited.
+- GitHub Actions: inspected `GET /repos/phanthienquoc/chat-template/actions/workflows?per_page=100` and repository trees. The connected GitHub fetch operation is read-only; no workflow-disable mutation is exposed. No workflows were found in the inspected feature/master trees, and Actions are not claimed disabled. Existing blocker ISSUE-0002 remains.
+- No PR or merge created. Unit tests are deferred and Helm validation is outstanding, so the merge gate remains closed.
