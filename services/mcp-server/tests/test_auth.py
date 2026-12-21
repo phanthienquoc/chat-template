@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import pytest
+from fastapi import FastAPI
 from jwt.exceptions import InvalidTokenError
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
