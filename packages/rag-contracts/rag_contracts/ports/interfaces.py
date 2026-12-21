@@ -38,6 +38,12 @@ class OcrPage:
 
 
 @dataclass(frozen=True, slots=True)
+class ObjectInfo:
+    size_bytes: int
+    checksum_sha256: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class AclSnapshot:
     groups: frozenset[str]
     acl_version: int
@@ -85,8 +91,10 @@ class SqlStore(Protocol):
 
 class ObjectStore(Protocol):
     async def create_upload_url(
-        self, key: str, *, content_type: str, content_length: int, expires_in: int = 900
+        self, key: str, *, content_type: str, content_length: int,
+        checksum_sha256: str, expires_in: int = 900,
     ) -> str: ...
+    async def head(self, key: str) -> ObjectInfo: ...
     async def get(self, key: str) -> bytes: ...
     async def delete(self, key: str) -> None: ...
 
