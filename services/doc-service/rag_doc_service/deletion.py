@@ -55,7 +55,7 @@ class DeletionRepository(Protocol):
         self, *, tenant_id: str, operation_id: str,
         dataset_id: str, table_name: str,
     ) -> None:
-        """Drop server-generated view/table and remove registry row transactionally."""
+        """Atomically drop the generated view/table, remove registry row, and mark CSV step complete."""
 
     async def mark_step_complete(
         self, *, tenant_id: str, operation_id: str, step: DeletionStep
@@ -130,10 +130,6 @@ class DocumentDeletionCoordinator:
                 operation_id=operation.operation_id,
                 dataset_id=context.csv_dataset_id,
                 table_name=context.csv_table_name,
-            )
-            await self.repository.mark_step_complete(
-                tenant_id=tenant_id, operation_id=operation.operation_id,
-                step=DeletionStep.CSV_DATASET,
             )
 
         if not operation.object_deleted:
