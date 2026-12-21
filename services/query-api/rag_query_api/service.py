@@ -115,7 +115,7 @@ class RagQueryService:
                 answer="I could not find accessible sources that answer this question.",
                 citations=(),
                 intent=intent,
-                index_version=self.active_index,
+                index_version=active_index,
             )
             await self._cache_result(cache_key, result)
             return result
