@@ -1,6 +1,6 @@
 # Plan MVP — RAG Platform (PDF & CSV + MCP + Pinecone + OAuth 2.1)
 
-> Task: [TICKET-XXX] · Thiết kế gốc: [kiến-trúc-hệ-thống-rag-pdf-csv-mcp-pinecone-oauth.md](kiến-trúc-hệ-thống-rag-pdf-csv-mcp-pinecone-oauth.md) · Chi phí: [rag-mvp-cost-estimate.md](rag-mvp-cost-estimate.md) · Sơ đồ: [diagrams/](diagrams/) · Ngày lập: 2026-12-21 · Trạng thái: **chờ duyệt**
+> Task: [TICKET-XXX] · Thiết kế gốc: [kiến-trúc-hệ-thống-rag-pdf-csv-mcp-pinecone-oauth.md](kiến-trúc-hệ-thống-rag-pdf-csv-mcp-pinecone-oauth.md) · Chi phí: [rag-mvp-cost-estimate.md](rag-mvp-cost-estimate.md) · Sơ đồ: [diagrams/](diagrams/) · Ngày lập: 2026-12-21 · Trạng thái: **đang triển khai**
 > Phạm vi: **dev → stg**. Production do user quyết định, không nằm trong plan. Agent không chạy lệnh CDK nào chạm tài khoản AWS (bootstrap, deploy, diff, destroy), `helm install` lên cluster thật, `docker push` hay `aws` CLI — agent dừng ở `cdk synth` + test CDK assertions + `helm template`; user tự bootstrap/deploy lên stg.
 
 ## 0. Spec đã chốt
