@@ -233,14 +233,6 @@ class PostgresCsvDatasetLoader:
 
         async with await AsyncConnection.connect(self.database_url) as connection:
             async with connection.transaction():
-                role_cursor = await connection.execute(
-                    "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user"
-                )
-                role_flags = await role_cursor.fetchone()
-                if role_flags is None or role_flags[0] or role_flags[1]:
-                    raise PermissionError(
-                        "CSV dataset loading requires a non-superuser, non-BYPASSRLS database role"
-                    )
                 await connection.execute(
                     "SELECT set_config('app.tenant_id', %s, true)",
                     (tenant_id,),
@@ -284,7 +276,11 @@ class PostgresCsvDatasetLoader:
                 )
                 await connection.execute(
                     sql.SQL(
-                        "CREATE VIEW {} WITH (security_barrier = true) AS SELECT {} FROM {}"
+                        "CREATE VIEW {} WITH (security_barrier = true) AS "
+                        "SELECT {} FROM {} WHERE "
+                        "tenant_id = current_setting('app.tenant_id', true) "
+                        "AND dataset_id = ANY(string_to_array("
+                        "current_setting('app.allowed_datasets', true), ','))"
                     ).format(
                         sql.Identifier(view_name),
                         sql.SQL(", ").join(selected_columns),
