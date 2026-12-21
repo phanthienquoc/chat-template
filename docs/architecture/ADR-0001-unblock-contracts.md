@@ -132,3 +132,16 @@ Bảng tenants đã có active_index. Query runtime phải đọc theo tenant đ
 - A command-capable checkout or validation runner is required before tests/builds can execute. Until then, author tests but do not run them.
 - User/operator must verify Cognito RFC 8707 support and EKS CDK construct compatibility in the target region/toolchain.
 - All issue files and updates remain bilingual Vietnamese-English.
+
+
+## 10. ACL metadata synchronization decisions (QA-0001) / Quyết định đồng bộ ACL metadata (QA-0001)
+
+The following decisions resolve the Implementer 1 questions recorded in `docs/qas/QA-0001-acl-metadata-sync-contract.md`:
+
+1. `tenants.acl_version` is a tenant-wide monotonic epoch for cache/context invalidation. `document_acl.acl_revision` is a separate per-document monotonic revision and is the value stamped as `acl_revision` on vector metadata and ACL-sync events. Increment both in the same PostgreSQL ACL mutation transaction.
+2. Use a PostgreSQL transactional outbox. Canonical event name: `document.acl.sync.requested`. Minimum payload: `event_id`, `tenant_id`, `doc_id`, `doc_version_hash`, `index_version`, `acl_revision`, `tenant_acl_version`, `created_at`. The dispatcher publishes undelivered rows to SQS; a dedicated ACL metadata-sync consumer reloads current ACL from PostgreSQL. The event snapshot is a hint only. Do not claim DB+SQS atomicity.
+3. Store one manifest row per `(tenant_id, doc_id, doc_version_hash, index_version)`; persist the complete deterministic chunk-ID set only after all upsert batches succeed. Blue/Green indexes use separate rows. Retain manifests through deletion and remove only after all required stores confirm terminal completion.
+4. Treat ACL-sync events as wake-up/version hints. The consumer reloads the latest ACL/revision from PostgreSQL, never applies a stale snapshot, and serializes or uses a monotonic per-document guard so an older worker cannot overwrite a newer revision. Re-check revision after patch. The authoritative ACL post-check remains mandatory.
+5. Initial retry defaults: batch at most 100 vector IDs/request, concurrency at most 4 requests per document/worker (configurable), exponential backoff with jitter (1s base, 60s cap) for transient network/429/5xx errors, and SQS DLQ after 5 receives. Permanent validation/authorization errors require intervention. Replay must be audited. An event completes only after all manifest IDs are confirmed updated.
+
+Các quyết định trên chốt phạm vi version, transactional outbox, khóa manifest, xử lý event cũ và retry/DLQ. Chi tiết song ngữ và handoff nằm trong QA-0001.
