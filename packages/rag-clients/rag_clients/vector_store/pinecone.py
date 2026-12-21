@@ -149,7 +149,7 @@ class PineconeVectorStore:
                 f"metadata patch contains unsupported fields: {', '.join(sorted(unknown_fields))}"
             )
         if "acl_version" in metadata and (
-            not isinstance(metadata["acl_version"], int) or metadata["acl_version"] < 0
+            type(metadata["acl_version"]) is not int or metadata["acl_version"] < 0
         ):
             raise ValueError("acl_version must be a non-negative integer")
         for field in ("allowed_users", "allowed_groups"):
@@ -162,6 +162,11 @@ class PineconeVectorStore:
             "private", "group", "org_public"
         }:
             raise ValueError("visibility is invalid")
+        for field in ("owner_id", "classification"):
+            if field in metadata and (
+                not isinstance(metadata[field], str) or not metadata[field].strip()
+            ):
+                raise ValueError(f"{field} must be a non-empty string")
 
         # Pinecone's update endpoint accepts one vector ID per request.
         # Keep updates ordered; the calling job owns retries and idempotency.
