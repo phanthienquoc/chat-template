@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from rag_contracts.auth import TenantContext
-from rag_contracts.models import UploadRequest
+from rag_contracts.models import AclUpdate, UploadRequest
 from rag_core.testing.in_memory import InMemoryJobQueue, InMemoryObjectStore
 from rag_doc_service.app import create_app
 from rag_doc_service.service import DocumentService
@@ -84,3 +84,55 @@ def test_upload_endpoint_enforces_scope(service):
         },
     )
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_acl_update_increments_version_and_resolves_group_access(service):
+    uploaded = await service.create_upload(request(), tenant=tenant())
+    version = service.update_acl(
+        uploaded.document_id,
+        AclUpdate(visibility="group", allowed_groups=("finance",)),
+        tenant=tenant(),
+    )
+    service.set_principal_groups("tenant-a", "user-b", frozenset({"finance"}))
+    snapshot = service.resolve_acl("tenant-a", "user-b")
+    assert version == 1
+    assert snapshot.acl_version == 2
+    assert service.can_access("tenant-a", "user-b", uploaded.document_id)
+
+
+@pytest.mark.asyncio
+async def test_acl_update_rejects_non_owner_and_non_admin(service):
+    uploaded = await service.create_upload(request(), tenant=tenant())
+    with pytest.raises(PermissionError):
+        service.update_acl(
+            uploaded.document_id,
+            AclUpdate(visibility="org_public"),
+            tenant=tenant(subject="user-b"),
+        )
+
+
+@pytest.mark.asyncio
+async def test_ingest_context_contains_server_owned_acl_metadata(service):
+    uploaded = await service.create_upload(request(), tenant=tenant())
+    context = service.get_ingest_context("tenant-a", uploaded.document_id)
+    assert context.owner_id == "user-a"
+    assert context.tenant_id == "tenant-a"
+    assert context.visibility == "private"
+    assert context.doc_version_hash == "a" * 64
+
+
+def test_internal_acl_endpoint_requires_service_token(service):
+    uploaded = service.documents
+    app = create_app(service, lambda: tenant(), service_token="worker-secret")
+    client = TestClient(app)
+    denied = client.get(
+        "/internal/v1/tenants/tenant-a/principals/user-a/acl"
+    )
+    assert denied.status_code == 401
+    allowed = client.get(
+        "/internal/v1/tenants/tenant-a/principals/user-a/acl",
+        headers={"Authorization": "Bearer worker-secret"},
+    )
+    assert allowed.status_code == 200
+    assert allowed.json()["acl_version"] == 0
