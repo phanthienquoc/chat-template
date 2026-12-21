@@ -96,9 +96,14 @@ class InMemoryVectorStore:
         metadata_filter: dict[str, Any] | None = None,
         sparse_indices: Sequence[int] = (),
         sparse_values: Sequence[float] = (),
+        hybrid_alpha: float = 0.7,
     ) -> list[dict[str, Any]]:
         if top_k < 1:
             raise ValueError("top_k must be positive")
+        if not 0.0 <= hybrid_alpha <= 1.0:
+            raise ValueError("hybrid_alpha must be between 0 and 1")
+        if len(sparse_indices) != len(sparse_values):
+            raise ValueError("sparse indices and values must have equal lengths")
         candidates = self.records.get(namespace, {}).values()
         matches = []
         for record in candidates:
@@ -107,7 +112,21 @@ class InMemoryVectorStore:
                 continue
             if len(record.values) != len(vector):
                 continue
-            score = sum(a * b for a, b in zip(record.values, vector, strict=True))
+            record_norm = sum(value * value for value in record.values) ** 0.5
+            query_norm = sum(value * value for value in vector) ** 0.5
+            if record_norm == 0 or query_norm == 0:
+                continue
+            dense_score = sum(
+                a * b for a, b in zip(record.values, vector, strict=True)
+            ) / (record_norm * query_norm)
+            query_sparse = dict(zip(sparse_indices, sparse_values, strict=True))
+            record_sparse = dict(zip(record.sparse_indices, record.sparse_values, strict=True))
+            sparse_score = sum(
+                value * record_sparse.get(index, 0.0)
+                for index, value in query_sparse.items()
+            )
+            effective_alpha = hybrid_alpha if query_sparse else 1.0
+            score = effective_alpha * dense_score + (1.0 - effective_alpha) * sparse_score
             matches.append({"id": record.id, "score": score, "metadata": metadata})
         return sorted(matches, key=lambda item: item["score"], reverse=True)[:top_k]
 
