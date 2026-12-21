@@ -18,6 +18,7 @@ from rag_core.chunking.pdf import (
     blocks_from_markdown,
     extract_pdf_blocks,
 )
+from rag_core.retrieval.sparse import HashingSparseEncoder
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +43,7 @@ class RagIngestProcessor:
         bucket: str,
         context_resolver: DocumentContextResolver | None = None,
         csv_schemas: dict[str, CsvSchema] | None = None,
+        sparse_encoder: HashingSparseEncoder | None = None,
         ocr: OcrProvider | None = None,
         pdf_chunker: PdfChunker | None = None,
         pdf_extractor: Callable[[bytes], list[PdfBlock]] = extract_pdf_blocks,
@@ -57,6 +59,7 @@ class RagIngestProcessor:
         self.bucket = bucket
         self.context_resolver = context_resolver
         self.csv_schemas = csv_schemas or {}
+        self.sparse_encoder = sparse_encoder or HashingSparseEncoder()
         self.ocr = ocr
         self.pdf_chunker = pdf_chunker or PdfChunker()
         self.pdf_extractor = pdf_extractor
@@ -173,12 +176,15 @@ class RagIngestProcessor:
                     file=context.filename,
                     content=text,
                 )
+                if len(vector.sparse_indices) != len(vector.sparse_values):
+                    raise ValueError("embedding sparse indices and values must have equal lengths")
+                sparse = self.sparse_encoder.encode(text)
                 records.append(
                     VectorRecord(
                         id=record_id,
                         values=vector.values,
-                        sparse_indices=vector.sparse_indices,
-                        sparse_values=vector.sparse_values,
+                        sparse_indices=vector.sparse_indices or sparse.indices,
+                        sparse_values=vector.sparse_values or sparse.values,
                         metadata=metadata,
                     )
                 )
