@@ -1,15 +1,20 @@
-"""Grounded RAG query orchestration."""
+"""Grounded RAG query orchestration with ACL-aware response caching."""
 
 from __future__ import annotations
 
+import json
+import logging
 from dataclasses import dataclass
 from typing import Any
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.models import Citation, RetrievedItem
-from rag_contracts.ports.interfaces import LlmProvider
+from rag_contracts.ports.interfaces import Cache, LlmProvider
+from rag_core.retrieval.cache_key import build_query_cache_key
 from rag_core.retrieval.retriever import RagRetriever
 from rag_core.retrieval.router import QueryIntent, route_query
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,13 +33,19 @@ class RagQueryService:
         llm: LlmProvider,
         active_index: str = "v1",
         analytical_handler: Any | None = None,
+        cache: Cache | None = None,
+        cache_ttl_seconds: int = 300,
     ) -> None:
         if not active_index:
             raise ValueError("active_index is required")
+        if not 0 <= cache_ttl_seconds <= 3600:
+            raise ValueError("cache_ttl_seconds must be between 0 and 3600")
         self.retriever = retriever
         self.llm = llm
         self.active_index = active_index
         self.analytical_handler = analytical_handler
+        self.cache = cache
+        self.cache_ttl_seconds = cache_ttl_seconds
 
     async def query(
         self,
@@ -45,32 +56,61 @@ class RagQueryService:
         filters: dict[str, Any] | None = None,
     ) -> QueryResult:
         intent = route_query(question)
+        normalized_filters = filters or {}
+        cache_key: str | None = None
+        if self.cache is not None and self.cache_ttl_seconds > 0:
+            try:
+                acl = await self.retriever.acl_resolver.resolve(
+                    tenant.tenant_id, tenant.subject
+                )
+                cache_key = build_query_cache_key(
+                    principal_id=tenant.subject,
+                    tenant_id=tenant.tenant_id,
+                    query=question,
+                    filters={"filters": normalized_filters, "top_k": top_k},
+                    acl_version=acl.acl_version,
+                    active_index=self.active_index,
+                )
+                cached = await self.cache.get(cache_key)
+                if cached is not None:
+                    try:
+                        return self._decode_result(cached)
+                    except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+                        await self.cache.delete(cache_key)
+            except Exception as exc:
+                logger.warning("Query cache read failed (%s); bypassing cache", type(exc).__name__)
+                cache_key = None
+
         if intent is QueryIntent.ANALYTICAL:
             if self.analytical_handler is None:
                 raise NotImplementedError("analytical query handler is not configured")
             answer, citations = await self.analytical_handler.run(
-                question, tenant=tenant, filters=filters or {}
+                question, tenant=tenant, filters=normalized_filters
             )
-            return QueryResult(
+            result = QueryResult(
                 answer=answer,
                 citations=tuple(citations),
                 intent=intent,
                 index_version=self.active_index,
             )
+            await self._cache_result(cache_key, result)
+            return result
 
         items = await self.retriever.retrieve(
             question,
             tenant=tenant,
             top_k=top_k,
-            metadata_filters=filters,
+            metadata_filters=normalized_filters,
         )
         if not items:
-            return QueryResult(
+            result = QueryResult(
                 answer="I could not find accessible sources that answer this question.",
                 citations=(),
                 intent=intent,
                 index_version=self.active_index,
             )
+            await self._cache_result(cache_key, result)
+            return result
         prompt = self._build_grounded_prompt(question, items)
         generated = await self.llm.generate(
             prompt,
@@ -83,11 +123,41 @@ class RagQueryService:
             temperature=0.0,
             max_tokens=2048,
         )
-        return QueryResult(
+        result = QueryResult(
             answer=generated.text,
             citations=tuple(item.citation for item in items),
             intent=intent,
             index_version=self.active_index,
+        )
+        await self._cache_result(cache_key, result)
+        return result
+
+    async def _cache_result(self, key: str | None, result: QueryResult) -> None:
+        if key is None or self.cache is None or self.cache_ttl_seconds <= 0:
+            return
+        payload = {
+            "answer": result.answer,
+            "citations": [citation.model_dump(mode="json") for citation in result.citations],
+            "intent": result.intent.value,
+            "index_version": result.index_version,
+        }
+        try:
+            await self.cache.set(
+                key,
+                json.dumps(payload, ensure_ascii=False).encode(),
+                ttl_seconds=self.cache_ttl_seconds,
+            )
+        except Exception as exc:
+            logger.warning("Query cache write failed (%s)", type(exc).__name__)
+
+    @staticmethod
+    def _decode_result(payload: bytes) -> QueryResult:
+        value = json.loads(payload)
+        return QueryResult(
+            answer=str(value["answer"]),
+            citations=tuple(Citation.model_validate(item) for item in value["citations"]),
+            intent=QueryIntent(value["intent"]),
+            index_version=str(value["index_version"]),
         )
 
     @staticmethod
@@ -101,11 +171,12 @@ class RagQueryService:
         sources = []
         for index, item in enumerate(items, start=1):
             citation = item.citation
-            location = (
-                f"{citation.file}, page {citation.page}"
-                if citation.page is not None
-                else f"{citation.dataset}, row {citation.row_id}"
-            )
+            if citation.page is not None:
+                location = f"{citation.file}, page {citation.page}"
+            elif citation.row_id is not None:
+                location = f"{citation.dataset}, row {citation.row_id}"
+            else:
+                location = citation.dataset or citation.file
             sources.append(
                 f'<source index="{index}" location="{cls._escape_untrusted(location)}">'
                 f"<untrusted_data>{cls._escape_untrusted(item.content)}</untrusted_data>"
