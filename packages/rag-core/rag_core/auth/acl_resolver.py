@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 import httpx
 
+from rag_contracts.ports.errors import ProviderUnavailable
 from rag_contracts.ports.interfaces import AclSnapshot, Cache
 
 
@@ -56,12 +57,15 @@ class DocServiceAclResolver:
             f"{self.base_url}/internal/v1/tenants/{quote(tenant_id, safe='')}"
             f"/principals/{quote(principal_id, safe='')}/acl"
         )
-        response = await self.http_client.get(
-            url,
-            headers={"Authorization": f"Bearer {self.service_token}"},
-            timeout=5.0,
-        )
-        response.raise_for_status()
+        try:
+            response = await self.http_client.get(
+                url,
+                headers={"Authorization": f"Bearer {self.service_token}"},
+                timeout=5.0,
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailable("doc-service ACL lookup failed") from exc
         snapshot = self._parse_snapshot(response.json())
         try:
             await self.cache.set(
@@ -99,12 +103,15 @@ class DocServiceAclResolver:
             f"/principals/{quote(principal_id, safe='')}"
             f"/documents/{quote(doc_id, safe='')}/access"
         )
-        response = await self.http_client.get(
-            url,
-            headers={"Authorization": f"Bearer {self.service_token}"},
-            timeout=5.0,
-        )
-        response.raise_for_status()
+        try:
+            response = await self.http_client.get(
+                url,
+                headers={"Authorization": f"Bearer {self.service_token}"},
+                timeout=5.0,
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailable("doc-service document ACL check failed") from exc
         payload = response.json()
         if not isinstance(payload, dict) or not isinstance(payload.get("allowed"), bool):
             raise ValueError("document ACL response must contain a boolean allowed field")
