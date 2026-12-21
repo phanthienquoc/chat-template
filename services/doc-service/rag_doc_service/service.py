@@ -7,8 +7,8 @@ from uuid import uuid4
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob, IngestStatus, SourceType
-from rag_contracts.models import UploadRequest, UploadUrl
-from rag_contracts.ports.interfaces import JobQueue, ObjectStore
+from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest, UploadUrl
+from rag_contracts.ports.interfaces import AclSnapshot, JobQueue, ObjectStore
 
 
 @dataclass(slots=True)
@@ -22,6 +22,10 @@ class DocumentRecord:
     checksum_sha256: str
     status: IngestStatus = IngestStatus.UPLOADED
     event_id: str | None = None
+    visibility: str = "private"
+    allowed_users: tuple[str, ...] = ()
+    allowed_groups: tuple[str, ...] = ()
+    classification: str = "internal"
 
 
 class DocumentService:
@@ -44,6 +48,8 @@ class DocumentService:
         self.documents: dict[tuple[str, str], DocumentRecord] = {}
         self._idempotency: dict[str, str] = {}
         self._jobs: dict[str, IngestJob] = {}
+        self._principal_groups: dict[tuple[str, str], frozenset[str]] = {}
+        self._acl_versions: dict[str, int] = {}
 
     async def create_upload(
         self, request: UploadRequest, *, tenant: TenantContext
@@ -97,7 +103,7 @@ class DocumentService:
             source_type=record.source_type,
             s3_uri=f"s3://{self.bucket}/{record.object_key}",
             schema_version="v1",
-            acl_version=tenant.acl_version,
+            acl_version=self._acl_versions.get(tenant.tenant_id, 0),
             attempt=1,
         )
         await self.job_queue.publish(job)
@@ -106,6 +112,64 @@ class DocumentService:
         self._idempotency[idempotency_key] = event_id
         self._jobs[event_id] = job
         return job
+
+    def update_acl(
+        self, document_id: str, update: AclUpdate, *, tenant: TenantContext
+    ) -> int:
+        record = self.documents.get((tenant.tenant_id, document_id))
+        if record is None:
+            raise KeyError("document not found")
+        if record.owner_id != tenant.subject and "rag:admin" not in tenant.scopes:
+            raise PermissionError("only the owner or tenant admin can update document ACL")
+        record.visibility = update.visibility
+        record.allowed_users = update.allowed_users
+        record.allowed_groups = update.allowed_groups
+        record.classification = update.classification
+        next_version = self._acl_versions.get(tenant.tenant_id, 0) + 1
+        self._acl_versions[tenant.tenant_id] = next_version
+        return next_version
+
+    def set_principal_groups(
+        self, tenant_id: str, principal_id: str, groups: frozenset[str]
+    ) -> None:
+        self._principal_groups[(tenant_id, principal_id)] = groups
+        self._acl_versions[tenant_id] = self._acl_versions.get(tenant_id, 0) + 1
+
+    def resolve_acl(self, tenant_id: str, principal_id: str) -> AclSnapshot:
+        return AclSnapshot(
+            groups=self._principal_groups.get((tenant_id, principal_id), frozenset()),
+            acl_version=self._acl_versions.get(tenant_id, 0),
+        )
+
+    def can_access(self, tenant_id: str, principal_id: str, document_id: str) -> bool:
+        record = self.documents.get((tenant_id, document_id))
+        if record is None:
+            return False
+        if record.visibility == "org_public" or record.owner_id == principal_id:
+            return True
+        if principal_id in record.allowed_users:
+            return True
+        groups = self._principal_groups.get((tenant_id, principal_id), frozenset())
+        return bool(groups.intersection(record.allowed_groups))
+
+    def get_ingest_context(self, tenant_id: str, document_id: str) -> DocumentIngestContext:
+        record = self.documents.get((tenant_id, document_id))
+        if record is None:
+            raise KeyError("document not found")
+        return DocumentIngestContext(
+            tenant_id=record.tenant_id,
+            doc_id=record.document_id,
+            owner_id=record.owner_id,
+            filename=record.filename,
+            object_key=record.object_key,
+            doc_version_hash=record.checksum_sha256,
+            source_type=record.source_type.value,
+            visibility=record.visibility,
+            allowed_users=record.allowed_users,
+            allowed_groups=record.allowed_groups,
+            classification=record.classification,
+            index_version="v1",
+        )
 
     def get_status(self, document_id: str, *, tenant: TenantContext) -> IngestStatus:
         record = self.documents.get((tenant.tenant_id, document_id))
