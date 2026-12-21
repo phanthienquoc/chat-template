@@ -23,6 +23,8 @@ async def test_pinecone_upsert_sends_tenant_metadata():
         payload = json.loads(request.content)
         assert payload["namespace"] == "tenant-a"
         assert payload["vectors"][0]["metadata"]["tenant_id"] == "tenant-a"
+        dense = payload["vectors"][0]["values"]
+        assert abs(sum(value * value for value in dense) ** 0.5 - 1.0) < 1e-9
         return httpx.Response(200, json={"upsertedCount": 1})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
