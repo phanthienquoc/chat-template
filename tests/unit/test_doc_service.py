@@ -132,7 +132,6 @@ async def test_ingest_context_contains_server_owned_acl_metadata(service):
 
 
 def test_internal_acl_endpoint_requires_service_token(service):
-    uploaded = service.documents
     app = create_app(service, lambda: tenant(), service_token="worker-secret")
     client = TestClient(app)
     denied = client.get(
