@@ -6,7 +6,6 @@ from contextlib import asynccontextmanager
 
 import pytest
 from jwt.exceptions import InvalidTokenError
-
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from rag_contracts.auth import TenantContext
@@ -79,6 +78,18 @@ def context(scopes: frozenset[str] = frozenset({"rag:read"})) -> TenantContext:
     )
 
 
+def make_app(
+    verifier: StubVerifier | None = None,
+    session_manager: StubSessionManager | None = None,
+) -> FastAPI:
+    return create_mcp_app(
+        EchoAsgi(),
+        verifier=verifier or StubVerifier(result=context()),
+        config=config(),
+        session_manager=session_manager or StubSessionManager(),
+    )
+
+
 async def request(
     app: ASGIApp,
     path: str,
@@ -122,12 +133,7 @@ async def request(
 
 @pytest.mark.asyncio
 async def test_protected_resource_metadata_matches_rfc9728_shape() -> None:
-    app = create_mcp_app(
-        EchoAsgi(),
-        verifier=StubVerifier(result=context()),
-        config=config(),
-        session_manager=StubSessionManager(),
-    )
+    app = make_app()
     status, _, body = await request(app, "/.well-known/oauth-protected-resource")
 
     assert status == 200
@@ -141,8 +147,7 @@ async def test_protected_resource_metadata_matches_rfc9728_shape() -> None:
 
 @pytest.mark.asyncio
 async def test_missing_bearer_returns_resource_metadata_challenge() -> None:
-    app = create_mcp_app(\n        EchoAsgi(),\n        verifier=StubVerifier(result=context()),\n        config=config(),\n        session_manager=StubSessionManager(),\n    )
-    status, headers, _ = await request(app, "/mcp", method="POST")
+    status, headers, _ = await request(make_app(), "/mcp", method="POST")
 
     assert status == 401
     assert headers[b"www-authenticate"] == (
@@ -153,9 +158,8 @@ async def test_missing_bearer_returns_resource_metadata_challenge() -> None:
 @pytest.mark.asyncio
 async def test_valid_bearer_attaches_verified_tenant_context_to_mcp_scope() -> None:
     verifier = StubVerifier(result=context())
-    app = create_mcp_app(\n        EchoAsgi(),\n        verifier=verifier,\n        config=config(),\n        session_manager=StubSessionManager(),\n    )
     status, _, body = await request(
-        app,
+        make_app(verifier),
         "/mcp",
         method="POST",
         headers=((b"authorization", b"Bearer signed-token"),),
@@ -169,9 +173,8 @@ async def test_valid_bearer_attaches_verified_tenant_context_to_mcp_scope() -> N
 @pytest.mark.asyncio
 async def test_invalid_token_returns_401_with_metadata_challenge() -> None:
     verifier = StubVerifier(error=InvalidTokenError("bad signature"))
-    app = create_mcp_app(EchoAsgi(), verifier=verifier, config=config())
     status, headers, _ = await request(
-        app,
+        make_app(verifier),
         "/mcp",
         method="POST",
         headers=((b"authorization", b"Bearer invalid"),),
@@ -184,9 +187,8 @@ async def test_invalid_token_returns_401_with_metadata_challenge() -> None:
 @pytest.mark.asyncio
 async def test_jwks_outage_returns_503_not_invalid_token() -> None:
     verifier = StubVerifier(error=JwksUnavailable("offline"))
-    app = create_mcp_app(EchoAsgi(), verifier=verifier, config=config())
     status, _, _ = await request(
-        app,
+        make_app(verifier),
         "/mcp",
         method="POST",
         headers=((b"authorization", b"Bearer token"),),
@@ -197,13 +199,9 @@ async def test_jwks_outage_returns_503_not_invalid_token() -> None:
 
 @pytest.mark.asyncio
 async def test_missing_scope_is_forbidden() -> None:
-    app = create_mcp_app(
-        EchoAsgi(),
-        verifier=StubVerifier(result=context(frozenset({"rag:other"}))),
-        config=config(),
-    )
+    verifier = StubVerifier(result=context(frozenset({"rag:other"})))
     status, _, _ = await request(
-        app,
+        make_app(verifier),
         "/mcp",
         method="POST",
         headers=((b"authorization", b"Bearer token"),),
@@ -231,12 +229,7 @@ def test_resource_urls_must_be_https_and_required_scope_advertised() -> None:
 @pytest.mark.asyncio
 async def test_host_lifespan_starts_and_stops_mcp_session_manager() -> None:
     manager = StubSessionManager()
-    app = create_mcp_app(
-        EchoAsgi(),
-        verifier=StubVerifier(result=context()),
-        config=config(),
-        session_manager=manager,
-    )
+    app = make_app(session_manager=manager)
 
     async with app.router.lifespan_context(app):
         assert manager.started is True
