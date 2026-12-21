@@ -127,7 +127,7 @@ def create_app(
     ) -> DocumentIngestContext:
         require_internal(request)
         try:
-            return await service.get_ingest_context(tenant_id, document_id)
+            return await service.resolve_ingest_context(tenant_id, document_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
 
