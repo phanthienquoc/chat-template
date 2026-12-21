@@ -69,6 +69,8 @@ class PineconeVectorStore:
         *,
         top_k: int,
         metadata_filter: dict[str, Any] | None = None,
+        sparse_indices: Sequence[int] = (),
+        sparse_values: Sequence[float] = (),
     ) -> list[dict[str, Any]]:
         if not namespace:
             raise ValueError("namespace is required")
@@ -76,6 +78,10 @@ class PineconeVectorStore:
             raise ValueError("query vector must not be empty")
         if not 1 <= top_k <= 50:
             raise ValueError("top_k must be between 1 and 50")
+        if len(sparse_indices) != len(sparse_values):
+            raise ValueError("sparse indices and values must have equal lengths")
+        if any(index < 0 for index in sparse_indices):
+            raise ValueError("sparse indices must be non-negative")
         payload: dict[str, Any] = {
             "namespace": namespace,
             "vector": list(vector),
@@ -84,6 +90,11 @@ class PineconeVectorStore:
         }
         if metadata_filter:
             payload["filter"] = metadata_filter
+        if sparse_indices:
+            payload["sparseVector"] = {
+                "indices": list(sparse_indices),
+                "values": list(sparse_values),
+            }
         try:
             response = await self.client.post(
                 f"{self.base_url}/query",
