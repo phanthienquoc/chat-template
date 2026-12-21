@@ -191,15 +191,15 @@ Nguồn chuẩn của lần rà soát: master HEAD be206ad12fc3c0f5b30bc2125bd98
 | F9.1/F9.2/F9.6 CDK | Implementer 1 (odd) | CDK app absent from current master; EKS construct compatibility spike 0.5 remains | Isolate EKS construct; continue independent network/data stacks. No deploy/bootstrap |
 | F9.3 Helm | Implementer 1 (odd) | Chart/templates and staging values present; render/acceptance pending | Do not recreate chart; add missing eval image/entrypoint details and render when toolchain exists |
 | F11.1 OTel SDK/audit coverage | Implementer 1 (odd) | Partial W3C propagation/audit helper exists; no SDK exporter and incomplete MCP/ACL/SQL audit calls | Complete SDK spans and audit boundaries per ISSUE-0010 |
-| F11.2 quotas | Implementer 2 (even) | New branch feat/rag-mvp-even-11-2 is one commit ahead of master; changes not merged | Preserve current branch work; PR/merge only after reviewing against latest master; tests deferred |
+| F11.2 quotas | Implementer 2 (even) | Implementation merged to master; acceptance pending disposable Redis/full-suite validation | Feature branch feat/rag-mvp-even-11-2 is now 2 commits behind master with no unique commits; continue new even tasks from latest master |
 
 ### Branch coordination / Điều phối branch
 
 - Current master at review start: be206ad12fc3c0f5b30bc2125bd9866d117ec9b0.
 - No open pull requests were found.
-- feat/rag-mvp-even-11-2 is one commit ahead of master and contains F11.2 quota implementation; do not overwrite it.
-- feat/rag-mvp-implementer-1-latest is 20 commits behind master and has no unique commits relative to master. Start future odd-task work from latest master rather than this stale branch.
-- feat/rag-pdf-parser-implementer-1 is diverged (61 commits ahead, 34 behind common base). Do not merge it wholesale. If any unique odd-task work remains, inspect and reapply only missing Implementer 1-owned paths onto a fresh branch from latest master, preserving already-merged files and Implementer 2 work.
+- F11.2 quota implementation from feat/rag-mvp-even-11-2 has since been merged into master; that feature branch is now 2 commits behind master with no unique commits.
+- feat/rag-mvp-implementer-1-latest is 23 commits behind master and has no unique commits relative to master. Start future odd-task work from latest master rather than this stale branch.
+- feat/rag-pdf-parser-implementer-1 is diverged (61 commits ahead, 37 behind common base). Do not merge it wholesale. If any unique odd-task work remains, inspect and reapply only missing Implementer 1-owned paths onto a fresh branch from latest master, preserving already-merged files and Implementer 2 work.
 - Continue odd/even ownership by task ID. Shared rag-contracts changes require architect coordination; do not make conflicting parallel edits.
 
 ### Architecture decision / Quyết định kiến trúc
@@ -214,3 +214,14 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 2. CDK EKS construct/kubectl handler compatibility (task 0.5) must be verified in the target toolchain; isolate this dependency.
 3. No command-capable checkout/runner is attached to this GitHub-only session. Unit tests and all validation remain NOT RUN / DEFERRED by explicit instruction. No CI/workflow was re-enabled.
 4. GitHub Actions administrative state is not verifiable via this connector. No workflow definitions exist in current master tree; do not claim repository Actions are explicitly disabled.
+
+
+## Branch status correction — 2026-12-22 / Đính chính trạng thái branch — 2026-12-22
+
+- F11.2 quota implementation is now included in master; the old Implementer 2 feature branch is 2 commits behind and has no unique commits. Do not continue F11.2 on that stale branch.
+- Implementer 1's latest branch is 23 commits behind master with no unique commits. The older PDF parser branch remains diverged (61 ahead / 37 behind); reapply only verified missing odd-task changes onto a fresh branch from current master.
+- F11.2 validation remains pending: unit tests and disposable Redis integration tests are still NOT RUN / DEFERRED.
+
+- Implementation quota F11.2 đã có trên master; branch Implementer 2 cũ đang behind 2 commit và không có commit riêng. Không tiếp tục F11.2 trên branch cũ.
+- Branch mới nhất của Implementer 1 đang behind master 23 commit và không có commit riêng. Branch PDF parser cũ vẫn diverged (ahead 61 / behind 37); chỉ apply lại các thay đổi task lẻ còn thiếu đã xác minh trên branch mới từ master hiện tại.
+- Validation F11.2 vẫn pending: unit tests và disposable Redis integration tests vẫn NOT RUN / DEFERRED.
