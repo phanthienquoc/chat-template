@@ -59,6 +59,7 @@ async def test_retriever_requires_authoritative_postcheck():
 
     assert [item.citation.doc_id for item in result] == ["allowed"]
     assert vectors.last_filter["tenant_id"] == {"$eq": "tenant-a"}
+    assert vectors.last_filter["index_version"] == {"$eq": "v1"}
     assert any("allowed_groups" in branch for branch in vectors.last_filter["$or"])
 
 
