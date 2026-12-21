@@ -79,6 +79,7 @@ class VectorStore(Protocol):
         metadata_filter: dict[str, Any] | None = None,
         sparse_indices: Sequence[int] = (),
         sparse_values: Sequence[float] = (),
+        hybrid_alpha: float = 0.7,
     ) -> list[dict[str, Any]]: ...
     async def delete(self, namespace: str, ids: Sequence[str]) -> None: ...
 
