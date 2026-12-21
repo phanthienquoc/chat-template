@@ -60,7 +60,11 @@ def extract_pdf_blocks(content: bytes) -> list[PdfBlock]:
     blocks: list[PdfBlock] = []
     for page_number, page in enumerate(reader.pages, start=1):
         text = page.extract_text() or ""
-        blocks.extend(blocks_from_markdown(page_number, text))
+        page_blocks = blocks_from_markdown(page_number, text)
+        if page_blocks:
+            blocks.extend(page_blocks)
+        else:
+            blocks.append(PdfBlock(page_number=page_number, text=""))
     return blocks
 
 
