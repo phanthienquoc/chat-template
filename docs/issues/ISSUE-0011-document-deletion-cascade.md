@@ -52,16 +52,16 @@
 
 ## Current decision / Quyết định hiện tại
 
-F2.4 remains blocked for end-to-end acceptance. Implementer 2 has added a repository-port-driven deletion coordinator and fake-adapter tests on `feat/rag-mvp-even-f2-4-coordinator`; it fails closed on missing manifests, deletes vectors by exact IDs, preserves step progress for retries, and delays S3 deletion until vector/CSV cleanup succeeds. Production use remains gated on the F2.1 durable repository adapter and merged/validated F3.4 manifest writer.
+F2.4 remains blocked for end-to-end acceptance. Implementer 2 has added a repository-port-driven deletion coordinator and fake-adapter tests on `feat/rag-mvp-even-f2-4-on-manifest`; it fails closed on missing manifests, deletes vectors by exact IDs, preserves step progress for retries, and delays S3 deletion until vector/CSV cleanup succeeds. Production use remains gated on the F2.1 durable repository adapter and merged/validated F3.4 manifest writer.
 
-F2.4 vẫn blocked cho nghiệm thu end-to-end. Implementer 2 đã bổ sung deletion coordinator dựa trên repository port và fake-adapter tests trên branch `feat/rag-mvp-even-f2-4-coordinator`; coordinator fail-closed khi thiếu manifest, chỉ xóa vector theo ID chính xác, giữ tiến độ từng bước để retry và chỉ xóa S3 sau khi vector/CSV cleanup thành công. Chỉ được dùng production sau khi có F2.1 durable repository adapter và F3.4 manifest writer được merge/validate.
+F2.4 vẫn blocked cho nghiệm thu end-to-end. Implementer 2 đã bổ sung deletion coordinator dựa trên repository port và fake-adapter tests trên branch `feat/rag-mvp-even-f2-4-on-manifest`; coordinator fail-closed khi thiếu manifest, chỉ xóa vector theo ID chính xác, giữ tiến độ từng bước để retry và chỉ xóa S3 sau khi vector/CSV cleanup thành công. Chỉ được dùng production sau khi có F2.1 durable repository adapter và F3.4 manifest writer được merge/validate.
 
 ## Architecture handoff — 2026-12-22 / Bàn giao kiến trúc — 2026-12-22
 
 See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §§2–4.
 
 - **Implementer 2 owns F2.4**, but the task has two explicit prerequisites: Implementer 1 must land F2.1 durable document/version/ACL/job repository; Implementer 2 must land F3.4 durable chunk-manifest persistence before document status becomes INDEXED.
-- Implementer 2 has added coordinator/state-machine logic against a local repository protocol and fake adapters in `services/doc-service/rag_doc_service/deletion.py`; `services/doc-service/tests/test_deletion.py` covers exact-ID deletion, CSV identifiers, missing-manifest fail-closed, partial retry, and CSV failure ordering. This is orchestration only: the durable repository adapter must implement the protocol and transaction guarantees before wiring it into the HTTP service.
+- Implementer 2 has added coordinator/state-machine logic against a local repository protocol and fake adapters in `services/doc-service/rag_doc_service/deletion.py`; `tests/unit/test_deletion_coordinator.py` covers exact-ID deletion, CSV identifiers, missing-manifest fail-closed, partial retry, and CSV failure ordering. This is orchestration only: the durable repository adapter must implement the protocol and transaction guarantees before wiring it into the HTTP service.
 - First transaction: authorize, set DELETING, increment tenant acl_version and persist deletion operation. Then delete vectors by manifest IDs, delete CSV dataset objects/registry by server-generated identifiers, delete exact S3 object/version, and set DELETED only after every required step succeeds.
 - Keep manifest and per-step progress on failure; retries must be idempotent. Missing manifest fails closed and requires reconciliation.
 - F2.4 remains blocked for end-to-end acceptance until F2.1 + F3.4 are merged. Independent even tasks remain unblocked.
