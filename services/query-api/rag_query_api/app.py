@@ -18,6 +18,7 @@ from rag_contracts.ports.errors import (
     ProviderUnavailable,
 )
 from rag_core.auth.fastapi import require_scope
+from rag_core.observability import RequestContextMiddleware, emit_audit_event
 from rag_query_api.service import RagQueryService
 
 
@@ -68,6 +69,14 @@ def create_app(
         except ProviderError as exc:
             raise HTTPException(status_code=502, detail="An upstream provider request failed") from exc
 
+        emit_audit_event(
+            tenant_id=tenant.tenant_id,
+            user_id=tenant.subject,
+            tool_name="query",
+            doc_ids=tuple(citation.doc_id for citation in result.citations),
+            status="success",
+        )
+
         async def stream() -> AsyncIterator[str]:
             yield _sse("status", {"status": "retrieved", "intent": result.intent.value})
             yield _sse(
@@ -84,4 +93,5 @@ def create_app(
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    app.add_middleware(RequestContextMiddleware)
     return app

@@ -1,22 +1,48 @@
-# ISSUE-0004 — MCP server and OAuth protected-resource flow not implemented
+# ISSUE-0004 — MCP server and OAuth integration incomplete
 
 - **Status:** Open
 - **Severity:** High
+- **Updated:** 2026-12-22
+- **Affected tasks:** 1.3, 7.1, 7.2, 7.3
 - **Affected area:** F7 MCP server and OAuth 2.1
 
-## Observation
+## Verified progress
 
-The repository has the MCP SDK dependency and the approved product/interface documents, but the runnable MCP server, Streamable HTTP endpoint, tools/resources/prompts, OAuth 2.1 protected-resource metadata, PKCE flow integration and service-to-service Client Credentials call path are not implemented yet.
+- Added an OAuth protected-resource metadata route at `/.well-known/oauth-protected-resource`.
+- Added bearer-token middleware that uses the shared RS256/JWKS verifier, validates the required scope, returns RFC 9728 `resource_metadata` challenges for missing/invalid bearer tokens, and attaches the verified `TenantContext` to ASGI request state.
+- Added an app factory that mounts an ASGI application supplied by the official MCP SDK.
+- Added unit tests for metadata, missing/invalid token, JWKS outage, scope rejection and tenant-context propagation. Tests are authored but **NOT RUN / DEFERRED**.
 
-## Required work
+## Remaining work
 
-1. Implement Streamable HTTP MCP server with the official Python MCP SDK.
-2. Add the four approved tools, three resources and two prompts from the architecture document.
-3. Publish `/.well-known/oauth-protected-resource` metadata and correct `WWW-Authenticate` challenges.
-4. Validate issuer, audience, scope and resource binding.
-5. Use server-owned Client Credentials when calling query-api/doc-service; never forward the end-user bearer token.
-6. Add protocol, auth, scope, tenant isolation and contract tests.
+1. **Task 1.3 — Client Credentials:** task 0.3's authorization-server decision and RFC 8707 `resource` compatibility remain unresolved. No server-owned client credentials flow or downstream token provider exists yet.
+2. **Task 7.1 — Runtime wiring:** completed in code: configured `FastMCP.streamable_http_app()` entrypoint, host-owned `session_manager.run()` lifespan, protected mount and public RFC 9728 metadata route. Unit tests are authored but NOT RUN / DEFERRED.
+3. **Task 7.2:** implement the four approved tools, three resources and two prompts from the architecture document.
+4. **Task 7.3:** call query-api/doc-service using server-owned credentials and never forward the end-user bearer token.
+5. **Task 7.2 / 7.3:** implement the approved tools/resources/prompts and downstream server-credential clients; add protocol, auth, scope, tenant-isolation and contract tests. Execute tests only in the later validation phase.
+
+## Impact
+
+The MCP service is not yet runnable end-to-end. The metadata/auth ASGI adapter is a code slice, not a completed MCP server. The missing authorization-server decision prevents a correct, configured Client Credentials implementation.
+
+## Next action
+
+Resolve task 0.3's authorization-server and Resource Indicators compatibility decision, then implement the generic/configured Client Credentials token provider and concrete MCP entrypoint. Continue independent tool/resource implementation without provisioning production credentials or touching production/cloud resources.
 
 ## Guardrails
 
-No production OAuth client or secret provisioning. Use local test keys and stub issuer fixtures.
+- Use local test keys and stub issuer fixtures.
+- Do not provision production OAuth clients or secrets.
+- Do not forward user bearer tokens to downstream services.
+- Unit-test execution remains **NOT RUN / DEFERRED**.
+
+
+## Update — 2026-12-22
+
+Task 7.1 runtime wiring was added on `feat/rag-pdf-parser-implementer-1`:
+- `services/mcp-server/rag_mcp_server/main.py` creates the configured FastMCP Streamable HTTP app and shared JWT verifier.
+- The FastAPI host now enters the MCP SDK session manager for the host lifespan; mounting the child ASGI app alone would not start it.
+- The SDK's existing `/mcp` route is mounted behind bearer auth while the RFC 9728 metadata route stays public.
+- Auth/lifespan unit tests were updated and authored; execution remains **NOT RUN / DEFERRED**.
+
+Task 1.3 remains unresolved because the task 0.3 authorization-server and RFC 8707 compatibility decision is not present in the approved repository materials. This issue remains open for 1.3, 7.2 and 7.3.

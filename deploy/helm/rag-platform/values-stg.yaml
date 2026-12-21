@@ -1,0 +1,24 @@
+global:
+  image:
+    registry: ghcr.io/phanthienquoc
+    pullPolicy: IfNotPresent
+    tag: "stg"
+  envSecretName: rag-platform-env
+
+services:
+  docService:
+    replicas: 1
+  queryApi:
+    replicas: 1
+  mcpServer:
+    replicas: 1
+  ingestWorker:
+    replicas: 1
+
+redis:
+  enabled: true
+
+# Enable only after the eval-runner image and module entrypoint are published.
+evalCronJob:
+  enabled: false
+  schedule: "0 2 * * *"
