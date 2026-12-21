@@ -4,6 +4,8 @@ This ledger records task-level progress for the parallel implementation. The app
 
 | Task | Owner | Implementation status | Validation status | Notes |
 |---|---|---|---|---|
+| 3.2 — PDF text-layer + OCR parser | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Parser handles text-only, scanned and mixed PDFs; validates OCR page range, duplicates and completeness; preserves document/page/section metadata. |
+| 3.3 — Structure-aware PDF chunker | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Preserves table blocks and numbered sections; configurable 400–800 token target and 12.5% overlap; tokenizer injectable. |
 | 4.1 — CSV schema normalization and row serialization | Implementer 2 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Added duplicate schema-source detection, strict CSV parsing, required-value validation, duplicate primary-key rejection, extra-cell rejection, UTF-8 handling, finite numeric validation and edge-case tests. |
 
 ## Current run
