@@ -85,7 +85,10 @@ def _coerce_value(value: str | None, data_type: str) -> Any:
     return raw
 
 
-def _parse_rows(content: bytes | str, schema: CsvSchema) -> tuple[tuple[str, ...], list[tuple[Any, ...]]]:
+def _parse_rows(
+    content: bytes | str,
+    schema: CsvSchema,
+) -> tuple[tuple[str, ...], list[tuple[Any, ...]]]:
     try:
         text = content.decode("utf-8-sig") if isinstance(content, bytes) else content
     except UnicodeDecodeError as exc:
@@ -272,7 +275,9 @@ class PostgresCsvDatasetLoader:
                     ).format(sql.Identifier(policy_name), sql.Identifier(data_table))
                 )
                 await connection.execute(
-                    sql.SQL("CREATE VIEW {} WITH (security_barrier = true) AS SELECT {} FROM {}").format(
+                    sql.SQL(
+                        "CREATE VIEW {} WITH (security_barrier = true) AS SELECT {} FROM {}"
+                    ).format(
                         sql.Identifier(view_name),
                         sql.SQL(", ").join(selected_columns),
                         sql.Identifier(data_table),
