@@ -98,6 +98,8 @@ async def test_loader_creates_scoped_table_masked_view_and_registry():
     assert any("ENABLE ROW LEVEL SECURITY" in statement for statement in statements)
     assert any("FORCE ROW LEVEL SECURITY" in statement for statement in statements)
     assert any("NULL::text" in statement and "email" in statement for statement in statements)
+    assert any("current_setting('app.tenant_id'" in statement for statement in statements)
+    assert any("app.allowed_datasets" in statement for statement in statements)
     assert any("GRANT SELECT" in statement for statement in statements)
     assert any(
         "rag_readonly" in statement and "REVOKE ALL" in statement
