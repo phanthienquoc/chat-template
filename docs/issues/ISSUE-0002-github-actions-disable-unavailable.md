@@ -9,12 +9,12 @@
 ## Evidence
 
 - Repository metadata reports `admin: true`, `maintain: true`, and `push: true` for the connected account.
-- The available GitHub connector action catalog exposes workflow-run reads and rerun operations, but no workflow-disable mutation.
+- The available GitHub connector action catalog exposes workflow-run reads and rerun operations, but no workflow-disable mutation. The GitHub REST documentation confirms the supported endpoint is `PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable`, requiring repository `Actions: write`; no matching mutation is available in this connection. See https://docs.github.com/en/rest/actions/workflows#disable-a-workflow.
 - Recursive Git tree inspection found no `.github/workflows/` paths on:
   - `master`
   - `feat/rag-mvp-code-first`
   - `feat/rag-pdf-parser-implementer-1`
-- The generic GitHub fetch operation is GET-only. The Actions workflow collection endpoint is not accepted by its URL allowlist.
+- The generic GitHub fetch operation is GET-only. An attempt to inspect `GET /repos/phanthienquoc/chat-template/actions/workflows?per_page=100` was rejected by the connector URL allowlist (HTTP 400), so workflow state could not be read through that route.
 - Earlier history records removal of `.github/workflows/unit-tests.yml`; this run did not delete, recreate, or weaken workflow definitions.
 
 ## Impact
