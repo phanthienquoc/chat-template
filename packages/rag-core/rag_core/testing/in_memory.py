@@ -6,9 +6,8 @@ import hashlib
 from collections import deque
 from typing import Any, Sequence
 
-from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob
-from rag_contracts.ports.interfaces import AclSnapshot, Embedding, ObjectInfo, OcrPage
+from rag_contracts.ports.interfaces import AclSnapshot, ObjectInfo
 from rag_contracts.vector_record import VectorRecord
 
 
