@@ -68,7 +68,7 @@ async def test_vector_store_acl_metadata_update_preserves_vector_and_content():
     await store.update_metadata(
         "t1",
         [original.id],
-        {"visibility": "group", "allowed_groups": ["finance"], "acl_version": 3},
+        {"visibility": "group", "allowed_groups": ["finance"], "acl_revision": 3},
     )
 
     updated = store.records["t1"][original.id]
@@ -76,7 +76,7 @@ async def test_vector_store_acl_metadata_update_preserves_vector_and_content():
     assert updated.metadata.content == original.metadata.content
     assert updated.metadata.visibility == "group"
     assert updated.metadata.allowed_groups == ("finance",)
-    assert updated.metadata.acl_version == 3
+    assert updated.metadata.acl_revision == 3
 
 
 @pytest.mark.asyncio
