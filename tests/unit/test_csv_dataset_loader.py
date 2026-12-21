@@ -99,7 +99,10 @@ async def test_loader_creates_scoped_table_masked_view_and_registry():
     assert any("FORCE ROW LEVEL SECURITY" in statement for statement in statements)
     assert any("NULL::text" in statement and "email" in statement for statement in statements)
     assert any("GRANT SELECT" in statement for statement in statements)
-    assert any("rag_readonly" in statement and "REVOKE ALL" in statement for statement in statements)
+    assert any(
+        "rag_readonly" in statement and "REVOKE ALL" in statement
+        for statement in statements
+    )
     assert connection.inserted[0][:3] == ("tenant-a", "sales-2026", "A-1")
     assert connection.inserted[0][-1] == "person@example.com"
     assert connection.committed
@@ -121,7 +124,9 @@ async def test_dataset_identifier_input_never_becomes_sql_identifier():
         schema_version="v1",
     )
 
-    statements = " ".join(repr(statement) for statement, _ in FakeConnection.instances[0].statements)
+    statements = " ".join(
+        repr(statement) for statement, _ in FakeConnection.instances[0].statements
+    )
     assert malicious_dataset not in statements
     assert result.table_name.startswith("csv_")
 
