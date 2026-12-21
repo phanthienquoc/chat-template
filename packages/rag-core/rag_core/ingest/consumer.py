@@ -87,17 +87,19 @@ class IngestConsumer:
             await self.handler(job, context)
             await self.state_store.transition(job.idempotency_key, IngestStatus.INDEXED)
             await self.state_store.complete(job.idempotency_key)
-            await self.source_queue.acknowledge(job.event_id)
-            return "processed"
         except Exception as error:
             try:
-                await self._handle_failure(job, error)
+                outcome = await self._handle_failure(job, error)
             except Exception:
                 await self.state_store.release(job.idempotency_key)
                 raise
-            return "retried" if job.attempt < self.max_attempts else "dead_lettered"
+            await self.source_queue.acknowledge(job.event_id)
+            return outcome
 
-    async def _handle_failure(self, job: IngestJob, error: Exception) -> None:
+        await self.source_queue.acknowledge(job.event_id)
+        return "processed"
+
+    async def _handle_failure(self, job: IngestJob, error: Exception) -> str:
         message = f"{type(error).__name__}: {error}"[:1000]
         if job.attempt < self.max_attempts:
             await self.state_store.transition(
@@ -111,10 +113,11 @@ class IngestConsumer:
             )
             await self.retry_queue.publish(retry_job)
             await self.state_store.schedule_retry(job.idempotency_key, job.attempt + 1)
-        else:
-            await self.state_store.transition(
-                job.idempotency_key, IngestStatus.FAILED, error=message
-            )
-            await self.dead_letter_queue.publish(job)
-            await self.state_store.complete(job.idempotency_key)
-        await self.source_queue.acknowledge(job.event_id)
+            return "retried"
+
+        await self.dead_letter_queue.publish(job)
+        await self.state_store.transition(
+            job.idempotency_key, IngestStatus.FAILED, error=message
+        )
+        await self.state_store.complete(job.idempotency_key)
+        return "dead_lettered"
