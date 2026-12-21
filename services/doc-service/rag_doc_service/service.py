@@ -48,9 +48,9 @@ class DocumentService:
     async def create_upload(
         self, request: UploadRequest, *, tenant: TenantContext
     ) -> UploadUrl:
-        filename = request.filename.replace("\\", "/").rsplit("/", maxsplit=1)[-1]
-        if filename in {"", ".", ".."}:
-            raise ValueError("filename must be a plain file name")
+        filename = request.filename.replace("\\", "/")
+        if filename in {"", ".", ".."} or "/" in filename:
+            raise ValueError("filename must be a plain file name without path separators")
         extension = ".pdf" if request.content_type == "application/pdf" else ".csv"
         if not filename.lower().endswith(extension):
             raise ValueError(f"filename must end with {extension}")
