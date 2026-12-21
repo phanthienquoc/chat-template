@@ -37,7 +37,8 @@ async def test_pinecone_query_applies_metadata_filter():
     def handler(request):
         payload = __import__("json").loads(request.content)
         assert payload["filter"]["tenant_id"] == {"$eq": "tenant-a"}
-        assert payload["sparseVector"] == {"indices": [2], "values": [0.5]}
+        assert payload["sparseVector"] == {"indices": [2], "values": [0.15]}
+        assert abs(sum(value * value for value in payload["vector"]) ** 0.5 - 0.7) < 1e-9
         return httpx.Response(
             200,
             json={"matches": [{"id": "id-1", "score": 0.8, "metadata": {"doc_id": "d1"}}]},
