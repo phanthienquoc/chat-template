@@ -80,3 +80,16 @@ See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §§2–4.
 - Vì vậy F2.4 có thể tiếp tục code coordinator theo shared repository port trong ADR-0001, nhưng nghiệm thu end-to-end vẫn bị chặn bởi F2.1 + F3.4 tích hợp. Chưa đóng issue/xóa file.
 - Implementer 1 sở hữu F2.1. Implementer 2 sở hữu F2.4 và không được tạo repository adapter thứ hai. Giữ PR #20 draft đến khi cập nhật dependency chain an toàn sau khi F2.1 hoàn tất.
 - Tests NOT RUN / DEFERRED; không tuyên bố validation đã pass.
+
+
+## Implementer 2 refresh — 2026-12-22 / Cập nhật refresh Implementer 2 — 2026-12-22
+
+- Rebased the coordinator logically by creating a fresh dedicated branch from current master and reapplying only `services/doc-service/rag_doc_service/deletion.py` and `tests/unit/test_deletion_coordinator.py`; the older PR #20 remains stacked on PR #18 and was not merged or force-pushed.
+- Expanded unit coverage for already-DELETED idempotency, blank request identity, duplicate manifest IDs, missing CSV identifiers, and unsupported operation states. Tests remain **NOT RUN / DEFERRED**.
+- F2.4 remains blocked for production/end-to-end acceptance: F2.1 durable repository and F3.4 durable manifest integration are still required. No production adapter, HTTP route, destructive operation, migration or deployment was added.
+- Next action: integrate this coordinator with the F2.1 repository adapter only after Implementer 1 lands the approved repository port; keep exact manifest-ID deletion and per-step transactional progress.
+
+- Đã refresh coordinator bằng branch mới từ master hiện tại và chỉ apply lại `services/doc-service/rag_doc_service/deletion.py` cùng `tests/unit/test_deletion_coordinator.py`; PR #20 cũ vẫn xếp lớp trên PR #18, không merge và không force-push.
+- Mở rộng unit tests cho operation đã DELETED, request identity rỗng, manifest ID trùng, thiếu CSV identifier và operation state không hỗ trợ. Tests vẫn **NOT RUN / DEFERRED**.
+- F2.4 vẫn blocked cho nghiệm thu production/end-to-end: vẫn cần F2.1 durable repository và F3.4 manifest integration. Không thêm production adapter, HTTP route, thao tác destructive, migration hoặc deployment.
+- Bước tiếp theo: tích hợp coordinator với F2.1 repository adapter sau khi Implementer 1 đưa repository port đã duyệt lên master; giữ nguyên xóa theo exact manifest ID và progress theo transaction.
