@@ -53,6 +53,7 @@ def build_app() -> FastAPI:
         vector_store=vector_store,
         acl_resolver=acl_resolver,
         reranker=providers.reranker,
+        active_index=settings.active_index,
     )
     query_service = RagQueryService(
         retriever=retriever,
