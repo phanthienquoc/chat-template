@@ -209,3 +209,44 @@ async def test_loader_rejects_dataset_ids_that_break_acl_delimiter():
             schema_version="v1",
         )
     assert FakeConnection.instances == []
+
+
+@pytest.mark.asyncio
+async def test_loader_rejects_malformed_csv_quotes():
+    loader = PostgresCsvDatasetLoader(database_url="postgresql://test")
+    with pytest.raises(ValueError, match="CSV parsing failed"):
+        await loader.load(
+            'order_id,amount,email\nA-1,"12.50,a@example.com\n',
+            csv_schema(),
+            tenant_id="tenant-a",
+            dataset_id="sales",
+            doc_id="doc-a",
+            owner_id="user-a",
+            visibility="private",
+            schema_version="v1",
+        )
+    assert FakeConnection.instances == []
+
+
+@pytest.mark.asyncio
+async def test_loader_rejects_identifiers_that_postgres_would_truncate():
+    long_column = "c" * 64
+    schema = CsvSchema(
+        dataset_name="sales",
+        primary_key=long_column,
+        columns={long_column: CsvColumn(required=True)},
+    )
+    loader = PostgresCsvDatasetLoader(database_url="postgresql://test")
+
+    with pytest.raises(ValueError, match="63 characters"):
+        await loader.load(
+            f"{long_column}\nvalue-1\n",
+            schema,
+            tenant_id="tenant-a",
+            dataset_id="sales",
+            doc_id="doc-a",
+            owner_id="user-a",
+            visibility="private",
+            schema_version="v1",
+        )
+    assert FakeConnection.instances == []
