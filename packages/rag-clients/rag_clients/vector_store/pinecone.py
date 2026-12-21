@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any, Sequence
 
 import httpx
@@ -82,6 +83,8 @@ class PineconeVectorStore:
             raise ValueError("sparse indices and values must have equal lengths")
         if any(index < 0 for index in sparse_indices):
             raise ValueError("sparse indices must be non-negative")
+        if any(not math.isfinite(value) for value in sparse_values):
+            raise ValueError("sparse values must be finite numbers")
         payload: dict[str, Any] = {
             "namespace": namespace,
             "vector": list(vector),
