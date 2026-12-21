@@ -14,6 +14,7 @@ This ledger records task-level progress for the parallel implementation. The app
 | 7.2 — MCP tools, resources and prompts | Implementer 2 | Capability surface registered; backend integration pending F7.3 | Unit/contract tests authored; NOT RUN / DEFERRED | Four tools, three resource templates, two prompts and `max_chars` bounding are registered; calls fail closed until the separate server-credential adapter is implemented. |
 | 7.3 — Downstream server credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on 1.3 Client Credentials integration; no credentials flow guessed. |
 | 9.1 — CDK network/EKS foundations | Implementer 1 | Blocked / dependency pending | NOT RUN / DEFERRED | Waiting for approved infrastructure spike 0.5; no cloud resources changed. |
+| 8.2 — Anthropic API + Pinecone Inference embedding/rerank preset | Implementer 2 | Adapter hardening and regression coverage expanded | Unit tests authored; NOT RUN / DEFERRED | Factory and provider adapters exist; added sparse vector consistency, finite embedding values, rerank index/score validation, duplicate detection and 429 mapping tests. |
 | 9.3 — Helm chart for services, Redis and eval CronJob | Implementer 1 | Partial implementation; acceptance pending | Helm lint/template NOT RUN; unit tests NOT RUN / DEFERRED | Chart/templates and staging values added; eval runner image/entrypoint and render validation remain outstanding. |
 | 10.2 — Cross-tenant leak, ACL revoke, cache isolation and SQL AST bypass | Implementer 2 | Security regression coverage expanded | Unit/integration tests authored; NOT RUN / DEFERRED | Added immediate document-access revocation, same-tenant principal cache isolation, dataset allowlist isolation, and SQL AST bypass cases. Existing tenant RLS and retriever post-check tests remain in place. |
 | 11.1 — OTel trace context and audit log | Implementer 1 | Partial implementation | Unit tests authored; NOT RUN / DEFERRED | W3C trace/request context and query audit wired; SDK/exporter and complete MCP/ACL/SQL audit coverage remain open; see ISSUE-0010. |
@@ -114,12 +115,27 @@ This ledger records task-level progress for the parallel implementation. The app
 - Tests đã được viết nhưng **NOT RUN / DEFERRED**. Chưa kết luận security acceptance hay test pass. Không chạy migration, không sửa Actions/cloud/production và không deploy.
 
 
+## Implementer 2 — F8.2 Pinecone Inference hardening / Cứng hoá Pinecone Inference F8.2 (2026-12-22)
+
+- Rechecked the current provider factory and F8.2 adapters. Anthropic Messages and Pinecone Inference embedding/reranking adapters were already implemented; avoided duplicating them.
+- Hardened Pinecone embedding response validation for finite dense values and matching sparse index/value lengths.
+- Hardened rerank response parsing for valid document indices, finite scores, duplicate indices and requested top_n bounds; preserved support for both `score` and `relevance_score`.
+- Added tests for rerank result mapping, out-of-range/duplicate indices, empty batches and HTTP 429 normalization.
+- Tests are authored but **NOT RUN / DEFERRED**. No provider API calls or external account changes were made.
+
+- Đã kiểm tra provider factory và adapter F8.2 hiện tại. Anthropic Messages và Pinecone Inference embedding/reranking đã có implementation; không tạo trùng.
+- Cứng hoá validation embedding response: dense vector phải hữu hạn, sparse indices/values phải cùng số lượng.
+- Cứng hoá rerank response: kiểm tra index thuộc batch, score hữu hạn, không trùng index và không vượt top_n; vẫn hỗ trợ cả `score` và `relevance_score`.
+- Bổ sung tests cho mapping rerank, index sai phạm vi/trùng lặp, batch rỗng và HTTP 429.
+- Tests đã được viết nhưng **NOT RUN / DEFERRED**. Không gọi provider API và không thay đổi tài khoản bên ngoài.
+
+
 ## Implementer 2 — F7.2 continuation (2026-12-22)
 
-- Inspected current `master`, MCP server entrypoint, Streamable HTTP OAuth boundary, JWT middleware tenant-state attachment, contracts and MCP SDK v1 decorator/context surface.
+- Re-inspected current `master` and recent commits before applying changes. Master advanced with Implementer 1 work and other even-task merges (F10.2 and F8.2); preserved all current master source and ledger changes.
 - Registered four tools (`search_pdf_docs`, `query_csv_semantic`, `query_csv_sql`, `list_accessible_sources`), three resource templates (document metadata, PDF page, CSV schema) and two prompts (grounded citations, PDF-vs-CSV reconciliation).
 - All data tools/resources obtain tenant identity only from the verified `TenantContext` attached by the bearer middleware; caller-supplied tenant IDs are not accepted.
-- Added output bounding with `max_chars`, input bounds for `top_k` and page numbers, and fail-closed behavior when verified tenant context is missing.
+- Added output bounding with `max_chars`, input bounds for `top_k`, filters, document IDs and page numbers, and fail-closed behavior when verified tenant context is missing.
 - Registered an explicit unavailable backend in the host. Actual downstream calls remain disabled until Implementer 1 completes F7.3 server credentials, which is already blocked on F1.3 / ISSUE-0004; no static API key or user-token passthrough was introduced.
 - Added tests for registration counts, tenant propagation, citations, output bounds, resource handlers, prompt content and fail-closed backend behavior. Tests are **NOT RUN / DEFERRED**; no static/type/lint/build checks were run because no checked-out working tree or command runner is available.
 - No odd-numbered task files, workflow files, production/cloud resources or other repositories were changed.

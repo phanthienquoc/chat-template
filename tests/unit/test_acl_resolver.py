@@ -101,3 +101,27 @@ async def test_acl_resolver_rejects_malformed_document_access_response():
         )
         with pytest.raises(ValueError, match="boolean allowed"):
             await resolver.can_access("tenant-a", "user-a", "doc-7")
+
+
+@pytest.mark.asyncio
+async def test_document_acl_revocation_is_checked_on_every_request():
+    allowed = True
+    access_calls = []
+
+    def handler(request):
+        nonlocal allowed
+        access_calls.append(request.url.path)
+        return httpx.Response(200, json={"allowed": allowed})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        resolver = DocServiceAclResolver(
+            base_url="https://docs.example",
+            service_token="token",
+            cache=InMemoryCache(),
+            http_client=client,
+        )
+        assert await resolver.can_access("tenant-a", "user-a", "doc-7")
+        allowed = False
+        assert not await resolver.can_access("tenant-a", "user-a", "doc-7")
+
+    assert len(access_calls) == 2

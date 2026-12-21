@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Literal, Sequence
 
 import httpx
@@ -65,9 +66,14 @@ class PineconeInferenceEmbeddingProvider:
             else:
                 sparse_indices = ()
                 sparse_values = ()
+            values = tuple(float(value) for value in item.get("values", []))
+            if any(not math.isfinite(value) for value in values):
+                raise ValueError("Pinecone embedding contains a non-finite value")
+            if len(sparse_indices) != len(sparse_values):
+                raise ValueError("Pinecone sparse embedding indices and values do not match")
             embeddings.append(
                 Embedding(
-                    values=tuple(item.get("values", [])),
+                    values=values,
                     sparse_indices=sparse_indices,
                     sparse_values=sparse_values,
                 )
@@ -120,7 +126,27 @@ class PineconeInferenceRerankProvider:
             raise map_transport_error(exc) from exc
         raise_provider_error(response)
         payload = response.json()
-        return [
-            RankedDocument(index=int(item["index"]), score=float(item["score"]))
-            for item in payload.get("data", payload.get("results", []))
-        ]
+        raw_results = payload.get("data", payload.get("results", []))
+        if not isinstance(raw_results, list):
+            raise ValueError("Pinecone rerank response data must be a list")
+        results: list[RankedDocument] = []
+        seen_indices: set[int] = set()
+        for item in raw_results:
+            if not isinstance(item, dict):
+                raise ValueError("Pinecone rerank result must be an object")
+            try:
+                index = int(item["index"])
+                score = float(item.get("score", item.get("relevance_score")))
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("Pinecone rerank result has an invalid index or score") from exc
+            if not 0 <= index < len(documents):
+                raise ValueError("Pinecone rerank result index is outside the document batch")
+            if index in seen_indices:
+                raise ValueError("Pinecone rerank response contains a duplicate document index")
+            if not math.isfinite(score):
+                raise ValueError("Pinecone rerank score must be finite")
+            seen_indices.add(index)
+            results.append(RankedDocument(index=index, score=score))
+        if len(results) > min(top_n, len(documents)):
+            raise ValueError("Pinecone rerank response exceeded the requested top_n")
+        return results
