@@ -167,3 +167,29 @@ async def test_processor_rejects_wrong_s3_bucket():
     )
     with pytest.raises(ValueError, match="configured upload bucket"):
         await processor.process(make_job(), context=context())
+
+
+@pytest.mark.asyncio
+async def test_pdf_ocr_fills_only_pages_without_text_layer():
+    class PartialOcr:
+        async def extract(self, content, *, content_type):
+            return [OcrPage(page_number=2, markdown="Scanned page content")]
+
+    objects = InMemoryObjectStore()
+    objects.objects["tenant-a/doc-a/source"] = b"mixed-pdf"
+    vectors = InMemoryVectorStore()
+    processor = RagIngestProcessor(
+        object_store=objects,
+        embeddings=StubEmbeddings(),
+        vector_store=vectors,
+        bucket="rag-bucket",
+        ocr=PartialOcr(),
+        pdf_extractor=lambda _: [
+            PdfBlock(page_number=1, text="Text layer content"),
+            PdfBlock(page_number=2, text=""),
+        ],
+        pdf_chunker=PdfChunker(min_tokens=1, max_tokens=20, overlap_ratio=0),
+    )
+    await processor.process(make_job(), context=context())
+    stored = await vectors.query("tenant-a", (0.1, 0.2), top_k=5)
+    assert {item["metadata"]["page"] for item in stored} == {1, 2}
