@@ -20,6 +20,14 @@ class StubOcr:
         return [OcrPage(page_number=1, markdown="OCR extracted text")]
 
 
+class StubCsvDatasetLoader:
+    def __init__(self):
+        self.calls = []
+
+    async def load(self, content, schema, **kwargs):
+        self.calls.append((content, schema, kwargs))
+
+
 def make_job(source_type=SourceType.PDF, tenant_id="tenant-a"):
     return IngestJob(
         event_id="evt-1",
@@ -110,12 +118,14 @@ async def test_csv_ingest_excludes_pii_and_keeps_row_citations():
         b"order_id,amount,email\norder-1,100,secret@example.com\n"
     )
     vectors = InMemoryVectorStore()
+    dataset_loader = StubCsvDatasetLoader()
     processor = RagIngestProcessor(
         object_store=objects,
         embeddings=StubEmbeddings(),
         vector_store=vectors,
         bucket="rag-bucket",
         csv_schemas={"sales": schema},
+        csv_dataset_loader=dataset_loader,
     )
 
     result = await processor.process(
@@ -127,6 +137,13 @@ async def test_csv_ingest_excludes_pii_and_keeps_row_citations():
     assert metadata["row_id"] == "order-1"
     assert metadata["dataset"] == "sales"
     assert "secret@example.com" not in metadata["content"]
+    assert len(dataset_loader.calls) == 1
+    loaded_content, loaded_schema, loader_context = dataset_loader.calls[0]
+    assert loaded_content.startswith(b"order_id")
+    assert loaded_schema is schema
+    assert loader_context["tenant_id"] == "tenant-a"
+    assert loader_context["dataset_id"] == "doc-a"
+    assert loader_context["schema_version"] == "v1"
 
 
 @pytest.mark.asyncio

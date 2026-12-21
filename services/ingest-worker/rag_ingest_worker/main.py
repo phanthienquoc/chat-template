@@ -18,6 +18,7 @@ from rag_clients.providers.factory import create_provider_bundle
 from rag_clients.providers.textract import TextractOcrProvider
 from rag_clients.queue.sqs import SqsJobQueue
 from rag_clients.vector_store.pinecone import PineconeVectorStore
+from rag_ingest_worker.csv_dataset import CsvDatasetLoader
 from rag_ingest_worker.doc_service_client import DocServiceContextResolver
 from rag_ingest_worker.processor import RagIngestProcessor
 from rag_ingest_worker.worker import IngestWorker
@@ -34,6 +35,7 @@ def load_csv_schemas(directory: Path) -> dict[str, CsvSchema]:
 async def main() -> None:
     settings = get_settings()
     required = {
+        "DATABASE_URL": settings.database_url,
         "UPLOAD_BUCKET": settings.upload_bucket,
         "INGEST_QUEUE_URL": settings.ingest_queue_url,
         "PINECONE_API_KEY": settings.pinecone_api_key,
@@ -43,8 +45,12 @@ async def main() -> None:
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise RuntimeError(f"Missing required ingest-worker settings: {', '.join(missing)}")
-    if settings.pinecone_api_key is None or settings.internal_service_token is None:
-        raise RuntimeError("Pinecone and internal service credentials are required")
+    if (
+        settings.database_url is None
+        or settings.pinecone_api_key is None
+        or settings.internal_service_token is None
+    ):
+        raise RuntimeError("Database, Pinecone and internal service credentials are required")
 
     aws = boto3.Session(region_name=settings.aws_region)
     async with httpx.AsyncClient(timeout=45.0) as http_client:
@@ -79,8 +85,9 @@ async def main() -> None:
             vector_store=vector_store,
             bucket=settings.upload_bucket or "",
             context_resolver=context_resolver,
-            ocr=TextractOcrProvider(client=aws.client("textract")),
             csv_schemas=load_csv_schemas(Path("configs/csv-schemas")),
+            csv_dataset_loader=CsvDatasetLoader(database_url=settings.database_url),
+            ocr=TextractOcrProvider(client=aws.client("textract")),
         )
         worker = IngestWorker(queue=queue, processor=processor)
         await worker.run_forever()

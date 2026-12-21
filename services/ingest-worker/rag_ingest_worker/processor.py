@@ -33,6 +33,23 @@ class DocumentContextResolver(Protocol):
     async def resolve(self, tenant_id: str, doc_id: str) -> DocumentIngestContext: ...
 
 
+class CsvDatasetWriter(Protocol):
+    async def load(
+        self,
+        content: bytes | str,
+        schema: CsvSchema,
+        *,
+        tenant_id: str,
+        dataset_id: str,
+        doc_id: str,
+        owner_id: str,
+        visibility: str,
+        allowed_users: tuple[str, ...] = (),
+        allowed_groups: tuple[str, ...] = (),
+        schema_version: str,
+    ) -> object: ...
+
+
 class RagIngestProcessor:
     def __init__(
         self,
@@ -43,6 +60,7 @@ class RagIngestProcessor:
         bucket: str,
         context_resolver: DocumentContextResolver | None = None,
         csv_schemas: dict[str, CsvSchema] | None = None,
+        csv_dataset_loader: CsvDatasetWriter | None = None,
         sparse_encoder: HashingSparseEncoder | None = None,
         ocr: OcrProvider | None = None,
         pdf_chunker: PdfChunker | None = None,
@@ -59,6 +77,8 @@ class RagIngestProcessor:
         self.bucket = bucket
         self.context_resolver = context_resolver
         self.csv_schemas = csv_schemas or {}
+        self.csv_dataset_loader = csv_dataset_loader
+        self.csv_dataset_loader = csv_dataset_loader
         self.sparse_encoder = sparse_encoder or HashingSparseEncoder()
         self.ocr = ocr
         self.pdf_chunker = pdf_chunker or PdfChunker()
@@ -132,6 +152,32 @@ class RagIngestProcessor:
             schema = self.csv_schemas.get(schema_key) or self.csv_schemas.get(job.schema_version)
             if schema is None:
                 raise ValueError("CSV ingestion requires a configured CsvSchema for schema_version")
+            if self.csv_dataset_loader is not None:
+                await self.csv_dataset_loader.load(
+                    content,
+                    schema,
+                    tenant_id=context.tenant_id,
+                    dataset_id=context.doc_id,
+                    doc_id=context.doc_id,
+                    owner_id=context.owner_id,
+                    visibility=context.visibility,
+                    allowed_users=context.allowed_users,
+                    allowed_groups=context.allowed_groups,
+                    schema_version=job.schema_version,
+                )
+            if self.csv_dataset_loader is not None:
+                await self.csv_dataset_loader.load(
+                    content,
+                    schema,
+                    tenant_id=context.tenant_id,
+                    dataset_id=context.doc_id,
+                    doc_id=context.doc_id,
+                    owner_id=context.owner_id,
+                    visibility=context.visibility,
+                    allowed_users=context.allowed_users,
+                    allowed_groups=context.allowed_groups,
+                    schema_version=job.schema_version,
+                )
             documents = serialize_csv(content, schema, exclude_pii=True)
             rows = [
                 (1, index, document.row_id, document.metadata["dataset"], document.text)
