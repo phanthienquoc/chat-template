@@ -254,3 +254,14 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - F4.3/F6.3, F8.2, F10.2 và F11.2 vẫn chờ acceptance/validation trong các môi trường phù hợp.
 - Không chạy tests, lint, type checks, build, Helm/CDK, GitHub Actions hoặc deploy. Không sửa workflow/cloud settings.
 - Handoff và trạng thái blocker chi tiết nằm trong [QA-0003](qas/QA-0003-solution-architect-blocker-review.md).
+
+
+## Solution Architect delta review — 2026-12-22 (master c1e2a249; PR #24 observed)
+
+- Latest master at this review is `c1e2a249bfe3e4555a01789623dbd31cb64d021f`. Implementer 1 has opened draft PR #24 from `feat/rag-mvp-implementer-1-f2-1-repository-port`, based directly on this master (head `d7d2c04d6ea62aba384b9d0c1399b424f3459710`; GitHub reports mergeable=true at inspection).
+- PR #24 adds the shared async `DocumentRepository` port, immutable document/outbox/deletion records, migration 003 (per-document `acl_revision`, tenant-RLS outbox and deletion-operation table), and contract/migration test artifacts. This is meaningful F2.1 foundation progress, but **not a completed F2.1 adapter**.
+- F2.1 remains IN PROGRESS / NOT ACCEPTED: PostgreSQL adapter, transaction implementations, production `DocumentService` injection, durable service reads/writes, and removal of in-memory production state remain outstanding. Do not mark task 2.1 or 2.3 complete.
+- PR #24 contract review found missing explicit repository operations needed by the already-drafted F2.4 coordinator: atomic begin/authorize deletion and progress-step update/retry completion methods. The outbox claim method also needs a documented cross-tenant dispatcher security boundary; a tenant-RLS-only role cannot globally claim rows without an explicit tenant-scoped claim or narrowly scoped dispatcher role. See [QA-0004](qas/QA-0004-pr24-repository-contract-review.md).
+- Current PR dependencies: PR #18 (F3.4) remains draft and depends on the F2.1 document-version row; PR #20 (F2.4) remains draft and is stacked on PR #18; PR #24 is the new direct-master F2.1 contract foundation. PR #22 (F1.3) remains draft and still requires separate F7.3 wiring plus operator verification of task 0.3.
+- Implementer 1: address QA-0004 on PR #24, then continue the PostgreSQL adapter and production wiring. Implementer 2: rebase/apply PR #18/#20 work onto the shared contract after its method surface is agreed; do not create a parallel repository. Keep old-version manifest cleanup and end-to-end deletion gates.
+- Validation remains NOT RUN / DEFERRED. No tests, CI, static checks, builds, migrations, deployments or cloud operations were executed.
