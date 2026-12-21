@@ -229,7 +229,7 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 
 ## Implementer 2 — F2.4 deletion coordinator / Bộ điều phối xóa tài liệu F2.4 — 2026-12-22
 
-- Created `feat/rag-mvp-even-f2-4-coordinator` from the latest inspected master `c6cf0aa10965fc16c5df712b8682461411b3a181`; no concurrent master commits were present at branch creation.
+- Created `feat/rag-mvp-even-f2-4-on-manifest` from the latest inspected master `c6cf0aa10965fc16c5df712b8682461411b3a181`; no concurrent master commits were present at branch creation.
 - Added a repository-port-driven deletion coordinator. Its durable adapter contract requires `begin_delete` to authorize the actor, transition the document to `DELETING`, increment tenant `acl_version`, and persist/reuse an idempotent operation atomically.
 - The coordinator loads exact persisted chunk IDs and object key, rejects missing/empty/duplicate manifests and mismatched tenant/document context, deletes vectors by ID only, delegates CSV table/view + registry removal to one repository transaction, and deletes the exact object only after earlier steps succeed.
 - Each completed external step is persisted so retries skip completed work; final `DELETED` is requested only after all required steps succeed. No HTTP delete endpoint or production adapter was wired because F2.1 persistence is not yet available.
@@ -237,7 +237,7 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - Unit tests remain **NOT RUN / DEFERRED** by instruction. No lint/type/build validation was available. No destructive cloud/production operations, migrations, workflows or deployments were performed.
 - F2.4 remains blocked for end-to-end acceptance until F2.1 durable repository and F3.4 manifest writer are merged and validated.
 
-- Đã tạo branch `feat/rag-mvp-even-f2-4-coordinator` từ master mới nhất đã kiểm tra `c6cf0aa10965fc16c5df712b8682461411b3a181`; tại thời điểm tạo branch chưa có commit master mới đồng thời.
+- Đã tạo branch `feat/rag-mvp-even-f2-4-on-manifest` từ master mới nhất đã kiểm tra `c6cf0aa10965fc16c5df712b8682461411b3a181`; tại thời điểm tạo branch chưa có commit master mới đồng thời.
 - Bổ sung deletion coordinator dựa trên repository port. Contract yêu cầu durable adapter phải authorize actor, chuyển document sang `DELETING`, tăng tenant `acl_version`, và tạo/tái sử dụng deletion operation idempotent trong cùng transaction.
 - Coordinator đọc chunk ID và object key chính xác từ persistence, từ chối manifest thiếu/rỗng/trùng hoặc tenant/document không khớp, chỉ xóa vector theo ID, giao việc drop CSV table/view + registry cho một transaction của repository, và chỉ xóa đúng object sau khi các bước trước thành công.
 - Tiến độ từng external step được lưu bền vững để retry bỏ qua bước đã hoàn tất; chỉ yêu cầu trạng thái `DELETED` sau khi mọi bước bắt buộc thành công. Chưa nối HTTP delete endpoint hay production adapter do F2.1 persistence chưa có.
