@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import boto3
+from botocore.config import Config
 from fastapi import FastAPI
 
 from rag_contracts.settings import get_settings
@@ -31,11 +32,17 @@ def build_app() -> FastAPI:
 
     aws = boto3.Session(region_name=settings.aws_region)
     object_store = S3ObjectStore(
-        client=aws.client("s3"),
+        client=aws.client(
+            "s3",
+            endpoint_url=settings.s3_endpoint_url,
+            config=Config(s3={"addressing_style": "path"})
+            if settings.s3_endpoint_url
+            else None,
+        ),
         bucket=settings.upload_bucket or "",
     )
     job_queue = SqsJobQueue(
-        client=aws.client("sqs"),
+        client=aws.client("sqs", endpoint_url=settings.sqs_endpoint_url),
         queue_url=settings.ingest_queue_url or "",
     )
     verifier = JwtVerifier(
