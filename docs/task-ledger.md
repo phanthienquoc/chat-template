@@ -21,6 +21,8 @@ This ledger records task-level progress for the parallel implementation. The app
 | 4.2 — CSV row serialization, embedding and vector upsert | Implementer 2 | Already implemented in worker | Existing unit coverage authored; NOT RUN / DEFERRED | `RagIngestProcessor.process` serializes CSV rows, embeds in batches, adds sparse vectors and upserts tenant-namespaced records; `tests/unit/test_ingest_processor.py` contains CSV ingestion coverage. Verified by source inspection; no new implementation claimed. |
 | 4.3 — PostgreSQL CSV dataset loading, masking and RLS | Implementer 2 | Implementation added; acceptance pending | Unit/contract tests authored; NOT RUN / DEFERRED; PostgreSQL integration pending | Transactional loader, generated table/view/policy identifiers, tenant+dataset RLS, typed columns, PII-masking view and registry upsert. See [ISSUE-0009](issues/ISSUE-0009-csv-relational-loader.md). |
 
+| 6.1 — Text-to-SQL generation from accessible dataset schemas | Implementer 2 | Implementation added; acceptance pending | Unit tests authored; NOT RUN / DEFERRED | Schema-bounded PostgreSQL candidate generation through `LlmProvider`; SQL remains untrusted and must pass F6.2 before execution. |
+
 ## Current run
 
 - Branch: `feat/rag-mvp-code-first`
@@ -85,3 +87,14 @@ This ledger records task-level progress for the parallel implementation. The app
 - Cập nhật ISSUE-0009 song ngữ Việt–Anh; không diễn giải việc có implementation thành validation đã pass.
 - Unit tests, lint, type checks, builds và PostgreSQL integration tests vẫn **NOT RUN**. F4.3 ở trạng thái đã bổ sung implementation / chờ acceptance, chưa complete.
 - Không thay đổi GitHub Actions, tài nguyên production/cloud; không chạy migration trên database thật hay deploy.
+
+
+## Implementer 2 — F6.1 continuation — 2026-12-22
+
+- Re-read the approved plan and current master ledger; F6.1 is the next even-numbered task after F4.3. F6.2 (AST guard) and F6.3 (read-only execution) remain separate acceptance gates and are not claimed complete by this generator.
+- Created dedicated branch `feat/rag-mvp-even-f6-1` from current `master`; no odd-task files or other repositories were modified.
+- Added `packages/rag-core/rag_core/sql/text_to_sql.py`: schema-grounded PostgreSQL candidate generation through the existing `LlmProvider` port; validates generated relation/column identifiers, supported SQL types, duplicate schema names, dataset count, empty questions and malformed provider output. It explicitly keeps generation separate from authorization/execution.
+- Added `tests/unit/test_text_to_sql.py` for successful generation, prompt/schema binding, invalid identifiers/types, duplicate columns, empty input and malformed provider output.
+- Unit tests **NOT RUN / DEFERRED**. No typecheck, lint, build, static validation, integration test, or deployment was run; GitHub file operations do not provide a checked-out command runner.
+- Next even-task work: inspect and strengthen F6.2/F6.3 integration so generated candidates are AST-guarded against the exact accessible masked-view allowlist and executed only through the tenant-scoped read-only adapter. Do not merge while unit tests are deferred.
+- GitHub Actions were not modified and are not claimed disabled. No production/cloud resources or database migrations were executed.
