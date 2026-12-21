@@ -57,3 +57,35 @@ async def test_vector_store_delete_is_idempotent():
     await store.delete("t1", ["d1#hash#p1#c0"])
     await store.delete("t1", ["d1#hash#p1#c0"])
     assert await store.query("t1", (1.0, 0.0), top_k=5) == []
+
+
+@pytest.mark.asyncio
+async def test_vector_store_acl_metadata_update_preserves_vector_and_content():
+    store = InMemoryVectorStore()
+    original = record()
+    await store.upsert("t1", [original])
+
+    await store.update_metadata(
+        "t1",
+        [original.id],
+        {"visibility": "group", "allowed_groups": ["finance"], "acl_version": 3},
+    )
+
+    updated = store.records["t1"][original.id]
+    assert updated.values == original.values
+    assert updated.metadata.content == original.metadata.content
+    assert updated.metadata.visibility == "group"
+    assert updated.metadata.allowed_groups == ("finance",)
+    assert updated.metadata.acl_version == 3
+
+
+@pytest.mark.asyncio
+async def test_vector_store_acl_metadata_update_rejects_tenant_reassignment():
+    store = InMemoryVectorStore()
+    original = record()
+    await store.upsert("t1", [original])
+
+    with pytest.raises(ValueError, match="unsupported fields"):
+        await store.update_metadata("t1", [original.id], {"tenant_id": "t2"})
+
+    assert store.records["t1"][original.id].metadata.tenant_id == "t1"
