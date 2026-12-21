@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncContextManager, AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -21,7 +21,7 @@ class TokenVerifier(Protocol):
 
 
 class McpSessionManager(Protocol):
-    def run(self) -> Any: ...
+    def run(self) -> AsyncContextManager[None]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,11 +157,6 @@ def create_mcp_app(
         verifier=verifier,
         config=config,
     )
-    # The SDK app already exposes its endpoint at /mcp. Mount at root to avoid
-    # accidentally publishing /mcp/mcp. Metadata is registered before this
-    # catch-all mount and remains public.
-    app.mount("/", authenticated_mcp_app)
-
     @app.get("/.well-known/oauth-protected-resource")
     async def protected_resource_metadata() -> dict[str, Any]:
         return {
@@ -171,4 +166,7 @@ def create_mcp_app(
             "bearer_methods_supported": ["header"],
         }
 
+    # The SDK app already exposes its endpoint at /mcp. Mount at root to avoid
+    # accidentally publishing /mcp/mcp. Keep the public metadata route first.
+    app.mount("/", authenticated_mcp_app)
     return app
