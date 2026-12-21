@@ -1,9 +1,4 @@
-"""Request/trace context and privacy-conscious audit events for RAG services.
-
-This module is framework-neutral except for the optional ASGI middleware. It
-uses W3C Trace Context headers so service boundaries can propagate a stable
-trace identifier without logging bearer tokens or SQL text.
-"""
+"""Request/trace context and privacy-conscious audit events for RAG services."""
 from __future__ import annotations
 
 import contextvars
@@ -14,6 +9,8 @@ import secrets
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any
+
+import httpx
 
 _TRACEPARENT_RE = re.compile(
     r"^(?P<version>[0-9a-f]{2})-(?P<trace_id>[0-9a-f]{32})-"
@@ -36,8 +33,21 @@ _request_context: contextvars.ContextVar[RequestContext | None] = (
 
 
 def current_request_context() -> RequestContext | None:
-    """Return the context associated with the current async execution."""
     return _request_context.get()
+
+
+def propagation_headers() -> dict[str, str]:
+    """Headers for downstream HTTP calls made in the current request."""
+    context = current_request_context()
+    if context is None:
+        return {}
+    return {"x-request-id": context.request_id, "traceparent": context.traceparent}
+
+
+async def inject_trace_headers(request: httpx.Request) -> None:
+    """HTTPX request hook for forwarding context to internal downstream services."""
+    for key, value in propagation_headers().items():
+        request.headers.setdefault(key, value)
 
 
 def _new_traceparent() -> str:
@@ -45,7 +55,6 @@ def _new_traceparent() -> str:
 
 
 def parse_traceparent(value: str | None) -> str | None:
-    """Return a valid W3C traceparent or None for malformed/all-zero values."""
     if value is None:
         return None
     match = _TRACEPARENT_RE.fullmatch(value.strip().lower())
@@ -71,19 +80,15 @@ class RequestContextMiddleware:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
-
         headers = {key.lower(): value for key, value in scope.get("headers", [])}
-        incoming_request_id = headers.get(b"x-request-id", b"").decode(
-            "ascii", errors="ignore"
-        )
+        request_id = headers.get(b"x-request-id", b"").decode("ascii", errors="ignore")
         incoming_traceparent = headers.get(b"traceparent", b"").decode(
             "ascii", errors="ignore"
         )
         traceparent = parse_traceparent(incoming_traceparent) or _new_traceparent()
-        trace_id = traceparent.split("-")[1]
         context = RequestContext(
-            request_id=_request_id(incoming_request_id),
-            trace_id=trace_id,
+            request_id=_request_id(request_id),
+            trace_id=traceparent.split("-")[1],
             traceparent=traceparent,
         )
         token = _request_context.set(context)
@@ -148,7 +153,7 @@ def emit_audit_event(
     status: str,
     sql_fingerprint: str | None = None,
 ) -> AuditEvent:
-    """Emit a structured audit record; raw SQL, prompts and tokens are excluded."""
+    """Emit structured audit data; raw SQL, prompts and access tokens are excluded."""
     context = current_request_context()
     if context is None:
         raise RuntimeError("audit events require an active request context")
