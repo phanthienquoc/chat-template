@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob
 from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest, UploadUrl
+from rag_contracts.ports.errors import ProviderUnavailable
 from rag_core.auth.fastapi import require_scope
 from rag_doc_service.service import DocumentService
 
@@ -52,6 +53,8 @@ def create_app(
             return await service.create_upload(request, tenant=tenant)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except ProviderUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Object storage is unavailable") from exc
 
     @app.post("/v1/documents/{document_id}/complete", response_model=IngestJob)
     async def complete_upload(
@@ -65,6 +68,10 @@ def create_app(
             raise HTTPException(status_code=404, detail="Document not found") from exc
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except ProviderUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Storage or queue is unavailable") from exc
 
     @app.get("/v1/documents/{document_id}/status")
     async def get_status(
