@@ -46,3 +46,20 @@ Added root `package.json` scripts:
 - `lint`, `typecheck`, and `validate`
 
 **Remaining blocker:** the repo still has no `pyproject.toml`, `uv.lock`, `infra/package.json`, or `infra/package-lock.json`. The workflow therefore intentionally fails fast with a clear message until those manifests are authored. No test result is claimed by this commit. The workflow uses GitHub Actions runners to provide the missing execution environment; no cloud resources are provisioned or deployed.
+
+## Update — implementation resumed without GitHub Actions (2026-12-21)
+
+Per user direction, removed `.github/workflows/unit-tests.yml` from the feature branch. The queued Actions run is intentionally ignored; no attempt is made to use GitHub Actions as the test runner.
+
+Implementation has started directly in the repository:
+- uv workspace and Python 3.12 tooling configuration
+- I1 port Protocols for LLM, embeddings, reranking, OCR, vector store, SQL store, object store, queue, cache and ACL resolver
+- I3 ingestion event/state contract
+- I5 Pinecone vector record identity and metadata
+- I7 tenant context and RS256/JWKS JWT verifier
+- I8 validated environment settings
+- initial OpenAPI contracts, tenant-scoped PostgreSQL RLS schema, local Docker Compose dependencies
+- in-memory adapters and unit tests for contracts, JWT verification, adapter behavior, RLS migration and doc-service upload lifecycle
+- initial tenant-scoped document upload / completion API with idempotent IngestJob publication
+
+**Still open:** this execution environment cannot check out the repository or run `uv`, pytest, Ruff or mypy. Tests are being authored, not reported as executed. The `uv.lock` still needs to be generated and committed from a working uv environment. Continue implementation and record further blockers here or in separate issue Markdown files. Do not open or merge the final PR until all required validation has real passing evidence.
