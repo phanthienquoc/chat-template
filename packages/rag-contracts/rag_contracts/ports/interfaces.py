@@ -77,6 +77,8 @@ class VectorStore(Protocol):
     async def query(
         self, namespace: str, vector: Sequence[float], *, top_k: int,
         metadata_filter: dict[str, Any] | None = None,
+        sparse_indices: Sequence[int] = (),
+        sparse_values: Sequence[float] = (),
     ) -> list[dict[str, Any]]: ...
     async def delete(self, namespace: str, ids: Sequence[str]) -> None: ...
 
