@@ -19,7 +19,7 @@ This ledger records task-level progress for the parallel implementation. The app
 
 
 | 4.2 — CSV row serialization, embedding and vector upsert | Implementer 2 | Already implemented in worker | Existing unit coverage authored; NOT RUN / DEFERRED | `RagIngestProcessor.process` serializes CSV rows, embeds in batches, adds sparse vectors and upserts tenant-namespaced records; `tests/unit/test_ingest_processor.py` contains CSV ingestion coverage. Verified by source inspection; no new implementation claimed. |
-| 4.3 — PostgreSQL CSV dataset loading, masking and RLS | Implementer 2 | Blocked / incomplete | Required integration tests NOT RUN / DEFERRED | Migration defines `csv_datasets` and tenant RLS, but no write-side dataset loader/repository exists; read adapter is transaction-read-only. See [ISSUE-0009](issues/ISSUE-0009-csv-relational-loader.md). |
+| 4.3 — PostgreSQL CSV dataset loading, masking and RLS | Implementer 2 | Implementation added; acceptance pending | Unit/contract tests authored; NOT RUN / DEFERRED; PostgreSQL integration pending | Transactional loader, generated table/view/policy identifiers, tenant+dataset RLS, typed columns, PII-masking view and registry upsert. See [ISSUE-0009](issues/ISSUE-0009-csv-relational-loader.md). |
 
 ## Current run
 
@@ -55,3 +55,36 @@ This ledger records task-level progress for the parallel implementation. The app
 - Preserved latest master `README.md`, `Makefile`, `package.json`, Implementer 2 code, and task 4.1–4.3 records. Added Implementer 1 task status rows without replacing the newer master ledger.
 - Renumbered the OTel coverage issue to ISSUE-0010 because master already uses ISSUE-0007 for the active-index pointer.
 - Unit tests remain **NOT RUN / DEFERRED**; no pass is claimed. No deployment, cloud, production or cluster changes.
+
+
+## Implementer 2 — F4.3 continuation (2026-12-22)
+
+- Re-inspected current `master` and recent commits before applying changes. Master advanced to `57b171d6f7ef9e745e031c6020cc08454df183d7` with Implementer 1 odd-task work; no overlapping source paths were changed by those commits.
+- Applied Implementer 2 changes on a feature branch based on the post-Implementer-1 master tree; preserved the newer Implementer 1 task ledger rows and all their code.
+- Added `CsvDatasetLoader` with validated typed CSV values, generated SQL identifiers, bound row values, transactional table/view/registry replacement, transaction advisory lock, tenant+dataset RLS, PII-masking view, and SELECT-only grant on the view.
+- Added additive migration `002_csv_dataset_loader_security.sql` to grant required schema privileges and demote the local Compose `rag` login from superuser so FORCE RLS is effective.
+- Wired the loader into CSV ingestion in the worker entrypoint; PDF ingestion and the read-only SQL adapter remain unchanged.
+- Added unit, contract, and optional disposable-PostgreSQL integration tests for typed values, identifier injection, duplicate keys, tenant isolation, PII masking, rollback, and base-table privilege denial.
+- Unit tests remain **NOT RUN / DEFERRED**. Static checks, type checks, lint, builds and PostgreSQL integration tests also remain **NOT RUN** because this session has no checked-out working tree or command runner.
+- No workflow files or GitHub Actions settings were changed; Actions are not claimed disabled. No cloud, production, cluster, migration execution or deployment action was performed.
+- F4.3 remains acceptance-pending until validation is run in a suitable environment.
+
+
+## Run review — 2026-12-22 (Implementer 2 continuation)
+
+- Re-inspected `master`, `feat/rag-mvp-code-first`, the task ledger, F4.3 plan, architecture document, CSV schema, worker processor, worker entrypoint, migration and read-only SQL adapter before changing files.
+- `feat/rag-mvp-code-first` was one commit behind `master` at the time of the first inspection. The first implementation branch was created from that then-current master; subsequent master integration added three commits. Compared the branches and verified that those three master commits touched no F4.3 source files, but did update the shared task ledger. Created this rebased branch from latest `master` commit `57b171d6f7ef9e745e031c6020cc08454df183d7`, reapplied only the F4.3 paths, and preserved all Implementer 1 files and ledger entries.
+- Implemented `services/ingest-worker/rag_ingest_worker/csv_dataset_loader.py`: validates and parses typed CSV rows; derives opaque server-side SQL identifiers from tenant/dataset hashes; parameterizes all row values; creates a tenant/dataset-scoped physical table and a separate read view; masks PII columns as typed NULLs; enables and forces RLS; filters the view by transaction-local `app.tenant_id` and `app.allowed_datasets`; grants `rag_readonly` access to the view only; and updates `csv_datasets` plus row data in one transaction.
+- The explicit tenant/dataset predicate is also embedded in the read view so filtering remains effective even if a local database owner role bypasses RLS. The physical table is not granted to `rag_readonly`.
+- Wired the loader into `RagIngestProcessor` and the worker entrypoint using `DATABASE_URL`; added the direct psycopg worker dependency. The CSV dataset identifier is the trusted document ID because the approved ingest context/event contracts do not carry a separate dataset ID.
+- Added unit coverage for masking, RLS/view predicates, identifier injection resistance, duplicate primary keys, reserved columns, ACL delimiter validation, malformed CSV, PostgreSQL identifier truncation and transaction rollback. Added a PostgreSQL contract test for PII masking, cross-tenant isolation and denial of direct access to the physical table.
+- Static source inspection completed, including SQL construction review and line-length inspection. No command runner or checked-out working tree is exposed by the connected GitHub capability; therefore Ruff, mypy, build and PostgreSQL contract execution were not run.
+- Unit tests: **NOT RUN / DEFERRED**. Commands for later execution:
+  - `uv run pytest tests/unit/test_csv_dataset_loader.py tests/unit/test_csv_serializer.py tests/unit/test_ingest_processor.py`
+  - `RAG_TEST_DATABASE_URL=<non-production PostgreSQL URL with migration applied> uv run pytest tests/contract/test_csv_dataset_loader_postgres.py`
+  - `uv run pytest`
+  - `uv run ruff check services/ingest-worker/rag_ingest_worker tests/unit/test_csv_dataset_loader.py tests/contract/test_csv_dataset_loader_postgres.py`
+  - `uv run mypy services/ingest-worker/rag_ingest_worker`
+- The PostgreSQL contract test requires the initial schema migration and a test database role that can create the dataset table/view and grant view access. It runs only against a non-production database. No production/cloud database was accessed.
+- GitHub Actions remain unverified/unchanged: no supported workflow-disable operation is exposed; no workflow file was deleted or altered and no run was triggered.
+- No PR or merge created. F4.3 remains unchecked until the deferred unit and PostgreSQL contract tests plus static checks are run and reviewed. No deployment or production/cloud resource changes.
