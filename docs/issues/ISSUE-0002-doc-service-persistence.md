@@ -59,3 +59,20 @@ F2.1 chưa được implement trên master. Các bảng SQL trong migration `001
 **Current PR state / Trạng thái PR:** PR #18 (F3.4) and PR #20 (F2.4) remain draft/stacked and are not merged. The durable F2.1 foundation is the critical path. Implementer 1 must publish the shared port + adapter first; Implementer 2 should keep coordinator/manifest work isolated against that contract and rebase/apply onto latest master without force-push.
 
 Validation remains **NOT RUN / DEFERRED**. No unit tests, CI, static checks or builds were run.
+
+## QA-0004 response — 2026-12-22 / Phản hồi QA-0004 — 2026-12-22
+
+The shared contract has been revised on Implementer 1's refreshed feature branch:
+- Added atomic deletion lifecycle operations: `begin_deletion`, `record_deletion_step`, `fail_deletion`, and `complete_deletion`. Authorization, DELETING transition, tenant ACL epoch increment and idempotent operation creation must share one transaction; final completion is guarded on all required steps.
+- Selected tenant-scoped outbox polling. A trusted scheduler supplies tenant IDs; the adapter sets transaction-local `app.tenant_id` and claims with `FOR UPDATE SKIP LOCKED` plus bounded leases.
+- Outbox claim/delivery now requires tenant and worker identity, with lease fields and release-on-failure semantics. No cross-tenant FORCE-RLS bypass is introduced.
+
+These are contract/schema changes only. PostgreSQL adapter, executable transaction behavior and behavioral integration coverage remain outstanding. F2.1 remains IN PROGRESS and unchecked. Tests and migration remain NOT RUN / DEFERRED.
+
+## Phản hồi QA-0004 — 2026-12-22
+
+- Bổ sung method atomic cho lifecycle xóa và lưu tiến độ; transaction bắt buộc gộp authorization, DELETING, tăng tenant ACL epoch và tạo/reuse operation idempotent.
+- Chọn polling outbox theo tenant. Scheduler tin cậy cung cấp tenant ID; adapter phải set transaction-local `app.tenant_id`, claim bằng `FOR UPDATE SKIP LOCKED` và lease có thời hạn.
+- Claim/ack/release yêu cầu tenant + worker identity. Không bypass FORCE RLS xuyên tenant.
+
+Đây mới là contract/schema. PostgreSQL adapter, transaction behavior và integration coverage còn thiếu. F2.1 vẫn IN PROGRESS, chưa tick. Tests và migration NOT RUN / DEFERRED.
