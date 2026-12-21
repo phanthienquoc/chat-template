@@ -45,6 +45,7 @@ def context(schema=None, tenant_id="tenant-a"):
         visibility="private",
         allowed_groups=("finance",),
         index_version="v1",
+        acl_revision=7,
     )
 
 
@@ -70,7 +71,7 @@ async def test_pdf_ingest_extracts_chunks_embeds_and_upserts():
     stored = await vectors.query("tenant-a", (0.1, 0.2), top_k=1)
     assert stored[0]["metadata"]["page"] == 3
     assert stored[0]["metadata"]["allowed_groups"] == ["finance"]
-    assert stored[0]["metadata"]["acl_version"] == 2
+    assert stored[0]["metadata"]["acl_revision"] == 7
     stored_record = vectors.records["tenant-a"][result.chunk_ids[0]]
     assert stored_record.sparse_indices
     assert len(stored_record.sparse_indices) == len(stored_record.sparse_values)
