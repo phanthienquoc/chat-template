@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -89,7 +90,9 @@ class DocumentService:
             required_headers={
                 "Content-Type": request.content_type,
                 "Content-Length": str(request.size_bytes),
-                "x-amz-meta-sha256": request.checksum_sha256.lower(),
+                "x-amz-checksum-sha256": base64.b64encode(
+                    bytes.fromhex(request.checksum_sha256)
+                ).decode("ascii"),
             },
         )
 
