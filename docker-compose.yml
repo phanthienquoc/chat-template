@@ -37,12 +37,35 @@ services:
       - "9001:9001"
     volumes:
       - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio-init:
+    image: minio/mc:RELEASE.2024-12-13T22-19-12Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing local/rag-local
+    environment:
+      MINIO_ROOT_USER: rag-local
+      MINIO_ROOT_PASSWORD: local-rag-secret
+    restart: "no"
 
   elasticmq:
     image: softwaremill/elasticmq-native:1.5.7
     ports:
       - "9324:9324"
       - "9325:9325"
+    volumes:
+      - ./configs/elasticmq.conf:/opt/elasticmq.conf:ro
 
 volumes:
   postgres-data:
