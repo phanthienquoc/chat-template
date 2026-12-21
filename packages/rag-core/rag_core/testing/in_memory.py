@@ -8,7 +8,7 @@ from typing import Any, Sequence
 
 from rag_contracts.events import IngestJob
 from rag_contracts.ports.interfaces import AclSnapshot, ObjectInfo
-from rag_contracts.vector_record import VectorRecord
+from rag_contracts.vector_record import VectorMetadata, VectorRecord
 
 
 class InMemoryCache:
@@ -129,6 +129,25 @@ class InMemoryVectorStore:
             score = effective_alpha * dense_score + (1.0 - effective_alpha) * sparse_score
             matches.append({"id": record.id, "score": score, "metadata": metadata})
         return sorted(matches, key=lambda item: item["score"], reverse=True)[:top_k]
+
+    async def update_metadata(
+        self, namespace: str, ids: Sequence[str], metadata: dict[str, Any]
+    ) -> None:
+        allowed_fields = {
+            "visibility", "owner_id", "allowed_users", "allowed_groups",
+            "classification", "acl_version",
+        }
+        if set(metadata) - allowed_fields:
+            raise ValueError("metadata patch contains unsupported fields")
+        bucket = self.records.get(namespace, {})
+        for record_id in ids:
+            record = bucket.get(record_id)
+            if record is None:
+                continue
+            current = record.metadata.model_dump(mode="python")
+            current.update(metadata)
+            updated = VectorMetadata.model_validate(current)
+            bucket[record_id] = record.model_copy(update={"metadata": updated})
 
     async def delete(self, namespace: str, ids: Sequence[str]) -> None:
         bucket = self.records.get(namespace, {})
