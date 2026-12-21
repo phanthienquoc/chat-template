@@ -1,4 +1,4 @@
-from rag_core.chunking.pdf import PdfBlock, PdfChunker
+from rag_core.chunking.pdf import PdfBlock, PdfChunker, blocks_from_markdown
 
 
 def test_chunker_keeps_markdown_table_atomic():
@@ -25,3 +25,14 @@ def test_chunker_rejects_invalid_configuration():
 
     with pytest.raises(ValueError):
         PdfChunker(min_tokens=10, max_tokens=5)
+
+
+def test_markdown_extraction_preserves_table_as_atomic_block():
+    blocks = blocks_from_markdown(
+        2,
+        "# Revenue\n\nSummary paragraph.\n\n| month | total |\n| --- | --- |\n| Jan | 10 |",
+    )
+    assert blocks[0].section_title == "Revenue"
+    assert not blocks[0].is_table
+    assert blocks[1].is_table
+    assert blocks[1].page_number == 2
