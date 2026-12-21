@@ -40,6 +40,8 @@ async def test_create_upload_scopes_object_key_to_verified_tenant(service):
     result = await service.create_upload(request(), tenant=tenant())
     assert result.object_key.startswith("tenant-a/")
     assert result.object_key.endswith("/report.pdf")
+    assert result.required_headers["Content-Length"] == "1024"
+    assert result.required_headers["Content-Type"] == "application/pdf"
 
 
 @pytest.mark.asyncio
