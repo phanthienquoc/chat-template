@@ -188,6 +188,14 @@ class DocumentService:
         self._principal_groups[(tenant_id, principal_id)] = groups
         self._acl_versions[tenant_id] = self._acl_versions.get(tenant_id, 0) + 1
 
+    async def resolve_acl_async(self, tenant_id: str, principal_id: str) -> AclSnapshot:
+        if self.repository is not None:
+            return AclSnapshot(
+                groups=self._principal_groups.get((tenant_id, principal_id), frozenset()),
+                acl_version=await self.repository.get_acl_version(tenant_id),
+            )
+        return self.resolve_acl(tenant_id, principal_id)
+
     def resolve_acl(self, tenant_id: str, principal_id: str) -> AclSnapshot:
         return AclSnapshot(
             groups=self._principal_groups.get((tenant_id, principal_id), frozenset()),
@@ -224,9 +232,9 @@ class DocumentService:
     async def resolve_ingest_context(
         self, tenant_id: str, document_id: str
     ) -> DocumentIngestContext:
+        """Resolve trusted document metadata and the active index."""
         if self.repository is not None:
             return await self.repository.get_ingest_context(tenant_id, document_id)
-        """Resolve the active index from the tenant's authoritative database row."""
         index_version = (
             await self.tenant_config.get_active_index(tenant_id)
             if self.tenant_config is not None
