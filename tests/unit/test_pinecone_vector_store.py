@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -69,3 +71,57 @@ async def test_pinecone_delete_is_noop_for_empty_ids():
             api_key="secret", index_host="https://index.example", client=client
         )
         await store.delete("tenant-a", [])
+
+
+@pytest.mark.asyncio
+async def test_pinecone_acl_metadata_update_uses_vector_update_endpoint():
+    calls = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        calls.append((request.url.path, payload))
+        assert request.url.path.endswith("/vectors/update")
+        assert payload["namespace"] == "tenant-a"
+        assert payload["setMetadata"]["allowed_users"] == ["user-b"]
+        assert payload["setMetadata"]["acl_version"] == 2
+        return httpx.Response(200, json={})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        store = PineconeVectorStore(
+            api_key="secret", index_host="https://index.example", client=client
+        )
+        await store.update_metadata(
+            "tenant-a",
+            ["chunk-1", "chunk-2"],
+            {"allowed_users": ["user-b"], "acl_version": 2},
+        )
+
+    assert [payload["id"] for _, payload in calls] == ["chunk-1", "chunk-2"]
+
+
+@pytest.mark.asyncio
+async def test_pinecone_acl_metadata_update_rejects_non_acl_fields():
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={}))
+    ) as client:
+        store = PineconeVectorStore(
+            api_key="secret", index_host="https://index.example", client=client
+        )
+        with pytest.raises(ValueError, match="unsupported fields"):
+            await store.update_metadata(
+                "tenant-a", ["chunk-1"], {"tenant_id": "tenant-b"}
+            )
+
+
+@pytest.mark.asyncio
+async def test_pinecone_acl_metadata_update_is_noop_for_empty_ids():
+    def handler(request):
+        raise AssertionError("no request should be made")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        store = PineconeVectorStore(
+            api_key="secret", index_host="https://index.example", client=client
+        )
+        await store.update_metadata(
+            "tenant-a", [], {"allowed_users": ["user-b"], "acl_version": 2}
+        )
