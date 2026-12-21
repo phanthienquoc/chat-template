@@ -83,6 +83,10 @@ class DocumentService:
             upload_url=upload_url,
             object_key=object_key,
             expires_in_seconds=self.upload_ttl_seconds,
+            required_headers={
+                "Content-Type": request.content_type,
+                "Content-Length": str(request.size_bytes),
+            },
         )
 
     async def complete_upload(self, document_id: str, *, tenant: TenantContext) -> IngestJob:
