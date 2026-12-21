@@ -95,7 +95,8 @@ def serialize_csv(
     if len(set(normalized_headers)) != len(normalized_headers):
         raise ValueError("CSV contains duplicate normalized column names")
     source_to_target = {
-        (column.source or name): name for name, column in schema.columns.items()
+        normalize_column_name(column.source or name): name
+        for name, column in schema.columns.items()
     }
     available = set(normalized_headers)
     expected_sources = set(source_to_target)
@@ -105,7 +106,9 @@ def serialize_csv(
     }
     if missing:
         raise ValueError(f"CSV is missing required columns: {', '.join(sorted(missing))}")
-    primary_source = schema.columns[schema.primary_key].source or schema.primary_key
+    primary_source = normalize_column_name(
+        schema.columns[schema.primary_key].source or schema.primary_key
+    )
     if primary_source not in available:
         raise ValueError(f"CSV is missing primary key column: {primary_source}")
 
