@@ -57,3 +57,19 @@ See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §5.
 - The outbound token request must use RFC 8707 resource=QUERY_API_RESOURCE_URL and minimum internal scopes. Never forward the user's MCP bearer token.
 - Task 0.3 remains a true external dependency: operator must verify Cognito resource-indicator/audience behavior; if unsupported, use the documented Keycloak option. Do not silently drop resource.
 - F7.3 is implementation-incomplete; tests remain NOT RUN / DEFERRED. No production OAuth client or secret was provisioned.
+
+
+## Solution Architect review — 2026-12-22 / Review của Solution Architect — 2026-12-22
+
+**F1.3 partial implementation / F1.3 đã có implementation một phần:** Draft PR #22 adds a provider-neutral `ClientCredentialsTokenProvider`, HTTPX token endpoint adapter, RFC 8707 `resource` parameter, normalized scopes, configurable `client_secret_basic`/`client_secret_post`, and expiry-aware cache keyed by resource + scopes. It keeps `QUERY_API_RESOURCE_URL` distinct from inbound `MCP_RESOURCE_URL`. No production issuer/client/secret is provisioned. Unit coverage is authored but NOT RUN / DEFERRED.
+
+PR #22 bổ sung contract `ClientCredentialsTokenProvider`, HTTPX adapter, tham số RFC 8707 `resource`, chuẩn hóa scope, cấu hình hai phương thức client auth và cache theo resource + scope có xét expiry. `QUERY_API_RESOURCE_URL` được tách khỏi `MCP_RESOURCE_URL`. Chưa provision issuer/client/secret production. Test đã viết nhưng NOT RUN / DEFERRED.
+
+**Remaining blockers / Blocker còn lại:**
+1. F7.3 downstream wiring is still absent: query-api and doc-service internal calls must acquire server-owned tokens from this provider and validate the downstream resource audience. Never forward the end-user MCP bearer token.
+2. Task 0.3 remains an operator dependency: verify the selected Cognito authorization server accepts RFC 8707 resource indicators and produces the expected resource/audience. If it does not, follow the documented Keycloak fallback; never silently omit `resource`.
+3. PR #22 is draft, one commit behind master, and currently reports mergeable=false. Refresh the branch from current master and request review after conflict status is understood. Do not merge based solely on authored tests.
+
+**Handoff / Bàn giao:** Implementer 1 owns F7.3 and should continue adapter wiring against the provider-neutral port using fake issuer fixtures. Keep issuer provisioning/configuration separate until task 0.3 is answered. Implementer 2 must consume the same token-provider contract if MCP capability wiring requires downstream auth; do not implement another credential cache.
+
+Validation: NOT RUN / DEFERRED; no CI or workflows were run.
