@@ -49,3 +49,21 @@ Tenant ID không được nhận từ request công khai; internal ACL/ingest-co
 
 ### Ảnh hưởng và hướng xử lý
 Không dùng in-memory repository làm backend bền vững hoặc production. Tiếp tục các tính năng độc lập trong lúc triển khai PostgreSQL repository.
+
+
+## Implementation progress / Tiến độ triển khai (2026-12-22)
+
+### Completed in the feature branch / Đã triển khai trên feature branch
+- Added document-scoped `document_acl.acl_revision` while retaining tenant-scoped `tenants.acl_version`.
+- Added the `outbox_events` table with tenant RLS and a pending-delivery index; ACL mutation, both version increments, and the `document.acl.sync.requested` insert share one PostgreSQL transaction.
+- Added the `DocumentRepository` port and `PostgresDocumentRepository` adapter.
+- Wired production doc-service upload registration to persist document and version rows before returning the upload URL; ingest-context and status reads now use PostgreSQL, with an authoritative access check before status is returned.
+- Added an incremental idempotent migration and PostgreSQL integration-test source.
+
+### Remaining / Còn lại
+- Persist ingest-job registration and complete-upload state with a reliable outbox dispatcher; SQS publication is not yet atomically dispatched from the outbox.
+- Persist/resolve principal group membership for the internal ACL resolver; the current group resolver still has an in-memory compatibility path.
+- Add broader PostgreSQL integration coverage for rollback, tenant isolation and retry/idempotency; run tests and CI only when explicitly authorized.
+- The outbox consumer/dispatcher and ACL metadata-sync worker remain separate follow-up work. Do not mark F2.1 or ACL synchronization fully complete yet.
+
+**Validation:** Tests and CI are NOT RUN / DEFERRED by instruction. Database migration and live PostgreSQL behavior are NOT VERIFIED.
