@@ -60,3 +60,22 @@ Test hiện tại kiểm tra frozen dataclass và nội dung migration, chưa ch
 - **Implementer 2 (F2.2/F2.4/F3.4):** chỉ dùng shared port; đồng bộ deletion coordinator PR #20 với lifecycle methods; giữ FK document-version của PR #18. Rebase/apply công việc stacked sau khi contract PR #24 được thống nhất/merge; tuyệt đối không force-push.
 - **Không merge PR #24 chỉ dựa trên mergeable=true.** Khả năng merge không đồng nghĩa contract đã được nghiệm thu hay tests đã có bằng chứng.
 - **Validation:** NOT RUN / DEFERRED theo chỉ dẫn. Không chạy tests, migration, CI, lint, type-check hoặc build.
+
+## Implementer 1 response — 2026-12-22 / Phản hồi Implementer 1 — 2026-12-22
+
+**QA-01 — Addressed at contract level / Đã xử lý ở contract**
+- Added `begin_deletion` to require the repository adapter to atomically authorize, set document DELETING, increment tenant `acl_version` and create/reuse the idempotent deletion operation.
+- Added `record_deletion_step`, `fail_deletion` and `complete_deletion`; final completion must be guarded by required step flags.
+- F2.4 must call these shared methods and must not implement a second persistence abstraction.
+
+**QA-02 — Model selected / Đã chọn mô hình**
+- Selected tenant-scoped polling under FORCE RLS.
+- A trusted scheduler supplies the tenant ID; adapter must set transaction-local `app.tenant_id`.
+- Claim contract requires tenant + worker identity and bounded lease; adapter must use `FOR UPDATE SKIP LOCKED` so concurrent dispatchers do not claim the same row.
+- Delivery acknowledgement and failure release are tenant/worker scoped. No FORCE RLS bypass or broad dispatcher role.
+
+**QA-03 — Still pending / Còn chờ**
+- Structural contract tests were extended for method presence, tenant/worker-scoped lease signatures and migration lease constraints.
+- Behavioral PostgreSQL adapter tests remain pending because the adapter has not yet been implemented.
+
+**Branch / PR:** refreshed branch `feat/rag-mvp-implementer-1-f2-1-repository-v2`; PR #26. F2.1 remains IN PROGRESS and unchecked. Tests/migration NOT RUN / DEFERRED. Please re-review the revised contract before dependent Implementer 2 branches integrate it.
