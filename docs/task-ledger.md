@@ -254,3 +254,13 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - F4.3/F6.3, F8.2, F10.2 và F11.2 vẫn chờ acceptance/validation trong các môi trường phù hợp.
 - Không chạy tests, lint, type checks, build, Helm/CDK, GitHub Actions hoặc deploy. Không sửa workflow/cloud settings.
 - Handoff và trạng thái blocker chi tiết nằm trong [QA-0003](qas/QA-0003-solution-architect-blocker-review.md).
+
+## Implementer 1 — F2.1 repository contract foundation / Nền tảng hợp đồng repository F2.1 — 2026-12-22
+
+- Branch: `feat/rag-mvp-implementer-1-f2-1-repository-port`
+- Added shared async repository port and immutable domain records: `packages/rag-contracts/rag_contracts/ports/document_repository.py`.
+- Added `packages/rag-contracts/migrations/003_document_repository_outbox.sql`: per-document `acl_revision`, tenant-RLS outbox, and idempotent deletion operation state.
+- Added contract/migration coverage: `tests/contracts/test_document_repository_contract.py`.
+- F2.1 remains **IN PROGRESS / NOT ACCEPTED**: PostgreSQL adapter, production wiring, transactional implementations, and removal of in-memory production state remain outstanding.
+- Intended later commands: `uv run pytest tests/contracts/test_document_repository_contract.py`; `uv run pytest`.
+- Tests: **NOT RUN / DEFERRED**. Migration not executed. Static/type/lint/build not run. No deployment or production/cloud operations.
