@@ -8,6 +8,5 @@ dependencies = ["rag-contracts", "rag-core"]
 rag-contracts = { workspace = true }
 rag-core = { workspace = true }
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+[tool.uv]
+package = false
