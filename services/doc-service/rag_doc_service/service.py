@@ -115,6 +115,25 @@ class DocumentService:
 
     async def complete_upload(self, document_id: str, *, tenant: TenantContext) -> IngestJob:
         record = self.documents.get((tenant.tenant_id, document_id))
+        if record is None and self.repository is not None:
+            persisted = await self.repository.get_document(tenant.tenant_id, document_id)
+            if persisted is not None:
+                record = DocumentRecord(
+                    tenant_id=tenant.tenant_id,
+                    document_id=document_id,
+                    owner_id=str(persisted["owner_id"]),
+                    filename=str(persisted["filename"]),
+                    source_type=SourceType(str(persisted["source_type"])),
+                    object_key=str(persisted["object_key"]),
+                    checksum_sha256=str(persisted["doc_version_hash"]),
+                    size_bytes=int(persisted["size_bytes"]),
+                    status=IngestStatus(str(persisted["status"])),
+                    visibility=str(persisted["visibility"]),
+                    allowed_users=tuple(persisted["allowed_users"]),
+                    allowed_groups=tuple(persisted["allowed_groups"]),
+                    classification=str(persisted["classification"]),
+                )
+                self.documents[(tenant.tenant_id, document_id)] = record
         if record is None:
             raise KeyError("document not found")
         if record.owner_id != tenant.subject:
@@ -175,10 +194,13 @@ class DocumentService:
             acl_version=self._acl_versions.get(tenant_id, 0),
         )
 
-    async def can_access_async(self, tenant_id: str, principal_id: str, document_id: str) -> bool:
+    async def can_access_async(
+        self, tenant_id: str, principal_id: str, document_id: str,
+        groups: tuple[str, ...] = (),
+    ) -> bool:
         if self.repository is not None:
             return await self.repository.can_access(
-                tenant_id, principal_id, document_id
+                tenant_id, principal_id, document_id, groups
             )
         return self.can_access(tenant_id, principal_id, document_id)
 
@@ -239,6 +261,11 @@ class DocumentService:
 
     async def get_status_async(self, document_id: str, *, tenant: TenantContext) -> IngestStatus:
         if self.repository is not None:
+            allowed = await self.repository.can_access(
+                tenant.tenant_id, tenant.subject, document_id, tuple(tenant.groups)
+            )
+            if not allowed:
+                raise KeyError("document not found")
             return IngestStatus(await self.repository.get_status(tenant.tenant_id, document_id))
         return self.get_status(document_id, tenant=tenant)
 
