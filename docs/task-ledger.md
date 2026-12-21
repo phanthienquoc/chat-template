@@ -43,5 +43,5 @@ The approved architecture, interface and infrastructure documents in `docs/exter
 - Exact deferred unit-test command: `uv run pytest services/mcp-server/tests/test_auth.py`. Full later suite: `uv run pytest`.
 - Static checks/build were not run: connected GitHub operations provide repository reads/writes but no checked-out worktree or command runner. No static validation is claimed.
 - Task 1.3 remains blocked on the approved task 0.3 authorization-server/resource-indicator decision; no Client Credentials behavior was guessed or implemented.
-- Task 7.2 remains Implementer 1's next eligible task. No even-numbered task files were changed.
+- Task 7.2 is even-numbered and belongs to Implementer 2; it was not touched. Task 7.3 is odd-numbered but depends on blocked task 1.3, so it remains deferred. Task 9.1 is odd-numbered but depends on unresolved spike 0.5; task 11.1 is an independent odd-numbered candidate for a later run. No even-numbered task files were changed.
 - No PR or merge created; unit tests remain deferred. No deployment, production, cloud or infrastructure resources touched.
