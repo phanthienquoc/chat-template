@@ -11,6 +11,7 @@ This ledger records task-level progress for the parallel implementation. The app
 | 5.1 — Semantic vs analytical router | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Accent-insensitive Vietnamese analytical intent patterns plus English patterns; semantic default. |
 | 5.3 — Grounded generation and citations | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Evidence wrapped as untrusted data; citation output and optional reranking after ACL post-check. |
 | 7.1 — MCP Streamable HTTP OAuth resource boundary | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | FastMCP Streamable HTTP host, JWT/JWKS validation, RFC 9728 metadata and session-manager lifespan. |
+| 7.2 — MCP tools, resources and prompts | Implementer 2 | Capability surface registered; backend integration pending F7.3 | Unit/contract tests authored; NOT RUN / DEFERRED | Four tools, three resource templates, two prompts and `max_chars` bounding are registered; calls fail closed until the separate server-credential adapter is implemented. |
 | 7.3 — Downstream server credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on 1.3 Client Credentials integration; no credentials flow guessed. |
 | 9.1 — CDK network/EKS foundations | Implementer 1 | Blocked / dependency pending | NOT RUN / DEFERRED | Waiting for approved infrastructure spike 0.5; no cloud resources changed. |
 | 8.2 — Anthropic API + Pinecone Inference embedding/rerank preset | Implementer 2 | Adapter hardening and regression coverage expanded | Unit tests authored; NOT RUN / DEFERRED | Factory and provider adapters exist; added sparse vector consistency, finite embedding values, rerank index/score validation, duplicate detection and 429 mapping tests. |
@@ -127,3 +128,15 @@ This ledger records task-level progress for the parallel implementation. The app
 - Cứng hoá rerank response: kiểm tra index thuộc batch, score hữu hạn, không trùng index và không vượt top_n; vẫn hỗ trợ cả `score` và `relevance_score`.
 - Bổ sung tests cho mapping rerank, index sai phạm vi/trùng lặp, batch rỗng và HTTP 429.
 - Tests đã được viết nhưng **NOT RUN / DEFERRED**. Không gọi provider API và không thay đổi tài khoản bên ngoài.
+
+
+## Implementer 2 — F7.2 continuation (2026-12-22)
+
+- Re-inspected current `master` and recent commits before applying changes. Master advanced with Implementer 1 work and other even-task merges (F10.2 and F8.2); preserved all current master source and ledger changes.
+- Registered four tools (`search_pdf_docs`, `query_csv_semantic`, `query_csv_sql`, `list_accessible_sources`), three resource templates (document metadata, PDF page, CSV schema) and two prompts (grounded citations, PDF-vs-CSV reconciliation).
+- All data tools/resources obtain tenant identity only from the verified `TenantContext` attached by the bearer middleware; caller-supplied tenant IDs are not accepted.
+- Added output bounding with `max_chars`, input bounds for `top_k`, filters, document IDs and page numbers, and fail-closed behavior when verified tenant context is missing.
+- Registered an explicit unavailable backend in the host. Actual downstream calls remain disabled until Implementer 1 completes F7.3 server credentials, which is already blocked on F1.3 / ISSUE-0004; no static API key or user-token passthrough was introduced.
+- Added tests for registration counts, tenant propagation, citations, output bounds, resource handlers, prompt content and fail-closed backend behavior. Tests are **NOT RUN / DEFERRED**; no static/type/lint/build checks were run because no checked-out working tree or command runner is available.
+- No odd-numbered task files, workflow files, production/cloud resources or other repositories were changed.
+- F7.2 capability registration is implemented; end-to-end execution remains pending F7.3.
