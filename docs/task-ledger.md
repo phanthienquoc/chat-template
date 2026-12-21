@@ -14,6 +14,7 @@ This ledger records task-level progress for the parallel implementation. The app
 | 7.3 — Downstream server credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on 1.3 Client Credentials integration; no credentials flow guessed. |
 | 9.1 — CDK network/EKS foundations | Implementer 1 | Blocked / dependency pending | NOT RUN / DEFERRED | Waiting for approved infrastructure spike 0.5; no cloud resources changed. |
 | 9.3 — Helm chart for services, Redis and eval CronJob | Implementer 1 | Partial implementation; acceptance pending | Helm lint/template NOT RUN; unit tests NOT RUN / DEFERRED | Chart/templates and staging values added; eval runner image/entrypoint and render validation remain outstanding. |
+| 10.2 — Cross-tenant leak, ACL revoke, cache isolation and SQL AST bypass | Implementer 2 | Security regression coverage expanded | Unit/integration tests authored; NOT RUN / DEFERRED | Added immediate document-access revocation, same-tenant principal cache isolation, dataset allowlist isolation, and SQL AST bypass cases. Existing tenant RLS and retriever post-check tests remain in place. |
 | 11.1 — OTel trace context and audit log | Implementer 1 | Partial implementation | Unit tests authored; NOT RUN / DEFERRED | W3C trace/request context and query audit wired; SDK/exporter and complete MCP/ACL/SQL audit coverage remain open; see ISSUE-0010. |
 | 4.1 — CSV schema normalization and row serialization | Implementer 2 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Added duplicate schema-source detection, strict CSV parsing, required-value validation, duplicate primary-key rejection, extra-cell rejection, UTF-8 handling, finite numeric validation and edge-case tests. |
 
@@ -97,3 +98,16 @@ This ledger records task-level progress for the parallel implementation. The app
 - Added unit and optional PostgreSQL integration coverage for ACL visibility and unsafe registry identifiers. Tests are **NOT RUN / DEFERRED**; static/type/lint/build checks were not run because this session has no checked-out working tree or command runner.
 - No other repository or odd-numbered task paths were changed. No workflow, deployment, cloud, production or cluster operations were performed.
 - F6.3 acceptance remains pending validation in a disposable PostgreSQL environment.
+
+
+## Implementer 2 — F10.2 security regression coverage / Kiểm thử hồi quy bảo mật F10.2 (2026-12-22)
+
+- Rechecked the latest master after the previous PR became unmergeable: master advanced with F6.3 analytics wiring and registry ACL filtering. Reapplied only the F10.2 test additions onto the new master, preserving those changes.
+- Expanded security tests for immediate authoritative ACL revocation, cache isolation between two principals in the same tenant, per-dataset view allowlist isolation, and SQL AST bypass attempts (dangerous functions, lateral table functions, mutating CTEs, `LIMIT ALL`, and multiple statements).
+- Existing retriever tests cover cross-tenant vector isolation and authoritative ACL post-check; PostgreSQL integration tests cover tenant RLS, PII masking, rollback, base-table privilege denial and dataset allowlist isolation.
+- Tests are authored but **NOT RUN / DEFERRED**. No claim of security acceptance or test pass is made. No migrations, Actions, cloud resources, production systems or deployments were changed.
+
+- Đã kiểm tra master mới sau khi PR trước không còn merge được: master đã có F6.3 analytics wiring và lọc ACL trên registry. Đã apply lại riêng các test F10.2 trên master mới, giữ nguyên các thay đổi đó.
+- Mở rộng security tests cho ACL revoke có hiệu lực ngay, cache isolation giữa hai user cùng tenant, giới hạn dataset trên view và các trường hợp thử bypass SQL AST (hàm nguy hiểm, table function lateral, CTE có lệnh ghi, `LIMIT ALL`, nhiều statement).
+- Test retriever hiện có bao phủ cô lập vector cross-tenant và ACL post-check; PostgreSQL integration tests bao phủ tenant RLS, masking PII, rollback, chặn đọc base table và dataset allowlist.
+- Tests đã được viết nhưng **NOT RUN / DEFERRED**. Chưa kết luận security acceptance hay test pass. Không chạy migration, không sửa Actions/cloud/production và không deploy.

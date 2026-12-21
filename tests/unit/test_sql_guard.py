@@ -27,6 +27,12 @@ def test_limit_is_capped():
         "SELECT pg_read_file('/etc/passwd')",
         "SELECT * FROM public.sales",
         "SELECT * FROM sales FOR UPDATE",
+        "SELECT * FROM sales WHERE pg_sleep(10) IS NULL",
+        "SELECT current_setting('app.tenant_id') FROM sales",
+        "SELECT * FROM sales CROSS JOIN LATERAL generate_series(1, 100) AS generated",
+        "WITH removed AS (DELETE FROM sales RETURNING *) SELECT * FROM removed",
+        "SELECT * FROM sales LIMIT ALL",
+        "SELECT * FROM sales; SELECT 1",
     ],
 )
 def test_unsafe_sql_is_rejected(statement):
