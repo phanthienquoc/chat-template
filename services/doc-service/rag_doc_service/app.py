@@ -107,7 +107,7 @@ def create_app(
         tenant_id: str, principal_id: str, request: Request
     ) -> dict[str, object]:
         require_internal(request)
-        snapshot = service.resolve_acl(tenant_id, principal_id)
+        snapshot = await service.resolve_acl_async(tenant_id, principal_id)
         return {"groups": sorted(snapshot.groups), "acl_version": snapshot.acl_version}
 
     @app.get(
