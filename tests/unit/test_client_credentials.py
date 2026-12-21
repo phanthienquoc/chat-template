@@ -32,7 +32,11 @@ async def test_requests_resource_indicator_and_caches_by_resource_and_scopes():
         requests.append(request)
         return httpx.Response(
             200,
-            json={"access_token": f"token-{len(requests)}", "token_type": "Bearer", "expires_in": 120},
+            json={
+                "access_token": f"token-{len(requests)}",
+                "token_type": "Bearer",
+                "expires_in": 120,
+            },
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -95,7 +99,10 @@ async def test_short_lived_tokens_are_not_cached():
 @pytest.mark.asyncio
 async def test_rejects_token_endpoint_authentication_error_without_leaking_response():
     async def handler(request):
-        return httpx.Response(401, json={"error": "invalid_client", "error_description": "secret detail"})
+        return httpx.Response(
+            401,
+            json={"error": "invalid_client", "error_description": "secret detail"},
+        )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         provider = ClientCredentialsTokenProvider(config(), client=client)
