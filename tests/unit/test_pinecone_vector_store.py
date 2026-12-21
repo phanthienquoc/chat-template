@@ -83,7 +83,7 @@ async def test_pinecone_acl_metadata_update_uses_vector_update_endpoint():
         assert request.url.path.endswith("/vectors/update")
         assert payload["namespace"] == "tenant-a"
         assert payload["setMetadata"]["allowed_users"] == ["user-b"]
-        assert payload["setMetadata"]["acl_version"] == 2
+        assert payload["setMetadata"]["acl_revision"] == 2
         return httpx.Response(200, json={})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -93,7 +93,7 @@ async def test_pinecone_acl_metadata_update_uses_vector_update_endpoint():
         await store.update_metadata(
             "tenant-a",
             ["chunk-1", "chunk-2"],
-            {"allowed_users": ["user-b"], "acl_version": 2},
+            {"allowed_users": ["user-b"], "acl_revision": 2},
         )
 
     assert [payload["id"] for _, payload in calls] == ["chunk-1", "chunk-2"]
@@ -123,7 +123,7 @@ async def test_pinecone_acl_metadata_update_is_noop_for_empty_ids():
             api_key="secret", index_host="https://index.example", client=client
         )
         await store.update_metadata(
-            "tenant-a", [], {"allowed_users": ["user-b"], "acl_version": 2}
+            "tenant-a", [], {"allowed_users": ["user-b"], "acl_revision": 2}
         )
 
 
@@ -137,5 +137,5 @@ async def test_pinecone_acl_metadata_update_rejects_boolean_acl_version():
         )
         with pytest.raises(ValueError, match="non-negative integer"):
             await store.update_metadata(
-                "tenant-a", ["chunk-1"], {"acl_version": True}
+                "tenant-a", ["chunk-1"], {"acl_revision": True}
             )
