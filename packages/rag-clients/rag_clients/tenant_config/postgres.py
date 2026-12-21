@@ -19,6 +19,7 @@ class PostgresTenantConfigStore:
         async with await AsyncConnection.connect(self.database_url) as connection:
             async with connection.transaction():
                 await connection.execute("SET TRANSACTION READ ONLY")
+                await connection.execute("SET LOCAL ROLE rag_readonly")
                 await connection.execute(
                     "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
                 )
