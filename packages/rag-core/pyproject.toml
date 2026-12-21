@@ -2,7 +2,13 @@
 name = "rag-core"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["rag-contracts", "httpx>=0.27,<1", "PyJWT[crypto]>=2.9,<3"]
+dependencies = [
+  "rag-contracts",
+  "httpx>=0.27,<1",
+  "PyJWT[crypto]>=2.9,<3",
+  "pypdf>=5,<7",
+  "PyYAML>=6,<7",
+]
 
 [tool.uv.sources]
 rag-contracts = { workspace = true }
