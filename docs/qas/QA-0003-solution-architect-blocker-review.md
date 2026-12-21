@@ -98,3 +98,18 @@ Các việc còn lại là implementation, không phải blocker bên ngoài: F5
 - Không chạy tests, GitHub Actions/CI, lint, type check, build, Helm/CDK validation hoặc deploy theo chỉ thị hiện tại.
 - Giữ trạng thái validation **NOT RUN / DEFERRED**. Test đã viết không đồng nghĩa test đã pass.
 - Không re-enable workflow. Không thay đổi file hoặc setting workflow.
+
+
+## Delta review — PR #24 / Rà soát bổ sung — PR #24 (2026-12-22)
+
+Master advanced to `c1e2a249bfe3e4555a01789623dbd31cb64d021f`. Implementer 1 opened draft PR #24 directly against this master. It introduces the shared async `DocumentRepository` port, immutable records, migration 003 with per-document ACL revision, tenant-RLS outbox and deletion-operation table, plus structural contract/migration tests. This is useful F2.1 foundation progress; it does not complete F2.1 because the PostgreSQL adapter, atomic implementations and production injection remain absent.
+
+A new contract review is recorded in [QA-0004](QA-0004-pr24-repository-contract-review.md): explicit atomic deletion lifecycle/progress methods are missing, and the outbox dispatcher's cross-tenant claim model is underspecified under FORCE RLS. Implementer 1 owns the PR #24 contract fixes and remaining adapter/wiring. Implementer 2 must align PR #20/F2.4 to the shared lifecycle methods and preserve F3.4's document-version FK.
+
+PR #18 remains draft and depends on F2.1; PR #20 remains draft and stacked on PR #18; PR #22 remains draft with F7.3 downstream wiring and task 0.3 operator verification outstanding. No PR was merged in this review.
+
+Master advanced tới `c1e2a249bfe3e4555a01789623dbd31cb64d021f`. Implementer 1 đã mở PR #24 draft trực tiếp từ master này. PR bổ sung shared async `DocumentRepository`, immutable records, migration 003 gồm ACL revision theo document, outbox có tenant RLS và bảng deletion operation, cùng structural contract/migration tests. Đây là tiến triển nền tảng F2.1 nhưng chưa hoàn tất F2.1 vì PostgreSQL adapter, atomic implementations và production injection còn thiếu.
+
+QA mới được ghi tại [QA-0004](QA-0004-pr24-repository-contract-review.md): thiếu method atomic cho deletion lifecycle/progress và chưa rõ mô hình claim outbox cross-tenant dưới FORCE RLS. Implementer 1 xử lý contract PR #24 và adapter/wiring còn lại. Implementer 2 đồng bộ PR #20/F2.4 theo lifecycle methods dùng chung và giữ FK document-version của F3.4.
+
+PR #18 vẫn draft và phụ thuộc F2.1; PR #20 vẫn draft, stacked trên PR #18; PR #22 vẫn draft, còn thiếu F7.3 downstream wiring và operator verification task 0.3. Không merge PR nào trong lượt review.
