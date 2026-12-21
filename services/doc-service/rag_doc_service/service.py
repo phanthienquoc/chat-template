@@ -9,7 +9,9 @@ from uuid import uuid4
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob, IngestStatus, SourceType
 from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest, UploadUrl
-from rag_contracts.ports.interfaces import AclSnapshot, JobQueue, ObjectStore, TenantConfigStore
+from rag_contracts.ports.interfaces import (
+    AclSnapshot, DocumentRepository, JobQueue, ObjectStore, TenantConfigStore,
+)
 
 
 @dataclass(slots=True)
@@ -39,6 +41,7 @@ class DocumentService:
         bucket: str,
         upload_ttl_seconds: int = 900,
         tenant_config: TenantConfigStore | None = None,
+        repository: DocumentRepository | None = None,
     ) -> None:
         if not bucket:
             raise ValueError("bucket is required")
@@ -49,6 +52,7 @@ class DocumentService:
         self.bucket = bucket
         self.upload_ttl_seconds = upload_ttl_seconds
         self.tenant_config = tenant_config
+        self.repository = repository
         self.documents: dict[tuple[str, str], DocumentRecord] = {}
         self._idempotency: dict[str, str] = {}
         self._jobs: dict[str, IngestJob] = {}
@@ -74,6 +78,17 @@ class DocumentService:
             checksum_sha256=request.checksum_sha256.lower(),
             expires_in=self.upload_ttl_seconds,
         )
+        if self.repository is not None:
+            await self.repository.create_document_version(
+                tenant_id=tenant.tenant_id,
+                doc_id=document_id,
+                owner_id=tenant.subject,
+                filename=filename,
+                source_type=source_type.value,
+                object_key=object_key,
+                version_hash=request.checksum_sha256.lower(),
+                size_bytes=request.size_bytes,
+            )
         self.documents[(tenant.tenant_id, document_id)] = DocumentRecord(
             tenant_id=tenant.tenant_id,
             document_id=document_id,
@@ -160,6 +175,13 @@ class DocumentService:
             acl_version=self._acl_versions.get(tenant_id, 0),
         )
 
+    async def can_access_async(self, tenant_id: str, principal_id: str, document_id: str) -> bool:
+        if self.repository is not None:
+            return await self.repository.can_access(
+                tenant_id, principal_id, document_id
+            )
+        return self.can_access(tenant_id, principal_id, document_id)
+
     def can_access(self, tenant_id: str, principal_id: str, document_id: str) -> bool:
         record = self.documents.get((tenant_id, document_id))
         if record is None or record.status in {
@@ -180,6 +202,8 @@ class DocumentService:
     async def resolve_ingest_context(
         self, tenant_id: str, document_id: str
     ) -> DocumentIngestContext:
+        if self.repository is not None:
+            return await self.repository.get_ingest_context(tenant_id, document_id)
         """Resolve the active index from the tenant's authoritative database row."""
         index_version = (
             await self.tenant_config.get_active_index(tenant_id)
@@ -212,6 +236,28 @@ class DocumentService:
             classification=record.classification,
             index_version=index_version,
         )
+
+    async def get_status_async(self, document_id: str, *, tenant: TenantContext) -> IngestStatus:
+        if self.repository is not None:
+            return IngestStatus(await self.repository.get_status(tenant.tenant_id, document_id))
+        return self.get_status(document_id, tenant=tenant)
+
+    async def update_acl_async(
+        self, document_id: str, update: AclUpdate, *, tenant: TenantContext
+    ) -> tuple[int, int]:
+        if self.repository is not None:
+            return await self.repository.update_acl(
+                tenant_id=tenant.tenant_id,
+                doc_id=document_id,
+                principal_id=tenant.subject,
+                is_admin="rag:admin" in tenant.scopes,
+                visibility=update.visibility,
+                allowed_users=update.allowed_users,
+                allowed_groups=update.allowed_groups,
+                classification=update.classification,
+            )
+        version = self.update_acl(document_id, update, tenant=tenant)
+        return version, version
 
     def get_status(self, document_id: str, *, tenant: TenantContext) -> IngestStatus:
         record = self.documents.get((tenant.tenant_id, document_id))
