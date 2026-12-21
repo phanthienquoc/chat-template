@@ -18,6 +18,7 @@ class RagRetriever:
         acl_resolver: AclResolver,
         reranker: RerankProvider | None = None,
         active_index: str = "v1",
+        sparse_encoder: HashingSparseEncoder | None = None,
         candidate_multiplier: int = 4,
     ) -> None:
         if candidate_multiplier < 1:
@@ -29,6 +30,7 @@ class RagRetriever:
         self.acl_resolver = acl_resolver
         self.reranker = reranker
         self.active_index = active_index
+        self.sparse_encoder = sparse_encoder or HashingSparseEncoder()
         self.candidate_multiplier = candidate_multiplier
 
     async def retrieve(
