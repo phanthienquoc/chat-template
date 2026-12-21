@@ -49,9 +49,9 @@ make typecheck
 After the required OAuth, storage, queue, Pinecone and provider settings are configured:
 
 ```bash
-uv run uvicorn rag_doc_service.main:app --host 0.0.0.0 --port 8001
-uv run uvicorn rag_query_api.main:app --host 0.0.0.0 --port 8002
-uv run python -m rag_ingest_worker.main
+uv run --all-packages uvicorn rag_doc_service.main:app --host 0.0.0.0 --port 8001
+uv run --all-packages uvicorn rag_query_api.main:app --host 0.0.0.0 --port 8002
+uv run --all-packages python -m rag_ingest_worker.main
 ```
 
 Run commands from the repository root. The services use the workspace packages through uv.
