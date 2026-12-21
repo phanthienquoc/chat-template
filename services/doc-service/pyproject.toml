@@ -1,0 +1,25 @@
+[project]
+name = "rag-doc-service"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "rag-contracts",
+  "rag-core",
+  "rag-clients",
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.32,<1",
+  "httpx>=0.27,<1",
+  "boto3>=1.35,<2",
+]
+
+[tool.uv.sources]
+rag-contracts = { workspace = true }
+rag-core = { workspace = true }
+rag-clients = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["rag_doc_service"]

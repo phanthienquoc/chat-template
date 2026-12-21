@@ -1,0 +1,40 @@
+[tool.uv.workspace]
+members = [
+  "packages/rag-contracts",
+  "packages/rag-core",
+  "packages/rag-clients",
+  "services/doc-service",
+  "services/query-api",
+  "services/ingest-worker",
+  "services/mcp-server",
+  "jobs/eval-runner",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3,<9",
+  "pytest-asyncio>=0.24,<1",
+  "ruff>=0.7,<1",
+  "mypy>=1.13,<2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = [
+  "packages/rag-contracts",
+  "packages/rag-core",
+  "packages/rag-clients",
+]

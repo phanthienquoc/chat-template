@@ -1,0 +1,120 @@
+import httpx
+import pytest
+
+from rag_contracts.ports.errors import ProviderRateLimited
+from rag_clients.providers.anthropic import AnthropicLlmProvider
+from rag_clients.providers.cohere import CohereRerankProvider
+from rag_clients.providers.openai import OpenAIEmbeddingProvider, OpenAILlmProvider
+from rag_clients.providers.pinecone_inference import PineconeInferenceEmbeddingProvider
+
+
+@pytest.mark.asyncio
+async def test_openai_llm_maps_response_and_usage():
+    def handler(request):
+        assert request.headers["Authorization"] == "Bearer test-key"
+        body = __import__("json").loads(request.content)
+        assert body["messages"][0]["role"] == "system"
+        return httpx.Response(
+            200,
+            json={
+                "model": "gpt-test",
+                "choices": [{"message": {"content": "answer"}}],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 7},
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAILlmProvider(api_key="test-key", model="gpt-test", client=client)
+        result = await provider.generate("question", system_prompt="system")
+    assert result.text == "answer"
+    assert result.input_tokens == 12
+    assert result.output_tokens == 7
+
+
+@pytest.mark.asyncio
+async def test_openai_embedding_checks_dimension():
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={"data": [{"index": 0, "embedding": [0.1, 0.2]}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAIEmbeddingProvider(
+            api_key="test-key", model="embed-test", dimension=3, client=client
+        )
+        with pytest.raises(ValueError, match="dimension"):
+            await provider.embed(["hello"])
+
+
+@pytest.mark.asyncio
+async def test_anthropic_provider_maps_text_and_usage():
+    def handler(request):
+        assert request.headers["anthropic-version"] == "2023-06-01"
+        return httpx.Response(
+            200,
+            json={
+                "model": "claude-test",
+                "content": [{"type": "text", "text": "hello"}],
+                "usage": {"input_tokens": 4, "output_tokens": 5},
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = AnthropicLlmProvider(api_key="secret", model="claude-test", client=client)
+        result = await provider.generate("prompt")
+    assert result.text == "hello"
+    assert result.input_tokens == 4
+
+
+@pytest.mark.asyncio
+async def test_cohere_rerank_maps_indices_and_scores():
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={"results": [{"index": 1, "relevance_score": 0.95}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = CohereRerankProvider(api_key="secret", model="rerank-test", client=client)
+        result = await provider.rerank("query", ["a", "b"], top_n=1)
+    assert result[0].index == 1
+    assert result[0].score == 0.95
+
+
+@pytest.mark.asyncio
+async def test_pinecone_embedding_uses_query_or_passage_mode():
+    def handler(request):
+        import json
+
+        body = json.loads(request.content)
+        assert body["parameters"]["input_type"] == "passage"
+        return httpx.Response(
+            200,
+            json={
+                "data": [{
+                    "values": [0.1, 0.2],
+                    "sparse_values": {"indices": [2, 8], "values": [0.4, 0.7]},
+                }]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = PineconeInferenceEmbeddingProvider(
+            api_key="secret", model="embed-test", dimension=2, client=client
+        )
+        result = await provider.embed(["passage"], input_type="passage")
+    assert result[0].values == (0.1, 0.2)
+    assert result[0].sparse_indices == (2, 8)
+    assert result[0].sparse_values == (0.4, 0.7)
+
+
+@pytest.mark.asyncio
+async def test_provider_429_is_normalized():
+    async def handler(request):
+        return httpx.Response(429, json={"error": "rate limited"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAILlmProvider(api_key="secret", model="gpt-test", client=client)
+        with pytest.raises(ProviderRateLimited):
+            await provider.generate("prompt")

@@ -1,0 +1,57 @@
+"""Environment configuration with validation at the process boundary."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_env: Literal["local", "test", "stg", "prod"] = "local"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    llm_provider: Literal["bedrock", "anthropic", "openai"] = "bedrock"
+    llm_model_id: str = "anthropic.claude-3-5-sonnet"
+    embedding_provider: Literal["bedrock", "pinecone", "openai"] = "bedrock"
+    embedding_model_id: str = "amazon.titan-embed-text-v2:0"
+    embedding_dimension: int = Field(default=1024, ge=1, le=8192)
+    rerank_provider: Literal["bedrock", "pinecone", "cohere"] = "bedrock"
+    rerank_model_id: str = "cohere.rerank-v3-5:0"
+    ocr_provider: Literal["textract"] = "textract"
+    pinecone_api_key: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
+    cohere_api_key: SecretStr | None = None
+    database_url: str | None = None
+    aws_region: str = "ap-southeast-1"
+    upload_bucket: str | None = None
+    ingest_queue_url: str | None = None
+    s3_endpoint_url: str | None = None
+    sqs_endpoint_url: str | None = None
+    redis_url: str = "redis://localhost:6379/0"
+    doc_service_url: str = "http://localhost:8001"
+    internal_service_token: SecretStr | None = None
+    pinecone_index_host: str | None = None
+    oauth_issuer: str | None = None
+    oauth_jwks_url: str | None = None
+    query_api_audience: str | None = None
+    mcp_resource_url: str | None = None
+    acl_cache_ttl_seconds: int = Field(default=30, ge=1, le=30)
+    query_cache_ttl_seconds: int = Field(default=300, ge=0, le=3600)
+    active_index_ttl_seconds: int = Field(default=10, ge=1, le=60)
+    active_index: str = "v1"
+    otel_exporter_otlp_endpoint: str | None = None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

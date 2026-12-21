@@ -1,0 +1,11 @@
+[project]
+name = "rag-eval-runner"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["rag-contracts"]
+
+[tool.uv.sources]
+rag-contracts = { workspace = true }
+
+[tool.uv]
+package = false

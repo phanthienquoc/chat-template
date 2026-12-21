@@ -1,0 +1,11 @@
+[project]
+name = "rag-mcp-server"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["rag-contracts", "fastapi>=0.115,<1", "mcp>=1.12,<2"]
+
+[tool.uv.sources]
+rag-contracts = { workspace = true }
+
+[tool.uv]
+package = false
