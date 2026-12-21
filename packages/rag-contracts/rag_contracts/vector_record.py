@@ -24,7 +24,7 @@ class VectorMetadata(ContractModel):
     allowed_users: tuple[str, ...] = ()
     allowed_groups: tuple[str, ...] = ()
     classification: str = "internal"
-    acl_version: int = Field(default=0, ge=0)
+    acl_revision: int = Field(default=0, ge=0)
     page: int | None = Field(default=None, ge=1)
     row_id: str | None = None
     dataset: str | None = None
