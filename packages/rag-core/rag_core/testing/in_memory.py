@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections import deque
 from typing import Any, Sequence
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob
-from rag_contracts.ports.interfaces import AclSnapshot, Embedding, OcrPage
+from rag_contracts.ports.interfaces import AclSnapshot, Embedding, ObjectInfo, OcrPage
 from rag_contracts.vector_record import VectorRecord
 
 
@@ -130,13 +131,26 @@ class InMemoryObjectStore:
         self.objects: dict[str, bytes] = {}
 
     async def create_upload_url(
-        self, key: str, *, content_type: str, content_length: int, expires_in: int = 900
+        self, key: str, *, content_type: str, content_length: int,
+        checksum_sha256: str, expires_in: int = 900,
     ) -> str:
         if content_length < 1:
             raise ValueError("content_length must be positive")
         if expires_in < 1 or expires_in > 3600:
             raise ValueError("expires_in must be between 1 and 3600")
-        return f"https://objects.invalid/upload/{key}?content_type={content_type}&content_length={content_length}"
+        if len(checksum_sha256) != 64:
+            raise ValueError("checksum_sha256 must be a SHA-256 hex digest")
+        return (
+            f"https://objects.invalid/upload/{key}?content_type={content_type}"
+            f"&content_length={content_length}&sha256={checksum_sha256}"
+        )
+
+    async def head(self, key: str) -> ObjectInfo:
+        content = self.objects[key]
+        return ObjectInfo(
+            size_bytes=len(content),
+            checksum_sha256=hashlib.sha256(content).hexdigest(),
+        )
 
     async def get(self, key: str) -> bytes:
         return self.objects[key]
