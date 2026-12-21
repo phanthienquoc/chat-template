@@ -33,3 +33,16 @@ The repository currently contains the six source documents under `docs/external/
 - Do not modify `platform-infra` issue #2041; it is reference context only.
 - Do not stop the existing implementation schedules because of this issue.
 - Record additional implementation blockers as separate Markdown issue files under `docs/issues/` and continue independent work.
+
+
+## Update — GitHub Actions CI added (2026-12-21)
+
+Added `.github/workflows/unit-tests.yml` with separate Python and infrastructure jobs plus a required aggregate gate. The workflow runs on pushes to the working branch patterns, pull requests targeting `main`/`master`, and manual dispatch.
+
+Added root `package.json` scripts:
+- `test:unit`: full Python pytest suite via uv
+- `test:unit:infra`: CDK infrastructure unit suite
+- `test:unit:all`: both suites
+- `lint`, `typecheck`, and `validate`
+
+**Remaining blocker:** the repo still has no `pyproject.toml`, `uv.lock`, `infra/package.json`, or `infra/package-lock.json`. The workflow therefore intentionally fails fast with a clear message until those manifests are authored. No test result is claimed by this commit. The workflow uses GitHub Actions runners to provide the missing execution environment; no cloud resources are provisioned or deployed.
