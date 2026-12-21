@@ -90,6 +90,7 @@ class RagIngestProcessor:
             raise ValueError("IngestJob version hash does not match the trusted document record")
         content = await self.object_store.get(object_key)
 
+        rows: list[tuple[int, int, str | None, str | None, str]]
         if job.source_type is SourceType.PDF:
             blocks = self.pdf_extractor(content)
             if not blocks:
