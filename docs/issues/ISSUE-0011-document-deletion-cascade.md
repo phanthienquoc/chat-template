@@ -55,3 +55,13 @@
 F2.4 remains blocked until the durable document repository and chunk-manifest write path are implemented. Continue independent tasks; do not substitute an in-memory-only cascade for the required durable workflow.
 
 F2.4 tiếp tục ở trạng thái blocked cho đến khi có document repository bền vững và đường ghi chunk manifest. Tiếp tục các task độc lập; không thay bằng cascade chỉ chạy trong memory.
+
+## Architecture handoff — 2026-12-22 / Bàn giao kiến trúc — 2026-12-22
+
+See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §§2–4.
+
+- **Implementer 2 owns F2.4**, but the task has two explicit prerequisites: Implementer 1 must land F2.1 durable document/version/ACL/job repository; Implementer 2 must land F3.4 durable chunk-manifest persistence before document status becomes INDEXED.
+- Implementer 2 can proceed now with coordinator/state-machine logic against the shared repository interface and fake adapters. Do not duplicate the F2.1 repository and do not implement a partial S3-only delete.
+- First transaction: authorize, set DELETING, increment tenant acl_version and persist deletion operation. Then delete vectors by manifest IDs, delete CSV dataset objects/registry by server-generated identifiers, delete exact S3 object/version, and set DELETED only after every required step succeeds.
+- Keep manifest and per-step progress on failure; retries must be idempotent. Missing manifest fails closed and requires reconciliation.
+- F2.4 remains blocked for end-to-end acceptance until F2.1 + F3.4 are merged. Independent even tasks remain unblocked.
