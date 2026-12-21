@@ -129,6 +129,59 @@ class PineconeVectorStore:
             for match in matches
         ]
 
+    async def update_metadata(
+        self, namespace: str, ids: Sequence[str], metadata: dict[str, Any]
+    ) -> None:
+        """Patch allowlisted ACL metadata for known chunk IDs."""
+        if not namespace:
+            raise ValueError("namespace is required")
+        if not ids:
+            return
+        if not metadata:
+            raise ValueError("metadata patch must not be empty")
+        allowed_fields = {
+            "visibility", "owner_id", "allowed_users", "allowed_groups",
+            "classification", "acl_version",
+        }
+        unknown_fields = set(metadata) - allowed_fields
+        if unknown_fields:
+            raise ValueError(
+                f"metadata patch contains unsupported fields: {', '.join(sorted(unknown_fields))}"
+            )
+        if "acl_version" in metadata and (
+            not isinstance(metadata["acl_version"], int) or metadata["acl_version"] < 0
+        ):
+            raise ValueError("acl_version must be a non-negative integer")
+        for field in ("allowed_users", "allowed_groups"):
+            if field in metadata and (
+                not isinstance(metadata[field], (list, tuple))
+                or any(not isinstance(item, str) or not item for item in metadata[field])
+            ):
+                raise ValueError(f"{field} must contain non-empty strings")
+        if "visibility" in metadata and metadata["visibility"] not in {
+            "private", "group", "org_public"
+        }:
+            raise ValueError("visibility is invalid")
+
+        # Pinecone's update endpoint accepts one vector ID per request.
+        # Keep updates ordered; the calling job owns retries and idempotency.
+        for vector_id in ids:
+            if not vector_id:
+                raise ValueError("vector IDs must not be empty")
+            try:
+                response = await self.client.post(
+                    f"{self.base_url}/vectors/update",
+                    headers=self._headers,
+                    json={
+                        "id": vector_id,
+                        "namespace": namespace,
+                        "setMetadata": metadata,
+                    },
+                )
+            except httpx.HTTPError as exc:
+                raise map_transport_error(exc) from exc
+            raise_provider_error(response)
+
     async def delete(self, namespace: str, ids: Sequence[str]) -> None:
         if not namespace:
             raise ValueError("namespace is required")
