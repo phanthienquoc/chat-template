@@ -5,7 +5,10 @@ from rag_contracts.ports.errors import ProviderRateLimited
 from rag_clients.providers.anthropic import AnthropicLlmProvider
 from rag_clients.providers.cohere import CohereRerankProvider
 from rag_clients.providers.openai import OpenAIEmbeddingProvider, OpenAILlmProvider
-from rag_clients.providers.pinecone_inference import PineconeInferenceEmbeddingProvider
+from rag_clients.providers.pinecone_inference import (
+    PineconeInferenceEmbeddingProvider,
+    PineconeInferenceRerankProvider,
+)
 
 
 @pytest.mark.asyncio
@@ -118,3 +121,66 @@ async def test_provider_429_is_normalized():
         provider = OpenAILlmProvider(api_key="secret", model="gpt-test", client=client)
         with pytest.raises(ProviderRateLimited):
             await provider.generate("prompt")
+
+
+@pytest.mark.asyncio
+async def test_pinecone_rerank_maps_ordered_indices_and_scores():
+    def handler(request):
+        assert request.url.path == "/rerank"
+        assert request.headers["X-Pinecone-API-Version"] == "2025-01"
+        return httpx.Response(
+            200,
+            json={"data": [{"index": 1, "score": 0.98}, {"index": 0, "score": 0.72}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = PineconeInferenceRerankProvider(
+            api_key="secret", model="rerank-test", client=client
+        )
+        result = await provider.rerank("revenue", ["first", "second"], top_n=2)
+
+    assert [(item.index, item.score) for item in result] == [(1, 0.98), (0, 0.72)]
+
+
+@pytest.mark.asyncio
+async def test_pinecone_rerank_rejects_out_of_range_and_duplicate_indices():
+    async def out_of_range(request):
+        return httpx.Response(200, json={"data": [{"index": 2, "score": 0.9}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(out_of_range)) as client:
+        provider = PineconeInferenceRerankProvider(
+            api_key="secret", model="rerank-test", client=client
+        )
+        with pytest.raises(ValueError, match="outside"):
+            await provider.rerank("q", ["only-one"], top_n=1)
+
+    async def duplicate(request):
+        return httpx.Response(
+            200,
+            json={"data": [{"index": 0, "score": 0.9}, {"index": 0, "score": 0.8}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(duplicate)) as client:
+        provider = PineconeInferenceRerankProvider(
+            api_key="secret", model="rerank-test", client=client
+        )
+        with pytest.raises(ValueError, match="duplicate"):
+            await provider.rerank("q", ["only-one"], top_n=1)
+
+
+@pytest.mark.asyncio
+async def test_pinecone_rerank_maps_rate_limit_and_skips_empty_batches():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(429, json={"error": "rate limited"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = PineconeInferenceRerankProvider(
+            api_key="secret", model="rerank-test", client=client
+        )
+        assert await provider.rerank("q", [], top_n=1) == []
+        assert calls == []
+        with pytest.raises(ProviderRateLimited):
+            await provider.rerank("q", ["doc"], top_n=1)
