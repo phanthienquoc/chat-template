@@ -20,6 +20,7 @@ class DocumentRecord:
     source_type: SourceType
     object_key: str
     checksum_sha256: str
+    size_bytes: int
     status: IngestStatus = IngestStatus.UPLOADED
     event_id: str | None = None
     visibility: str = "private"
@@ -67,6 +68,7 @@ class DocumentService:
             object_key,
             content_type=request.content_type,
             content_length=request.size_bytes,
+            checksum_sha256=request.checksum_sha256.lower(),
             expires_in=self.upload_ttl_seconds,
         )
         self.documents[(tenant.tenant_id, document_id)] = DocumentRecord(
@@ -77,6 +79,7 @@ class DocumentService:
             source_type=source_type,
             object_key=object_key,
             checksum_sha256=request.checksum_sha256.lower(),
+            size_bytes=request.size_bytes,
         )
         return UploadUrl(
             document_id=document_id,
@@ -86,6 +89,7 @@ class DocumentService:
             required_headers={
                 "Content-Type": request.content_type,
                 "Content-Length": str(request.size_bytes),
+                "x-amz-meta-sha256": request.checksum_sha256.lower(),
             },
         )
 
@@ -97,6 +101,11 @@ class DocumentService:
             raise PermissionError("only the document owner can complete this upload")
         if record.event_id:
             return self._jobs[record.event_id]
+        object_info = await self.object_store.head(record.object_key)
+        if object_info.size_bytes != record.size_bytes:
+            raise ValueError("uploaded object size does not match the declared size")
+        if object_info.checksum_sha256 != record.checksum_sha256:
+            raise ValueError("uploaded object checksum does not match the declared SHA-256")
         version_hash = record.checksum_sha256
         idempotency_key = f"{tenant.tenant_id}:{document_id}:{version_hash}:v1"
         event_id = f"evt_{uuid4().hex}"
