@@ -10,6 +10,7 @@ from rag_core.auth.acl_resolver import DocServiceAclResolver
 from rag_core.auth.fastapi import tenant_dependency
 from rag_core.auth.jwt_verifier import JwtVerifier
 from rag_core.retrieval.retriever import RagRetriever
+from rag_clients.cache.redis import RedisCache
 from rag_clients.providers.factory import create_provider_bundle
 from rag_clients.vector_store.pinecone import PineconeVectorStore
 from rag_query_api.app import create_app
@@ -37,10 +38,11 @@ def build_app() -> FastAPI:
         index_host=settings.pinecone_index_host or "",
         client=http_client,
     )
+    acl_cache = RedisCache.from_url(settings.redis_url)
     acl_resolver = DocServiceAclResolver(
         base_url=settings.doc_service_url,
         service_token=settings.internal_service_token.get_secret_value(),
-        cache=_build_acl_cache(settings.redis_url),
+        cache=acl_cache,
         http_client=http_client,
         ttl_seconds=settings.acl_cache_ttl_seconds,
     )
@@ -53,7 +55,7 @@ def build_app() -> FastAPI:
     query_service = RagQueryService(
         retriever=retriever,
         llm=providers.llm,
-        active_index="v1",
+        active_index=settings.active_index,
     )
     verifier = JwtVerifier(
         issuer=settings.oauth_issuer or "",
@@ -62,13 +64,8 @@ def build_app() -> FastAPI:
     )
     app = create_app(query_service, tenant_dependency(verifier))
     app.add_event_handler("shutdown", http_client.aclose)
+    app.add_event_handler("shutdown", acl_cache.close)
     return app
-
-
-def _build_acl_cache(redis_url: str):
-    from rag_clients.cache.redis import RedisCache
-
-    return RedisCache.from_url(redis_url)
 
 
 app = build_app()
