@@ -5,7 +5,7 @@ This ledger records task-level progress for the parallel implementation. The app
 | Task | Owner | Implementation status | Validation status | Notes |
 |---|---|---|---|---|
 | 1.1 — JWT/JWKS middleware and TenantContext | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | RS256/JWKS validation, scope checks and authoritative TenantContext; validation remains deferred. |
-| 1.3 — Internal Client Credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on authorization-server and RFC 8707/resource-indicator decision; see ISSUE-0004. |
+| 1.3 — Internal Client Credentials | Implementer 1 | Provider-neutral port/client implemented; downstream wiring pending F7.3 and issuer verification | Unit tests authored; NOT RUN / DEFERRED | RFC 8707 resource parameter, configurable client auth, expiry-aware cache and separate QUERY_API_RESOURCE_URL added; see ISSUE-0004. |
 | 2.4 — Document deletion cascade (Pinecone manifest, Postgres, S3) | Implementer 2 | Blocked / prerequisites missing | NOT RUN / DEFERRED | Document records are in-memory and ingest chunk IDs are not persisted to `chunk_manifest`; safe cascade cannot be implemented yet. See [ISSUE-0011](issues/ISSUE-0011-document-deletion-cascade.md) and ISSUE-0002. |
 | 3.2 — PDF text-layer + OCR parser | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Text-layer extraction, OCR fallback for scanned pages, mixed-PDF handling and page metadata. |
 | 3.3 — Structure-aware PDF chunker | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Preserves table blocks and numbered sections; configurable 400–800 token target and 12.5% overlap. |
@@ -225,3 +225,16 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - Implementation quota F11.2 đã có trên master; branch Implementer 2 cũ đang behind 2 commit và không có commit riêng. Không tiếp tục F11.2 trên branch cũ.
 - Branch mới nhất của Implementer 1 đang behind master 23 commit và không có commit riêng. Branch PDF parser cũ vẫn diverged (ahead 61 / behind 37); chỉ apply lại các thay đổi task lẻ còn thiếu đã xác minh trên branch mới từ master hiện tại.
 - Validation F11.2 vẫn pending: unit tests và disposable Redis integration tests vẫn NOT RUN / DEFERRED.
+
+
+## Implementer 1 — F1.3 Client Credentials provider / Provider Client Credentials — 2026-12-22
+
+- Re-read `docs/qas/*` on latest master before implementation. QA-0001 is answered and binding for ACL semantics; QA-0002 contains Solution Architect changes requested for Implementer 2 F3.4 and was not applied to this task. No unresolved Q&A decision blocks the provider-neutral F1.3 seam.
+- Re-read the approved plan, architecture document, ADR-0001 §5, ISSUE-0004, current MCP entrypoint, settings, contracts and provider package. ADR-0001 explicitly permits the generic provider implementation while task 0.3 (Cognito RFC 8707 compatibility) remains an operator verification.
+- Added `ClientCredentialsTokenProvider` port and HTTPX implementation. The request sends `grant_type=client_credentials`, RFC 8707 `resource`, and normalized minimum scopes; supports configured `client_secret_basic` / `client_secret_post`; caches by resource + scopes using monotonic expiry with safety skew; maps endpoint transport/server failures without echoing secrets or response descriptions.
+- Added server-owned OAuth client settings and separate `QUERY_API_RESOURCE_URL`; retained existing `MCP_RESOURCE_URL` for inbound user-token audience. Added `.env.example` placeholders only; no real credential or OAuth client was provisioned.
+- Added `tests/unit/test_client_credentials.py` covering resource indicator, scope normalization, cache key isolation, both client-auth methods, short token lifetime, endpoint errors and invalid inputs.
+- F1.3 is **partial implementation**: provider contract/client/config are present; wiring into query-api/doc-service downstream calls remains F7.3 and is not claimed complete. Task 0.3 issuer behavior is still external and must be verified before selecting/configuring the actual issuer.
+- Unit tests: **NOT RUN / DEFERRED**. Command to run later: `uv run pytest tests/unit/test_client_credentials.py`. Full unit suite: `uv run pytest`. No static/type/lint/build validation was run because this session has no command-capable checkout.
+- No workflow definitions, production/cloud resources, deployments or other repositories were changed. GitHub Actions administrative state remains unverified through the available GitHub interface; do not claim Actions disabled.
+- Branch: `feat/rag-mvp-implementer-1-f1-3-client-credentials`. PR remains draft and unmerged pending review, tests and F7.3 integration.
