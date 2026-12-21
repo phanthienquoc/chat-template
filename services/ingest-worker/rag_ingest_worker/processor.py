@@ -1,0 +1,153 @@
+"""PDF and CSV ingestion pipeline from object storage to vector index."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Literal
+from urllib.parse import urlparse
+
+from rag_contracts.events import IngestJob, SourceType
+from rag_contracts.ports.interfaces import EmbeddingProvider, ObjectStore, OcrProvider, VectorStore
+from rag_contracts.vector_record import VectorMetadata, VectorRecord
+from rag_core.chunking.csv import CsvSchema, serialize_csv
+from rag_core.chunking.pdf import PdfBlock, PdfChunker, extract_pdf_blocks
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentIngestContext:
+    filename: str
+    owner_id: str
+    visibility: Literal["private", "group", "org_public"] = "private"
+    allowed_users: tuple[str, ...] = ()
+    allowed_groups: tuple[str, ...] = ()
+    classification: str = "internal"
+    index_version: str = "v1"
+    csv_schema: CsvSchema | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class IngestResult:
+    tenant_id: str
+    doc_id: str
+    index_version: str
+    chunk_ids: tuple[str, ...]
+
+
+class RagIngestProcessor:
+    def __init__(
+        self,
+        *,
+        object_store: ObjectStore,
+        embeddings: EmbeddingProvider,
+        vector_store: VectorStore,
+        ocr: OcrProvider | None = None,
+        pdf_chunker: PdfChunker | None = None,
+        pdf_extractor: Callable[[bytes], list[PdfBlock]] = extract_pdf_blocks,
+        embedding_batch_size: int = 64,
+    ) -> None:
+        if not 1 <= embedding_batch_size <= 256:
+            raise ValueError("embedding_batch_size must be between 1 and 256")
+        self.object_store = object_store
+        self.embeddings = embeddings
+        self.vector_store = vector_store
+        self.ocr = ocr
+        self.pdf_chunker = pdf_chunker or PdfChunker()
+        self.pdf_extractor = pdf_extractor
+        self.embedding_batch_size = embedding_batch_size
+
+    async def process(
+        self, job: IngestJob, *, context: DocumentIngestContext
+    ) -> IngestResult:
+        if not context.owner_id or not context.filename or not context.index_version:
+            raise ValueError("owner_id, filename and index_version are required")
+        parsed = urlparse(job.s3_uri)
+        if parsed.scheme != "s3" or not parsed.netloc or not parsed.path:
+            raise ValueError("IngestJob must contain a valid s3:// URI")
+        object_key = parsed.path.lstrip("/")
+        content = await self.object_store.get(object_key)
+
+        if job.source_type is SourceType.PDF:
+            blocks = self.pdf_extractor(content)
+            if not blocks:
+                if self.ocr is None:
+                    raise ValueError("PDF has no text layer and no OCR provider is configured")
+                pages = await self.ocr.extract(content, content_type="application/pdf")
+                blocks = [
+                    PdfBlock(page_number=page.page_number, text=page.markdown)
+                    for page in pages
+                    if page.markdown.strip()
+                ]
+            chunks = self.pdf_chunker.chunk(blocks)
+            rows = [
+                (
+                    chunk.page_number,
+                    chunk.chunk_index,
+                    None,
+                    None,
+                    chunk.content,
+                )
+                for chunk in chunks
+            ]
+        elif job.source_type is SourceType.CSV:
+            if context.csv_schema is None:
+                raise ValueError("CSV ingestion requires a validated CsvSchema")
+            documents = serialize_csv(content, context.csv_schema, exclude_pii=True)
+            rows = [
+                (1, index, document.row_id, document.metadata["dataset"], document.text)
+                for index, document in enumerate(documents)
+            ]
+        else:
+            raise ValueError(f"unsupported source type: {job.source_type}")
+
+        if not rows:
+            raise ValueError("document produced no indexable chunks")
+        records: list[VectorRecord] = []
+        for start in range(0, len(rows), self.embedding_batch_size):
+            batch = rows[start : start + self.embedding_batch_size]
+            vectors = await self.embeddings.embed(
+                [item[4] for item in batch],
+                input_type="passage",
+            )
+            if len(vectors) != len(batch):
+                raise RuntimeError("embedding provider returned an unexpected vector count")
+            for item, vector in zip(batch, vectors, strict=True):
+                page_number, chunk_index, row_id, dataset, text = item
+                record_id = VectorRecord.build_id(
+                    job.doc_id,
+                    job.idempotency_key.split(":")[-2],
+                    page_number,
+                    chunk_index,
+                )
+                metadata = VectorMetadata(
+                    tenant_id=job.tenant_id,
+                    doc_id=job.doc_id,
+                    doc_version_hash=job.idempotency_key.split(":")[-2],
+                    source_type=job.source_type.value,
+                    index_version=context.index_version,
+                    visibility=context.visibility,
+                    owner_id=context.owner_id,
+                    allowed_users=context.allowed_users,
+                    allowed_groups=context.allowed_groups,
+                    classification=context.classification,
+                    page=page_number if job.source_type is SourceType.PDF else None,
+                    row_id=row_id,
+                    dataset=dataset,
+                    file=context.filename,
+                    content=text,
+                )
+                records.append(
+                    VectorRecord(
+                        id=record_id,
+                        values=vector.values,
+                        sparse_indices=vector.sparse_indices,
+                        sparse_values=vector.sparse_values,
+                        metadata=metadata,
+                    )
+                )
+        await self.vector_store.upsert(job.tenant_id, records)
+        return IngestResult(
+            tenant_id=job.tenant_id,
+            doc_id=job.doc_id,
+            index_version=context.index_version,
+            chunk_ids=tuple(record.id for record in records),
+        )
