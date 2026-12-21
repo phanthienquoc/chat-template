@@ -82,3 +82,31 @@ The tests remain authored but not executed. Continue independent implementation;
 
 - Added deterministic sparse lexical hashing and normalized dense/sparse hybrid Pinecone query weighting; retrieval filters by tenant, active index and ACL.
 - Added explicit issues for active-index persistence and incremental provider streaming (`ISSUE-0007`, `ISSUE-0008`).
+
+
+## Bản tiếng Việt
+
+- **Trạng thái:** Đang mở.
+- **Mức độ:** Vấn đề môi trường / xác thực.
+- **Phạm vi:** Triển khai RAG MVP trên nhánh `feat/rag-mvp-code-first`.
+
+### Hiện trạng
+Phiên làm việc hiện tại có thể thao tác file qua GitHub nhưng không thể checkout repository hoặc chạy lệnh dự án do môi trường không phân giải được `github.com` và không có môi trường Python/Node cục bộ. Workflow `.github/workflows/unit-tests.yml` đã bị xoá theo yêu cầu; bỏ qua run Actions đang chờ và không tạo lại workflow.
+
+### Ảnh hưởng
+- Unit test đã được viết nhưng **chưa chạy**.
+- Chưa tạo được `uv.lock`; Ruff, mypy, kiểm thử CDK/Helm và Docker Compose smoke test cũng chưa được thực thi.
+- Không được tuyên bố kiểm thử thành công hoặc merge khi chưa có bằng chứng xác thực.
+
+### Hướng xử lý
+1. Tiếp tục triển khai độc lập và viết unit test trên nhánh feature, không chờ Actions.
+2. Ghi blocker độc lập trong `docs/issues/` và tiếp tục các luồng không phụ thuộc.
+3. Tạo `uv.lock` khi có môi trường uv phù hợp.
+4. Chạy đầy đủ test, lint, typecheck và kiểm tra IaC khi có runner.
+5. Chỉ tạo PR/merge vào `master` sau khi toàn bộ validation bắt buộc có kết quả pass thực tế.
+
+### Ràng buộc
+Không deploy, provision cloud, migrate production, thay đổi cluster hoặc release. Không sửa `platform-infra` issue #2041. Không tạo lại GitHub Actions nếu chưa có yêu cầu mới.
+
+### Tiến độ bổ sung
+Các adapter, luồng upload/ingest PDF-CSV, auth/ACL, retrieval, SQL guard và query API đã có code cùng unit test tương ứng. Các phần còn thiếu được tách thành ISSUE-0002 đến ISSUE-0008. Test vẫn chưa được chạy.
