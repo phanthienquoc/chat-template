@@ -126,3 +126,30 @@ class AclResolver(Protocol):
     async def can_access(
         self, tenant_id: str, principal_id: str, doc_id: str
     ) -> bool: ...
+
+
+
+class DocumentRepository(Protocol):
+    """Durable tenant-scoped document, version and ACL persistence."""
+
+    async def create_document_version(
+        self, *, tenant_id: str, doc_id: str, owner_id: str, filename: str,
+        source_type: str, object_key: str, version_hash: str, size_bytes: int,
+    ) -> None: ...
+
+    async def update_acl(
+        self, *, tenant_id: str, doc_id: str, principal_id: str,
+        is_admin: bool, visibility: str, allowed_users: Sequence[str],
+        allowed_groups: Sequence[str], classification: str,
+    ) -> tuple[int, int]: ...
+
+    async def get_document(self, tenant_id: str, doc_id: str) -> dict[str, Any] | None: ...
+
+    async def get_ingest_context(self, tenant_id: str, doc_id: str) -> Any: ...
+
+    async def get_status(self, tenant_id: str, doc_id: str) -> str: ...
+
+    async def can_access(
+        self, tenant_id: str, principal_id: str, doc_id: str,
+        groups: Sequence[str] = (),
+    ) -> bool: ...
