@@ -12,7 +12,12 @@ from rag_contracts.models import DocumentIngestContext
 from rag_contracts.ports.interfaces import EmbeddingProvider, ObjectStore, OcrProvider, VectorStore
 from rag_contracts.vector_record import VectorMetadata, VectorRecord
 from rag_core.chunking.csv import CsvSchema, serialize_csv
-from rag_core.chunking.pdf import PdfBlock, PdfChunker, extract_pdf_blocks
+from rag_core.chunking.pdf import (
+    PdfBlock,
+    PdfChunker,
+    blocks_from_markdown,
+    extract_pdf_blocks,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,9 +97,9 @@ class RagIngestProcessor:
                     raise ValueError("PDF has no text layer and no OCR provider is configured")
                 pages = await self.ocr.extract(content, content_type="application/pdf")
                 blocks = [
-                    PdfBlock(page_number=page.page_number, text=page.markdown)
+                    block
                     for page in pages
-                    if page.markdown.strip()
+                    for block in blocks_from_markdown(page.page_number, page.markdown)
                 ]
             chunks = self.pdf_chunker.chunk(blocks)
             rows = [
