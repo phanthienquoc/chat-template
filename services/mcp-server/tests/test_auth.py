@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pytest
 from jwt.exceptions import InvalidTokenError
@@ -55,19 +56,47 @@ def context(scopes=frozenset({"rag:read"})):
     )
 
 
+async def request(app, path, *, method="GET", headers=()):
+    messages: list[dict[str, Any]] = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "https",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": list(headers),
+        "server": ("rag.example.com", 443),
+        "client": ("127.0.0.1", 12345),
+    }
+    await app(scope, receive, send)
+    start = next(message for message in messages if message["type"] == "http.response.start")
+    body = b"".join(
+        message.get("body", b"")
+        for message in messages
+        if message["type"] == "http.response.body"
+    )
+    return start["status"], dict(start["headers"]), body
+
+
 @pytest.mark.asyncio
 async def test_protected_resource_metadata_matches_rfc9728_shape():
-    verifier = StubVerifier(result=context())
-    app = create_mcp_app(EchoAsgi(), verifier=verifier, config=config())
+    app = create_mcp_app(EchoAsgi(), verifier=StubVerifier(result=context()), config=config())
 
-    async with app.router.lifespan_context(app):
-        from httpx import ASGITransport, AsyncClient
+    status, _, body = await request(app, "/.well-known/oauth-protected-resource")
 
-        async with AsyncClient(transport=ASGITransport(app=app), base_url=RESOURCE) as client:
-            response = await client.get("/.well-known/oauth-protected-resource")
-
-    assert response.status_code == 200
-    assert response.json() == {
+    assert status == 200
+    assert json.loads(body) == {
         "resource": RESOURCE,
         "authorization_servers": [AUTH_SERVER],
         "scopes_supported": ["rag:read"],
@@ -79,14 +108,11 @@ async def test_protected_resource_metadata_matches_rfc9728_shape():
 async def test_missing_bearer_returns_resource_metadata_challenge():
     app = create_mcp_app(EchoAsgi(), verifier=StubVerifier(result=context()), config=config())
 
-    from httpx import ASGITransport, AsyncClient
+    status, headers, _ = await request(app, "/mcp", method="POST")
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url=RESOURCE) as client:
-        response = await client.post("/mcp")
-
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"] == (
-        f'Bearer resource_metadata="{METADATA}", scope="rag:read"'
+    assert status == 401
+    assert headers[b"www-authenticate"] == (
+        f'Bearer resource_metadata="{METADATA}", scope="rag:read"'.encode()
     )
 
 
@@ -95,13 +121,12 @@ async def test_valid_bearer_attaches_verified_tenant_context_to_mcp_scope():
     verifier = StubVerifier(result=context())
     app = create_mcp_app(EchoAsgi(), verifier=verifier, config=config())
 
-    from httpx import ASGITransport, AsyncClient
+    status, _, body = await request(
+        app, "/mcp", method="POST", headers=[(b"authorization", b"Bearer signed-token")]
+    )
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url=RESOURCE) as client:
-        response = await client.post("/mcp", headers={"Authorization": "Bearer signed-token"})
-
-    assert response.status_code == 200
-    assert response.json() == {"tenant_id": "tenant-1"}
+    assert status == 200
+    assert json.loads(body) == {"tenant_id": "tenant-1"}
     assert verifier.tokens == ["signed-token"]
 
 
@@ -110,13 +135,12 @@ async def test_invalid_token_returns_401_with_metadata_challenge():
     verifier = StubVerifier(error=InvalidTokenError("bad signature"))
     app = create_mcp_app(EchoAsgi(), verifier=verifier, config=config())
 
-    from httpx import ASGITransport, AsyncClient
+    status, headers, _ = await request(
+        app, "/mcp", method="POST", headers=[(b"authorization", b"Bearer invalid")]
+    )
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url=RESOURCE) as client:
-        response = await client.post("/mcp", headers={"Authorization": "Bearer invalid"})
-
-    assert response.status_code == 401
-    assert "resource_metadata" in response.headers["www-authenticate"]
+    assert status == 401
+    assert b"resource_metadata" in headers[b"www-authenticate"]
 
 
 @pytest.mark.asyncio
@@ -124,12 +148,11 @@ async def test_jwks_outage_returns_503_not_invalid_token():
     verifier = StubVerifier(error=JwksUnavailable("offline"))
     app = create_mcp_app(EchoAsgi(), verifier=verifier, config=config())
 
-    from httpx import ASGITransport, AsyncClient
+    status, _, _ = await request(
+        app, "/mcp", method="POST", headers=[(b"authorization", b"Bearer token")]
+    )
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url=RESOURCE) as client:
-        response = await client.post("/mcp", headers={"Authorization": "Bearer token"})
-
-    assert response.status_code == 503
+    assert status == 503
 
 
 @pytest.mark.asyncio
@@ -140,12 +163,11 @@ async def test_missing_scope_is_forbidden():
         config=config(),
     )
 
-    from httpx import ASGITransport, AsyncClient
+    status, _, _ = await request(
+        app, "/mcp", method="POST", headers=[(b"authorization", b"Bearer token")]
+    )
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url=RESOURCE) as client:
-        response = await client.post("/mcp", headers={"Authorization": "Bearer token"})
-
-    assert response.status_code == 403
+    assert status == 403
 
 
 def test_resource_urls_must_be_https_and_required_scope_advertised():
