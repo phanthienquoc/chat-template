@@ -13,6 +13,7 @@ from rag_core.retrieval.retriever import RagRetriever
 from rag_clients.cache.redis import RedisCache
 from rag_clients.providers.factory import create_provider_bundle
 from rag_clients.vector_store.pinecone import PineconeVectorStore
+from rag_clients.tenant_config.postgres import PostgresTenantConfigStore
 from rag_query_api.app import create_app
 from rag_query_api.service import RagQueryService
 
@@ -26,11 +27,12 @@ def build_app() -> FastAPI:
         "PINECONE_API_KEY": settings.pinecone_api_key,
         "PINECONE_INDEX_HOST": settings.pinecone_index_host,
         "INTERNAL_SERVICE_TOKEN": settings.internal_service_token,
+        "DATABASE_URL": settings.database_url,
     }
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise RuntimeError(f"Missing required query-api settings: {', '.join(missing)}")
-    if settings.pinecone_api_key is None or settings.internal_service_token is None:
+    if settings.pinecone_api_key is None or settings.internal_service_token is None or settings.database_url is None:
         raise RuntimeError("Pinecone and internal service credentials are required")
 
     http_client = httpx.AsyncClient(timeout=45.0)
@@ -62,6 +64,7 @@ def build_app() -> FastAPI:
         active_index=settings.active_index,
         cache=acl_cache,
         cache_ttl_seconds=settings.query_cache_ttl_seconds,
+        tenant_config=PostgresTenantConfigStore(database_url=settings.database_url),
     )
     verifier = JwtVerifier(
         issuer=settings.oauth_issuer or "",
