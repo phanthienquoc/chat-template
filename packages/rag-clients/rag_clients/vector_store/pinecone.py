@@ -149,7 +149,7 @@ class PineconeVectorStore:
                 f"metadata patch contains unsupported fields: {', '.join(sorted(unknown_fields))}"
             )
         if "acl_revision" in metadata and (
-            type(metadata["acl_revision"]) is not int or metadata["acl_version"] < 0
+            type(metadata["acl_revision"]) is not int or metadata["acl_revision"] < 0
         ):
             raise ValueError("acl_revision must be a non-negative integer")
         for field in ("allowed_users", "allowed_groups"):
