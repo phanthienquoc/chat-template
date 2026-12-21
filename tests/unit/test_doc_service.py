@@ -1,3 +1,5 @@
+import hashlib
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -15,12 +17,15 @@ def tenant(tenant_id="tenant-a", subject="user-a", scopes=frozenset({"rag:read",
     )
 
 
+UPLOAD_BYTES = b"x" * 1024
+
+
 def request(**overrides):
     values = {
         "filename": "report.pdf",
         "content_type": "application/pdf",
-        "size_bytes": 1024,
-        "checksum_sha256": "a" * 64,
+        "size_bytes": len(UPLOAD_BYTES),
+        "checksum_sha256": hashlib.sha256(UPLOAD_BYTES).hexdigest(),
     }
     values.update(overrides)
     return UploadRequest(**values)
@@ -53,6 +58,7 @@ async def test_upload_rejects_path_traversal(service):
 @pytest.mark.asyncio
 async def test_complete_upload_emits_idempotent_ingest_job(service):
     uploaded = await service.create_upload(request(), tenant=tenant())
+    service.object_store.objects[uploaded.object_key] = UPLOAD_BYTES
     first = await service.complete_upload(uploaded.document_id, tenant=tenant())
     second = await service.complete_upload(uploaded.document_id, tenant=tenant())
     assert first.event_id == second.event_id
@@ -121,7 +127,7 @@ async def test_ingest_context_contains_server_owned_acl_metadata(service):
     assert context.owner_id == "user-a"
     assert context.tenant_id == "tenant-a"
     assert context.visibility == "private"
-    assert context.doc_version_hash == "a" * 64
+    assert context.doc_version_hash == hashlib.sha256(UPLOAD_BYTES).hexdigest()
 
 
 def test_internal_acl_endpoint_requires_service_token(service):
