@@ -54,6 +54,7 @@ def build_app() -> FastAPI:
         acl_resolver=acl_resolver,
         reranker=providers.reranker,
         active_index=settings.active_index,
+        hybrid_alpha=settings.hybrid_alpha,
     )
     query_service = RagQueryService(
         retriever=retriever,
