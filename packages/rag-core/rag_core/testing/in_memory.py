@@ -83,6 +83,8 @@ def _matches_filter(metadata: dict[str, Any], filters: dict[str, Any]) -> bool:
 class InMemoryVectorStore:
     def __init__(self) -> None:
         self.records: dict[str, dict[str, VectorRecord]] = {}
+        self.last_sparse_indices: tuple[int, ...] = ()
+        self.last_sparse_values: tuple[float, ...] = ()
 
     async def upsert(self, namespace: str, records: Sequence[VectorRecord]) -> None:
         bucket = self.records.setdefault(namespace, {})
