@@ -69,3 +69,35 @@ async def test_acl_resolver_rejects_invalid_response():
         )
         with pytest.raises(ValueError, match="invalid"):
             await resolver.resolve("tenant-a", "user-a")
+
+
+@pytest.mark.asyncio
+async def test_acl_resolver_uses_authoritative_document_access_endpoint():
+    def handler(request):
+        assert request.url.path.endswith("/documents/doc-7/access")
+        return httpx.Response(200, json={"allowed": False})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        resolver = DocServiceAclResolver(
+            base_url="https://docs.example",
+            service_token="token",
+            cache=InMemoryCache(),
+            http_client=client,
+        )
+        assert not await resolver.can_access("tenant-a", "user-a", "doc-7")
+
+
+@pytest.mark.asyncio
+async def test_acl_resolver_rejects_malformed_document_access_response():
+    def handler(request):
+        return httpx.Response(200, json={"allowed": "yes"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        resolver = DocServiceAclResolver(
+            base_url="https://docs.example",
+            service_token="token",
+            cache=InMemoryCache(),
+            http_client=client,
+        )
+        with pytest.raises(ValueError, match="boolean allowed"):
+            await resolver.can_access("tenant-a", "user-a", "doc-7")
