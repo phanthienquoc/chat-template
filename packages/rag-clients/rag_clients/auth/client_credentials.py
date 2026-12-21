@@ -107,12 +107,14 @@ class ClientCredentialsTokenProvider:
             raise OAuthTokenEndpointUnavailable(
                 f"OAuth token endpoint returned HTTP {response.status_code}"
             )
-        if response.status_code >= 400:
+        if not response.is_success:
             raise OAuthTokenRequestError(
-                f"OAuth token endpoint rejected the request (HTTP {response.status_code})"
+                f"OAuth token endpoint returned unexpected HTTP {response.status_code}"
             )
         try:
             payload = response.json()
+            if not isinstance(payload, dict):
+                raise TypeError("token response must be an object")
             access_token = payload["access_token"]
             token_type = payload.get("token_type", "Bearer")
             expires_in = int(payload["expires_in"])
