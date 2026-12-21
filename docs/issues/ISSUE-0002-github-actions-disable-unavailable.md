@@ -12,7 +12,7 @@
 - The connected GitHub repository metadata reports repository `admin: true`, `maintain: true`, and `push: true`.
 - The GitHub connector actions exposed in this execution include workflow-run reads and rerun operations, but do not expose a supported workflow-disable operation.
 - Recursive Git tree inspection of both `master` (commit `b92546d4643884b53e9151985723538b648765f7`) and `feat/rag-mvp-code-first` (commit `6f156d03a3abff37586f43043b6eb622625aab02`) found no `.github/workflows/` directory or workflow YAML files.
-- The workflow collection endpoint could not be read through the connected fetch capability; an individual known workflow lookup for `ci.yml` returned 404.
+- The Actions workflow collection endpoint is rejected by the connected fetch allowlist, so the workflow inventory cannot be enumerated through this connector. The inspected feature branch tree has no `.github/workflows/` files; master inventory still requires direct Actions settings/API verification.
 - Existing `ISSUE-0001` documents that a previous run deleted `.github/workflows/unit-tests.yml`. This implementation does not delete, recreate, or weaken any workflow.
 
 ## Impact
