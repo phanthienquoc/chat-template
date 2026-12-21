@@ -6,6 +6,7 @@ This ledger records task-level progress for the parallel implementation. The app
 |---|---|---|---|---|
 | 1.1 — JWT/JWKS middleware and TenantContext | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | RS256/JWKS validation, scope checks and authoritative TenantContext; validation remains deferred. |
 | 1.3 — Internal Client Credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on authorization-server and RFC 8707/resource-indicator decision; see ISSUE-0004. |
+| 2.4 — Document deletion cascade (Pinecone manifest, Postgres, S3) | Implementer 2 | Blocked / prerequisites missing | NOT RUN / DEFERRED | Document records are in-memory and ingest chunk IDs are not persisted to `chunk_manifest`; safe cascade cannot be implemented yet. See [ISSUE-0011](issues/ISSUE-0011-document-deletion-cascade.md) and ISSUE-0002. |
 | 3.2 — PDF text-layer + OCR parser | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Text-layer extraction, OCR fallback for scanned pages, mixed-PDF handling and page metadata. |
 | 3.3 — Structure-aware PDF chunker | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Preserves table blocks and numbered sections; configurable 400–800 token target and 12.5% overlap. |
 | 5.1 — Semantic vs analytical router | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Accent-insensitive Vietnamese analytical intent patterns plus English patterns; semantic default. |
@@ -140,3 +141,16 @@ This ledger records task-level progress for the parallel implementation. The app
 - Added tests for registration counts, tenant propagation, citations, output bounds, resource handlers, prompt content and fail-closed backend behavior. Tests are **NOT RUN / DEFERRED**; no static/type/lint/build checks were run because no checked-out working tree or command runner is available.
 - No odd-numbered task files, workflow files, production/cloud resources or other repositories were changed.
 - F7.2 capability registration is implemented; end-to-end execution remains pending F7.3.
+
+
+## Implementer 2 — F2.4 dependency review / Rà soát dependency F2.4 (2026-12-22)
+
+- Reviewed the approved deletion contract, current DocumentService, ingest worker, object/vector store ports and PostgreSQL migration. Confirmed the document repository is still in-memory and chunk IDs are not persisted to `chunk_manifest`.
+- Recorded F2.4 as blocked in ISSUE-0011 rather than implementing an unsafe partial delete. A safe cascade requires durable manifest state, idempotent progress and retry across Pinecone, Postgres and S3.
+- Continued independent work in F8.2 and F10.2; both have been merged to master. No production or cloud delete operation was performed.
+- F2.4 remains blocked; no unit tests or destructive integration tests were run.
+
+- Đã rà soát hợp đồng deletion, DocumentService, ingest worker, object/vector store ports và PostgreSQL migration. Xác nhận document repository vẫn ở memory và chunk ID chưa được lưu vào `chunk_manifest`.
+- Ghi nhận F2.4 bị chặn trong ISSUE-0011 thay vì làm một phần delete không an toàn. Cascade đúng cần manifest bền vững, tiến độ idempotent và retry giữa Pinecone, Postgres, S3.
+- Tiếp tục các task độc lập F8.2 và F10.2; cả hai đã merge vào master. Không thực hiện thao tác delete trên production/cloud.
+- F2.4 vẫn blocked; không chạy unit tests hoặc destructive integration tests.
