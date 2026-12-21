@@ -7,6 +7,7 @@ from typing import Any, Literal, Protocol, Sequence
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob
+from rag_contracts.models import DocumentIngestContext
 from rag_contracts.vector_record import VectorRecord
 
 
@@ -145,7 +146,9 @@ class DocumentRepository(Protocol):
 
     async def get_document(self, tenant_id: str, doc_id: str) -> dict[str, Any] | None: ...
 
-    async def get_ingest_context(self, tenant_id: str, doc_id: str) -> Any: ...
+    async def get_ingest_context(
+        self, tenant_id: str, doc_id: str
+    ) -> DocumentIngestContext: ...
 
     async def get_status(self, tenant_id: str, doc_id: str) -> str: ...
 
