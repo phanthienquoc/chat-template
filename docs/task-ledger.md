@@ -19,7 +19,7 @@ This ledger records task-level progress for the parallel implementation. The app
 
 
 | 4.2 — CSV row serialization, embedding and vector upsert | Implementer 2 | Already implemented in worker | Existing unit coverage authored; NOT RUN / DEFERRED | `RagIngestProcessor.process` serializes CSV rows, embeds in batches, adds sparse vectors and upserts tenant-namespaced records; `tests/unit/test_ingest_processor.py` contains CSV ingestion coverage. Verified by source inspection; no new implementation claimed. |
-| 4.3 — PostgreSQL CSV dataset loading, masking and RLS | Implementer 2 | Blocked / incomplete | Required integration tests NOT RUN / DEFERRED | Migration defines `csv_datasets` and tenant RLS, but no write-side dataset loader/repository exists; read adapter is transaction-read-only. See [ISSUE-0009](issues/ISSUE-0009-csv-relational-loader.md). |
+| 4.3 — PostgreSQL CSV dataset loading, masking and RLS | Implementer 2 | Implementation added; acceptance pending | Unit/contract tests authored; NOT RUN / DEFERRED; PostgreSQL integration pending | Transactional loader, generated table/view/policy identifiers, tenant+dataset RLS, typed columns, PII-masking view and registry upsert. See [ISSUE-0009](issues/ISSUE-0009-csv-relational-loader.md). |
 
 ## Current run
 
@@ -55,3 +55,16 @@ This ledger records task-level progress for the parallel implementation. The app
 - Preserved latest master `README.md`, `Makefile`, `package.json`, Implementer 2 code, and task 4.1–4.3 records. Added Implementer 1 task status rows without replacing the newer master ledger.
 - Renumbered the OTel coverage issue to ISSUE-0010 because master already uses ISSUE-0007 for the active-index pointer.
 - Unit tests remain **NOT RUN / DEFERRED**; no pass is claimed. No deployment, cloud, production or cluster changes.
+
+
+## Implementer 2 — F4.3 continuation (2026-12-22)
+
+- Re-inspected current `master` and recent commits before applying changes. Master advanced to `57b171d6f7ef9e745e031c6020cc08454df183d7` with Implementer 1 odd-task work; no overlapping source paths were changed by those commits.
+- Applied Implementer 2 changes on a feature branch based on the post-Implementer-1 master tree; preserved the newer Implementer 1 task ledger rows and all their code.
+- Added `CsvDatasetLoader` with validated typed CSV values, generated SQL identifiers, bound row values, transactional table/view/registry replacement, transaction advisory lock, tenant+dataset RLS, PII-masking view, and SELECT-only grant on the view.
+- Added additive migration `002_csv_dataset_loader_security.sql` to grant required schema privileges and demote the local Compose `rag` login from superuser so FORCE RLS is effective.
+- Wired the loader into CSV ingestion in the worker entrypoint; PDF ingestion and the read-only SQL adapter remain unchanged.
+- Added unit, contract, and optional disposable-PostgreSQL integration tests for typed values, identifier injection, duplicate keys, tenant isolation, PII masking, rollback, and base-table privilege denial.
+- Unit tests remain **NOT RUN / DEFERRED**. Static checks, type checks, lint, builds and PostgreSQL integration tests also remain **NOT RUN** because this session has no checked-out working tree or command runner.
+- No workflow files or GitHub Actions settings were changed; Actions are not claimed disabled. No cloud, production, cluster, migration execution or deployment action was performed.
+- F4.3 remains acceptance-pending until validation is run in a suitable environment.

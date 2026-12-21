@@ -1,26 +1,26 @@
-# ISSUE-0009 — CSV relational loader and dataset security boundary missing
+# ISSUE-0009 — CSV relational loader implementation and validation
 
-- **Status:** Open
-- **Severity:** High
+- **Status:** Implementation added; validation pending
+- **Severity:** High until database integration evidence is available
 - **Affected task:** F4.3 (Implementer 2)
-- **Branch:** `feat/rag-mvp-code-first`
+- **Branch:** `feat/rag-mvp-even-f4-3`
 
-## Reproduction / evidence
+## Implementation added
 
-The approved plan requires CSV rows to be loaded into tenant-scoped PostgreSQL dataset tables with masked views and RLS. The current repository has a `csv_datasets` registry table and tenant RLS policy in `packages/rag-contracts/migrations/001_initial_schema.sql`, and a read-only query adapter in `packages/rag-clients/rag_clients/sql_store/postgres.py`. It does not expose a CSV dataset writer/loader or a transactional repository for registering dataset metadata and loading rows.
+- Added a dedicated asynchronous PostgreSQL CSV dataset loader; the read-only query adapter remains unchanged.
+- CSV schema and rows are validated before opening the database connection.
+- Dataset table, masked view, tenant/dataset RLS policy and registry update are created in one transaction.
+- Dataset table/view/policy identifiers are generated from a SHA-256 digest of trusted tenant and dataset IDs; SQL values use bound parameters.
+- Raw PII is retained only in the base table; the granted view replaces PII columns with typed NULLs and the read-only role receives SELECT on the view, not the base table.
+- Dataset replacement is serialized with a transaction-scoped advisory lock; transactional DDL and registry upsert provide rollback on failure.
+- Local Compose's `rag` login is demoted from superuser so FORCE ROW LEVEL SECURITY is meaningful; schema CREATE is granted for the loader.
 
-The existing `PostgresSqlStore.fetch_readonly` deliberately starts a read-only transaction and cannot be reused for ingestion writes.
+## Validation
 
-## Impact
+- Unit and contract tests were added for typed values, invalid types, date normalization, deterministic identifiers, reserved column names, loader wiring and role hardening.
+- Unit tests: **NOT RUN / DEFERRED** by user instruction.
+- Static checks, type checks, lint, builds and PostgreSQL integration checks: **NOT RUN**; this session has GitHub repository file/commit access but no checked-out working tree or command runner.
 
-F4.3 acceptance is not met. CSV semantic indexing can run, but analytical CSV queries do not have a trustworthy, durable dataset table/registry and masking boundary to resolve from.
+## Remaining verification
 
-## Attempts
-
-- Inspected the current feature-branch tree, schema migration, SQL store and CSV ingestion processor.
-- Confirmed the existing read-only adapter is not an ingestion API.
-- Did not introduce dynamic table writes without a dedicated safe identifier/transaction design.
-
-## Next action
-
-Implement a dedicated write-side CSV dataset repository/loader using server-generated identifiers, parameterized row values, transactional registry updates, explicit masked-view creation, tenant RLS, and least-privilege grants. Add contract and integration tests for tenant isolation, PII masking, duplicate keys, rollback and identifier injection. Unit tests remain NOT RUN / DEFERRED per project instruction.
+Run `uv run pytest tests/unit/test_csv_dataset_loader.py tests/unit/test_ingest_processor.py tests/contracts/test_csv_dataset_migration.py`, then `uv run pytest`, `uv run --all-packages ruff check .`, `uv run --all-packages mypy packages services jobs`, and a disposable PostgreSQL integration test covering tenant isolation, PII masking, rollback, duplicate keys and identifier injection. Keep F4.3 pending until those checks have real evidence.
