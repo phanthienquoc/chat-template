@@ -254,3 +254,20 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - F4.3/F6.3, F8.2, F10.2 và F11.2 vẫn chờ acceptance/validation trong các môi trường phù hợp.
 - Không chạy tests, lint, type checks, build, Helm/CDK, GitHub Actions hoặc deploy. Không sửa workflow/cloud settings.
 - Handoff và trạng thái blocker chi tiết nằm trong [QA-0003](qas/QA-0003-solution-architect-blocker-review.md).
+
+
+## Implementer 2 — F2.4 refresh on latest master (2026-12-22)
+
+- Re-inspected current master HEAD `c1e2a249bfe3e4555a01789623dbd31cb64d021f`, open PRs, task ledger, QA-0001/QA-0002, ADR-0001 §4, ISSUE-0011, and the existing F2.4 stacked PR before changing files.
+- The first unfinished even task F2.2 remains blocked by Implementer 1's missing F2.1 durable repository port/adapter. No duplicate repository implementation or overlapping odd-task files were created.
+- Refreshed the F2.4 coordinator onto a dedicated branch from latest master, copying only the F2.4-owned coordinator and unit-test paths from the previously stacked branch. Added edge-case coverage for already-deleted idempotency, invalid request identity, duplicate manifest IDs, missing CSV identifiers, and unsupported operation state.
+- The coordinator remains orchestration-only. It requires a durable adapter to atomically authorize, transition to DELETING, increment tenant acl_version, and persist operation/progress. No production adapter or HTTP delete route is wired.
+- Unit tests are authored but **NOT RUN / DEFERRED**. Intended command: `uv run pytest tests/unit/test_deletion_coordinator.py`; full suite: `uv run pytest`. No static/type/lint/build checks were run because no command-capable checkout is available.
+- F2.4 remains blocked for end-to-end acceptance until F2.1 and F3.4 are integrated and validated. No merge, workflow, production/cloud, migration or deployment operation was performed.
+
+- Đã kiểm tra lại master HEAD `c1e2a249bfe3e4555a01789623dbd31cb64d021f`, PR đang mở, task ledger, QA-0001/QA-0002, ADR-0001 §4, ISSUE-0011 và PR F2.4 xếp lớp trước khi sửa.
+- Task chẵn chưa hoàn thành đầu tiên là F2.2 vẫn bị chặn bởi F2.1 (repository port/adapter bền vững) do Implementer 1 phụ trách. Không tạo repository trùng và không sửa file task lẻ.
+- Đưa coordinator F2.4 lên branch riêng từ master mới nhất, chỉ sao chép file coordinator và unit test thuộc F2.4. Bổ sung edge-case tests cho operation đã xóa, request identity không hợp lệ, manifest ID trùng, thiếu CSV identifier và operation state không hỗ trợ.
+- Coordinator chỉ là orchestration. Durable adapter vẫn phải authorize, chuyển DELETING, tăng tenant acl_version và lưu operation/progress nguyên tử. Chưa nối production adapter hoặc HTTP delete route.
+- Unit tests đã viết nhưng **NOT RUN / DEFERRED**. Lệnh dự kiến: `uv run pytest tests/unit/test_deletion_coordinator.py`; full suite: `uv run pytest`. Không chạy static/type/lint/build do không có checkout có thể chạy lệnh.
+- F2.4 vẫn blocked cho nghiệm thu end-to-end đến khi F2.1 và F3.4 được tích hợp và validate. Không merge, không thao tác workflow/production/cloud, không chạy migration hoặc deploy.
