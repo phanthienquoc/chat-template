@@ -154,3 +154,50 @@ This ledger records task-level progress for the parallel implementation. The app
 - Ghi nhận F2.4 bị chặn trong ISSUE-0011 thay vì làm một phần delete không an toàn. Cascade đúng cần manifest bền vững, tiến độ idempotent và retry giữa Pinecone, Postgres, S3.
 - Tiếp tục các task độc lập F8.2 và F10.2; cả hai đã merge vào master. Không thực hiện thao tác delete trên production/cloud.
 - F2.4 vẫn blocked; không chạy unit tests hoặc destructive integration tests.
+
+
+## Solution Architect review — 2026-12-22 / Rà soát Solution Architect — 2026-12-22
+
+Source of truth for this review: current master HEAD be206ad12fc3c0f5b30bc2125bd9866d117ec9b0 and recursive tree; no unit tests, CI, lint, type checks, builds, IaC rendering, deployment or cloud operations were run.
+
+Nguồn chuẩn của lần rà soát: master HEAD be206ad12fc3c0f5b30bc2125bd9866d117ec9b0 và recursive tree; không chạy unit tests, CI, lint, type checks, build, IaC rendering, deployment hoặc thao tác cloud.
+
+### Verified status and ownership / Trạng thái và phân công đã xác minh
+
+| Task / Nhóm | Owner | Verified status / Trạng thái xác minh | Handoff / Bàn giao |
+|---|---|---|---|
+| F2.1 + F2.3 durable doc repository/API | Implementer 1 (odd) | Blocked/incomplete; DocumentService still stores documents, ACL, jobs and statuses in memory | Implement repository port + PostgreSQL adapter, transaction-local tenant RLS and job outbox per ADR-0001 §§2–3 |
+| F2.2 ACL persistence + vector metadata sync | Implementer 2 (even) | Incomplete; current ACL mutation remains in-memory and there is no durable metadata-sync outbox | Implement against F2.1 repository port; persist acl_version + outbox atomically; keep access post-check |
+| F2.4 deletion cascade | Implementer 2 (even) | Blocked for end-to-end acceptance by F2.1 and F3.4 prerequisites | Coordinator/state machine may proceed against shared interfaces/stubs; never S3-only delete; see ISSUE-0011 and ADR-0001 §4 |
+| F3.4 chunk manifest persistence | Implementer 2 (even) | Blocked/incomplete; processor returns chunk IDs but worker does not persist them to chunk_manifest | Persist deterministic IDs after vector upsert and before INDEXED; retry idempotently |
+| F1.3 + F7.3 OAuth Client Credentials | Implementer 1 (odd) | Incomplete; no server-owned token provider; current MCP host uses unavailable backend | Implement generic token provider now; split MCP_RESOURCE_URL from QUERY_API_RESOURCE_URL; Cognito RFC 8707 remains external spike 0.3 |
+| F4.3 + F6.3 CSV relational path | Implementer 2 (even) | Implementation present on master; acceptance pending | ISSUE-0003 corrected as stale; ISSUE-0009 retains validation gate |
+| F7.1 + F7.2 MCP host/capabilities | Implementer 1 (F7.1) / Implementer 2 (F7.2) | Runtime/auth and capability registration present; downstream integration waits on F1.3/F7.3 | Do not duplicate registered tools/resources/prompts; wire real backend only after server credentials |
+| F5.3 streaming | Implementer 1 (odd) | Incomplete; query SSE currently wraps a completed generation rather than incremental provider chunks | Add streaming port/adapter method additively; preserve generate(); see ISSUE-0008 |
+| F5.4 active index pointer | Implementer 1 (odd) | Incomplete; query runtime uses process-wide setting and ingest context assigns v1; tenants.active_index exists in DB | Resolve tenant-specific active index from DB and use same value for query + ingestion; see ISSUE-0007 |
+| F9.1/F9.2/F9.6 CDK | Implementer 1 (odd) | CDK app absent from current master; EKS construct compatibility spike 0.5 remains | Isolate EKS construct; continue independent network/data stacks. No deploy/bootstrap |
+| F9.3 Helm | Implementer 1 (odd) | Chart/templates and staging values present; render/acceptance pending | Do not recreate chart; add missing eval image/entrypoint details and render when toolchain exists |
+| F11.1 OTel SDK/audit coverage | Implementer 1 (odd) | Partial W3C propagation/audit helper exists; no SDK exporter and incomplete MCP/ACL/SQL audit calls | Complete SDK spans and audit boundaries per ISSUE-0010 |
+| F11.2 quotas | Implementer 2 (even) | New branch feat/rag-mvp-even-11-2 is one commit ahead of master; changes not merged | Preserve current branch work; PR/merge only after reviewing against latest master; tests deferred |
+
+### Branch coordination / Điều phối branch
+
+- Current master at review start: be206ad12fc3c0f5b30bc2125bd9866d117ec9b0.
+- No open pull requests were found.
+- feat/rag-mvp-even-11-2 is one commit ahead of master and contains F11.2 quota implementation; do not overwrite it.
+- feat/rag-mvp-implementer-1-latest is 20 commits behind master and has no unique commits relative to master. Start future odd-task work from latest master rather than this stale branch.
+- feat/rag-pdf-parser-implementer-1 is diverged (61 commits ahead, 34 behind common base). Do not merge it wholesale. If any unique odd-task work remains, inspect and reapply only missing Implementer 1-owned paths onto a fresh branch from latest master, preserving already-merged files and Implementer 2 work.
+- Continue odd/even ownership by task ID. Shared rag-contracts changes require architect coordination; do not make conflicting parallel edits.
+
+### Architecture decision / Quyết định kiến trúc
+
+Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, ISSUE-0003, ISSUE-0004, ISSUE-0005, ISSUE-0006, ISSUE-0007, ISSUE-0008, ISSUE-0010 and ISSUE-0011 with bilingual implementation contracts and explicit handoffs.
+
+Đã thêm docs/architecture/ADR-0001-unblock-contracts.md và cập nhật ISSUE-0002, ISSUE-0003, ISSUE-0004, ISSUE-0005, ISSUE-0006, ISSUE-0007, ISSUE-0008, ISSUE-0010, ISSUE-0011 bằng hợp đồng triển khai song ngữ và hướng bàn giao cụ thể.
+
+### Remaining external/environment blockers / Blocker bên ngoài/môi trường còn lại
+
+1. Cognito RFC 8707 resource-indicator and audience behavior (task 0.3) must be verified by the operator; generic token-provider work can proceed meanwhile.
+2. CDK EKS construct/kubectl handler compatibility (task 0.5) must be verified in the target toolchain; isolate this dependency.
+3. No command-capable checkout/runner is attached to this GitHub-only session. Unit tests and all validation remain NOT RUN / DEFERRED by explicit instruction. No CI/workflow was re-enabled.
+4. GitHub Actions administrative state is not verifiable via this connector. No workflow definitions exist in current master tree; do not claim repository Actions are explicitly disabled.
