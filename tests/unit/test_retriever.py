@@ -88,3 +88,24 @@ async def test_retriever_rejects_invalid_top_k():
     )
     with pytest.raises(ValueError):
         await retriever.retrieve("question", tenant=tenant(), top_k=0)
+
+
+@pytest.mark.asyncio
+async def test_group_visibility_uses_authoritative_group_snapshot():
+    vectors = InMemoryVectorStore()
+    group_record = vector("group-doc", visibility="group")
+    metadata = group_record.metadata.model_copy(
+        update={"owner_id": "another-user", "allowed_groups": ("finance",)}
+    )
+    await vectors.upsert(
+        "tenant-a",
+        [VectorRecord(id=group_record.id, values=group_record.values, metadata=metadata)],
+    )
+    acl = InMemoryAclResolver()
+    acl.snapshots[("tenant-a", "user-a")] = AclSnapshot(frozenset({"finance"}), 5)
+    acl.document_permissions[("tenant-a", "user-a", "group-doc")] = True
+    retriever = RagRetriever(
+        embeddings=StubEmbeddings(), vector_store=vectors, acl_resolver=acl
+    )
+    result = await retriever.retrieve("policy", tenant=tenant())
+    assert [item.citation.doc_id for item in result] == ["group-doc"]
