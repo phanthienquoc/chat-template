@@ -11,6 +11,11 @@ from fastapi.responses import StreamingResponse
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.models import QueryRequest
+from rag_contracts.ports.errors import (
+    ContentBlocked,
+    ProviderRateLimited,
+    ProviderUnavailable,
+)
 from rag_core.auth.fastapi import require_scope
 from rag_query_api.service import RagQueryService
 
@@ -45,8 +50,20 @@ def create_app(
             )
         except NotImplementedError as exc:
             raise HTTPException(status_code=501, detail=str(exc)) from exc
-        except (ValueError, PermissionError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except ProviderRateLimited as exc:
+            raise HTTPException(
+                status_code=429,
+                detail="An upstream model provider is rate limited",
+                headers={"Retry-After": "5"},
+            ) from exc
+        except ProviderUnavailable as exc:
+            raise HTTPException(status_code=503, detail="An upstream service is unavailable") from exc
+        except ContentBlocked as exc:
+            raise HTTPException(status_code=422, detail="The provider blocked this content") from exc
 
         async def stream() -> AsyncIterator[str]:
             yield _sse("status", {"status": "retrieved", "intent": result.intent.value})
