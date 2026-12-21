@@ -80,3 +80,4 @@ class DocumentIngestContext(ContractModel):
     allowed_groups: tuple[str, ...] = ()
     classification: str = "internal"
     index_version: str = "v1"
+    acl_revision: int = Field(default=0, ge=0)
