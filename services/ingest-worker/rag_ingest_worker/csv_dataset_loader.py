@@ -229,6 +229,10 @@ class PostgresCsvDatasetLoader:
         async with await AsyncConnection.connect(self.database_url) as connection:
             async with connection.transaction():
                 await connection.execute(
+                    "SELECT set_config('app.tenant_id', %s, true)",
+                    (tenant_id,),
+                )
+                await connection.execute(
                     sql.SQL("DROP VIEW IF EXISTS {}").format(sql.Identifier(view_name))
                 )
                 await connection.execute(
@@ -256,7 +260,9 @@ class PostgresCsvDatasetLoader:
                         "(tenant_id = current_setting('app.tenant_id', true) "
                         "AND dataset_id = ANY(string_to_array("
                         "current_setting('app.allowed_datasets', true), ','))) "
-                        "WITH CHECK (tenant_id = current_setting('app.tenant_id', true))"
+                        "WITH CHECK (tenant_id = current_setting('app.tenant_id', true) "
+                        "AND dataset_id = ANY(string_to_array("
+                        "current_setting('app.allowed_datasets', true), ',')))"
                     ).format(sql.Identifier(policy_name), sql.Identifier(data_table))
                 )
                 await connection.execute(
