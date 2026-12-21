@@ -79,3 +79,22 @@ class DocServiceAclResolver:
         ):
             raise ValueError("ACL response has an invalid groups or acl_version field")
         return AclSnapshot(groups=frozenset(groups), acl_version=version)
+
+    async def can_access(self, tenant_id: str, principal_id: str, doc_id: str) -> bool:
+        if not tenant_id or not principal_id or not doc_id:
+            return False
+        url = (
+            f"{self.base_url}/internal/v1/tenants/{quote(tenant_id, safe='')}"
+            f"/principals/{quote(principal_id, safe='')}"
+            f"/documents/{quote(doc_id, safe='')}/access"
+        )
+        response = await self.http_client.get(
+            url,
+            headers={"Authorization": f"Bearer {self.service_token}"},
+            timeout=5.0,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("allowed"), bool):
+            raise ValueError("document ACL response must contain a boolean allowed field")
+        return payload["allowed"]
