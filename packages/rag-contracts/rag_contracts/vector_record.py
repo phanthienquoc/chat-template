@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+import math\n\nfrom pydantic import Field, model_validator
 
 from rag_contracts.models import ContractModel
 
@@ -36,6 +36,18 @@ class VectorRecord(ContractModel):
     sparse_indices: tuple[int, ...] = ()
     sparse_values: tuple[float, ...] = ()
     metadata: VectorMetadata
+
+    @model_validator(mode="after")
+    def validate_vector_values(self) -> "VectorRecord":
+        if any(not math.isfinite(value) for value in self.values):
+            raise ValueError("dense vector values must be finite numbers")
+        if len(self.sparse_indices) != len(self.sparse_values):
+            raise ValueError("sparse indices and values must have equal lengths")
+        if any(index < 0 for index in self.sparse_indices):
+            raise ValueError("sparse indices must be non-negative")
+        if any(not math.isfinite(value) for value in self.sparse_values):
+            raise ValueError("sparse vector values must be finite numbers")
+        return self
 
     @classmethod
     def build_id(
