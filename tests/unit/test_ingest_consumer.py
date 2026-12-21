@@ -16,8 +16,11 @@ class FakeQueue:
         self.jobs = list(jobs or [])
         self.acknowledged: list[str] = []
         self.published: list[IngestJob] = []
+        self.publish_error: Exception | None = None
 
     async def publish(self, job: IngestJob) -> None:
+        if self.publish_error is not None:
+            raise self.publish_error
         self.published.append(job)
 
     async def receive(self, *, max_messages: int = 10) -> list[IngestJob]:
@@ -166,10 +169,7 @@ async def test_consumer_does_not_acknowledge_when_retry_publish_fails() -> None:
     dead_letter = FakeQueue()
     state = InMemoryIngestStateStore()
 
-    async def failing_publish(received: IngestJob) -> None:
-        raise ConnectionError("retry queue unavailable")
-
-    retry.publish = failing_publish
+    retry.publish_error = ConnectionError("retry queue unavailable")
 
     async def handler(received: IngestJob, context: IngestJobContext) -> None:
         raise TimeoutError("temporary failure")
