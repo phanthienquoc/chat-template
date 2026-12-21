@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Sequence
+from uuid import uuid4
 
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
@@ -117,21 +119,25 @@ class PostgresDocumentRepository:
                 version_row = await version_cursor.fetchone()
                 if version_row is None:
                     raise LookupError("document version row is missing")
+                event_id = uuid4()
+                created_at = datetime.now(timezone.utc)
                 payload = {
+                    "event_id": str(event_id),
                     "tenant_id": tenant_id,
                     "doc_id": doc_id,
                     "doc_version_hash": version_row[0],
                     "index_version": tenant_row[1],
                     "acl_revision": int(acl_row[0]),
                     "tenant_acl_version": int(tenant_row[0]),
+                    "created_at": created_at.isoformat(),
                 }
                 await connection.execute(
                     """
                     INSERT INTO outbox_events
-                        (tenant_id, event_type, aggregate_id, payload)
-                    VALUES (%s, 'document.acl.sync.requested', %s, %s)
+                        (event_id, tenant_id, event_type, aggregate_id, payload, created_at)
+                    VALUES (%s, %s, 'document.acl.sync.requested', %s, %s, %s)
                     """,
-                    (tenant_id, doc_id, Jsonb(payload)),
+                    (event_id, tenant_id, doc_id, Jsonb(payload), created_at),
                 )
                 return int(tenant_row[0]), int(acl_row[0])
 
