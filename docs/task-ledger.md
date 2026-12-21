@@ -233,7 +233,7 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - Wired the writer into the ingest-worker entrypoint. The processor persists deterministic chunk IDs after successful Pinecone upsert and before returning; persistence failure propagates so the SQS job is not acknowledged and can safely retry the deterministic upsert.
 - Added unit coverage for manifest contents and failure/retry behavior after vector upsert. Unit tests are NOT RUN / DEFERRED.
 - The writer requires the document-version row created by the durable doc-service repository (F2.1); end-to-end acceptance remains pending that prerequisite and PostgreSQL integration validation.
-- Intended validation commands: uv run pytest tests/unit/test_ingest_processor.py; uv run pytest. Neither command was executed. No static checks/builds were executed.
+- Intended validation commands: uv run pytest tests/unit/test_ingest_processor.py services/ingest-worker/tests/test_manifest.py; uv run pytest. Neither command was executed. No static checks/builds were executed.
 
 - Đã bổ sung PostgreSQL manifest writer với transaction theo tenant và upsert idempotent theo tenant, document, version hash và index version.
 - Đã nối writer vào entrypoint ingest-worker. Processor lưu chunk ID deterministic sau Pinecone upsert thành công và trước khi return; nếu ghi manifest lỗi, exception được đẩy lên để SQS không acknowledge và retry an toàn bằng deterministic upsert.
