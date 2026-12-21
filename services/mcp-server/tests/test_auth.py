@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
 
 import pytest
 from jwt.exceptions import InvalidTokenError
-from collections.abc import AsyncIterator
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -142,7 +141,7 @@ async def test_protected_resource_metadata_matches_rfc9728_shape() -> None:
 
 @pytest.mark.asyncio
 async def test_missing_bearer_returns_resource_metadata_challenge() -> None:
-    app = create_mcp_app(EchoAsgi(), verifier=StubVerifier(result=context()), config=config())
+    app = create_mcp_app(\n        EchoAsgi(),\n        verifier=StubVerifier(result=context()),\n        config=config(),\n        session_manager=StubSessionManager(),\n    )
     status, headers, _ = await request(app, "/mcp", method="POST")
 
     assert status == 401
@@ -154,7 +153,7 @@ async def test_missing_bearer_returns_resource_metadata_challenge() -> None:
 @pytest.mark.asyncio
 async def test_valid_bearer_attaches_verified_tenant_context_to_mcp_scope() -> None:
     verifier = StubVerifier(result=context())
-    app = create_mcp_app(EchoAsgi(), verifier=verifier, config=config())
+    app = create_mcp_app(\n        EchoAsgi(),\n        verifier=verifier,\n        config=config(),\n        session_manager=StubSessionManager(),\n    )
     status, _, body = await request(
         app,
         "/mcp",
@@ -227,7 +226,6 @@ def test_resource_urls_must_be_https_and_required_scope_advertised() -> None:
             authorization_server_url=AUTH_SERVER,
             supported_scopes=("rag:other",),
         )
-
 
 
 @pytest.mark.asyncio
