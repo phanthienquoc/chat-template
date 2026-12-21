@@ -124,7 +124,9 @@ class DocumentDeletionCoordinator:
 
         if context.source_type == "csv" and not operation.csv_dataset_deleted:
             if not context.csv_dataset_id or not context.csv_table_name:
-                raise InvalidDeletionContext("CSV deletion requires persisted dataset and table identifiers")
+                raise InvalidDeletionContext(
+                    "CSV deletion requires persisted dataset and table identifiers"
+                )
             await self.repository.delete_csv_dataset(
                 tenant_id=tenant_id,
                 operation_id=operation.operation_id,
