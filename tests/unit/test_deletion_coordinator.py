@@ -7,8 +7,8 @@ from rag_doc_service.deletion import (
     DeletionOperation,
     DeletionStep,
     DocumentDeletionCoordinator,
-    MissingDeletionManifest,
     InvalidDeletionContext,
+    MissingDeletionManifest,
 )
 
 
