@@ -142,3 +142,14 @@ async def test_rejects_non_object_token_response():
         provider = ClientCredentialsTokenProvider(config(), client=client)
         with pytest.raises(OAuthTokenRequestError, match="malformed"):
             await provider.get_token(RESOURCE, ("rag:query",))
+
+
+@pytest.mark.asyncio
+async def test_maps_token_endpoint_rate_limit_to_unavailable():
+    async def handler(request):
+        return httpx.Response(429)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = ClientCredentialsTokenProvider(config(), client=client)
+        with pytest.raises(OAuthTokenEndpointUnavailable, match="429"):
+            await provider.get_token(RESOURCE, ("rag:query",))
