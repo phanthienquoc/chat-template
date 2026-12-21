@@ -8,6 +8,7 @@ from pathlib import Path
 
 import boto3
 import httpx
+from botocore.config import Config
 import yaml
 
 from rag_contracts.settings import get_settings
@@ -49,11 +50,17 @@ async def main() -> None:
     async with httpx.AsyncClient(timeout=45.0) as http_client:
         providers = create_provider_bundle(settings, http_client=http_client)
         object_store = S3ObjectStore(
-            client=aws.client("s3"),
+            client=aws.client(
+                "s3",
+                endpoint_url=settings.s3_endpoint_url,
+                config=Config(s3={"addressing_style": "path"})
+                if settings.s3_endpoint_url
+                else None,
+            ),
             bucket=settings.upload_bucket or "",
         )
         queue = SqsJobQueue(
-            client=aws.client("sqs"),
+            client=aws.client("sqs", endpoint_url=settings.sqs_endpoint_url),
             queue_url=settings.ingest_queue_url or "",
         )
         vector_store = PineconeVectorStore(
