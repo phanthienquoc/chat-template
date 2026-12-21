@@ -12,6 +12,7 @@ from rag_core.auth.jwt_verifier import JwtVerifier
 from rag_clients.object_store.s3 import S3ObjectStore
 from rag_clients.queue.sqs import SqsJobQueue
 from rag_clients.tenant_config.postgres import PostgresTenantConfigStore
+from rag_clients.document_repository.postgres import PostgresDocumentRepository
 from rag_doc_service.app import create_app
 from rag_doc_service.service import DocumentService
 
@@ -57,6 +58,7 @@ def build_app() -> FastAPI:
         job_queue=job_queue,
         bucket=settings.upload_bucket or "",
         tenant_config=PostgresTenantConfigStore(database_url=settings.database_url),
+        repository=PostgresDocumentRepository(database_url=settings.database_url),
     )
     return create_app(
         service,
