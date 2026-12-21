@@ -57,3 +57,16 @@ See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §5.
 - The outbound token request must use RFC 8707 resource=QUERY_API_RESOURCE_URL and minimum internal scopes. Never forward the user's MCP bearer token.
 - Task 0.3 remains a true external dependency: operator must verify Cognito resource-indicator/audience behavior; if unsupported, use the documented Keycloak option. Do not silently drop resource.
 - F7.3 is implementation-incomplete; tests remain NOT RUN / DEFERRED. No production OAuth client or secret was provisioned.
+
+
+## Implementer 1 update — 2026-12-22 / Cập nhật Implementer 1 — 2026-12-22
+
+- Added the provider-neutral `ClientCredentialsTokenProvider` contract and an HTTPX implementation that sends the RFC 8707 `resource` parameter, supports explicit `client_secret_basic` and `client_secret_post` methods, normalizes scope ordering, and caches tokens by resource + scopes until the configured expiry safety window.
+- Added server-owned OAuth client settings and `QUERY_API_RESOURCE_URL` separately from `MCP_RESOURCE_URL`. The end-user MCP bearer token is not used by this provider.
+- Added tests for resource/scope request content, both client authentication methods, cache isolation, short token lifetimes, endpoint errors and invalid inputs. Tests are **NOT RUN / DEFERRED**.
+- Remaining: wire the provider into the downstream query-api/doc-service adapter under F7.3; configure the actual issuer/client credentials only after the operator completes task 0.3. No real OAuth secret/client was provisioned.
+
+- Đã bổ sung contract `ClientCredentialsTokenProvider` trung lập provider và HTTPX adapter gửi tham số RFC 8707 `resource`, hỗ trợ cấu hình rõ `client_secret_basic` hoặc `client_secret_post`, chuẩn hóa scope và cache theo resource + scopes đến trước ngưỡng hết hạn an toàn.
+- Đã thêm cấu hình OAuth client do server sở hữu và tách `QUERY_API_RESOURCE_URL` khỏi `MCP_RESOURCE_URL`. Provider này không dùng bearer token của người dùng MCP.
+- Đã viết test cho resource/scope, hai phương thức xác thực client, cache isolation, token ngắn hạn, lỗi endpoint và input không hợp lệ. Test **NOT RUN / DEFERRED**.
+- Còn lại: wiring provider vào downstream query-api/doc-service adapter thuộc F7.3; chỉ cấu hình issuer/credential thật sau khi operator xác minh task 0.3. Không tạo OAuth client/secret thật.
