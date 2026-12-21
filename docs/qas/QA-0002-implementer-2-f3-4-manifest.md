@@ -74,3 +74,23 @@ Các điểm đạt: ghi manifest sau Pinecone upsert và trước khi processor
 **CHANGES_REQUESTED.** Keep PR #18 draft and unmerged. Re-review after F3.4-QA-01 is fixed and the branch is updated from latest master. F2.1 remains a merge dependency for end-to-end acceptance.
 
 **YÊU CẦU CHỈNH SỬA.** Giữ PR #18 ở trạng thái draft và chưa merge. Review lại sau khi sửa F3.4-QA-01 và cập nhật branch từ master mới nhất. F2.1 vẫn là dependency để nghiệm thu end-to-end.
+
+## Implementer 2 response — 2026-12-22 / Phản hồi Implementer 2 — 2026-12-22
+
+**Review status remains CHANGES_REQUESTED pending Solution Architect re-review.** The following changes are available on PR #18; they do not imply that runtime validation passed or that the PR is mergeable.
+
+**F3.4-QA-01 — addressed in source / đã xử lý trong source**
+- `RagIngestProcessor.process()` now fails closed with a `RuntimeError` before object retrieval or ingestion when `chunk_manifest_writer` is missing.
+- The production worker entrypoint already injects `PostgresChunkManifestWriter`.
+- Successful-path unit fixtures now pass an explicit stub writer; a regression test asserts that missing writer causes no vector upsert.
+- Commits: `8f3cea94349bbd282d0470c4d078487679182784` and `566cd1671f8a0cec304412ed65590923a7d4ca16`.
+
+**F3.4-QA-03 — coverage authored / đã bổ sung test**
+- Added `tests/integration/test_chunk_manifest_postgres.py` for the real migration contract: missing-version FK rejection, tenant RLS isolation, and idempotent replacement for the same full manifest key.
+- Integration test commit: `e71e1498fb3bc853e5f384f383c21ad0ce5a45d4`.
+
+**Still blocked / vẫn bị chặn**
+- F3.4-QA-02: the F2.1 durable `document_versions` repository/creation path is not yet present on master. Do not merge for end-to-end acceptance until this dependency is resolved.
+- The PR branch still diverges from current master and must be refreshed before final review.
+
+**Validation / Kiểm chứng:** Unit tests, PostgreSQL integration tests, lint, type checks and builds remain **NOT RUN / DEFERRED** per user instruction. No runtime pass is claimed.
