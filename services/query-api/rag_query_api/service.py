@@ -9,7 +9,7 @@ from typing import Any
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.models import Citation, RetrievedItem
-from rag_contracts.ports.interfaces import Cache, LlmProvider
+from rag_contracts.ports.interfaces import Cache, LlmProvider, TenantConfigStore
 from rag_core.retrieval.cache_key import build_query_cache_key
 from rag_core.retrieval.retriever import RagRetriever
 from rag_core.retrieval.router import QueryIntent, route_query
@@ -35,6 +35,7 @@ class RagQueryService:
         analytical_handler: Any | None = None,
         cache: Cache | None = None,
         cache_ttl_seconds: int = 300,
+        tenant_config: TenantConfigStore | None = None,
     ) -> None:
         if not active_index:
             raise ValueError("active_index is required")
@@ -46,6 +47,7 @@ class RagQueryService:
         self.analytical_handler = analytical_handler
         self.cache = cache
         self.cache_ttl_seconds = cache_ttl_seconds
+        self.tenant_config = tenant_config
 
     async def query(
         self,
@@ -57,6 +59,11 @@ class RagQueryService:
     ) -> QueryResult:
         intent = route_query(question)
         normalized_filters = filters or {}
+        active_index = (
+            await self.tenant_config.get_active_index(tenant.tenant_id)
+            if self.tenant_config is not None
+            else self.active_index
+        )
         cache_key: str | None = None
         if self.cache is not None and self.cache_ttl_seconds > 0:
             try:
@@ -69,7 +76,7 @@ class RagQueryService:
                     query=question,
                     filters={"filters": normalized_filters, "top_k": top_k},
                     acl_version=acl.acl_version,
-                    active_index=self.active_index,
+                    active_index=active_index,
                 )
                 cached = await self.cache.get(cache_key)
                 if cached is not None:
@@ -91,7 +98,7 @@ class RagQueryService:
                 answer=answer,
                 citations=tuple(citations),
                 intent=intent,
-                index_version=self.active_index,
+                index_version=active_index,
             )
             await self._cache_result(cache_key, result)
             return result
@@ -101,6 +108,7 @@ class RagQueryService:
             tenant=tenant,
             top_k=top_k,
             metadata_filters=normalized_filters,
+            active_index=active_index,
         )
         if not items:
             result = QueryResult(
