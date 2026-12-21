@@ -9,6 +9,7 @@ This ledger records task-level progress for the parallel implementation. The app
 | 2.4 — Document deletion cascade (Pinecone manifest, Postgres, S3) | Implementer 2 | Blocked / prerequisites missing | NOT RUN / DEFERRED | Document records are in-memory and ingest chunk IDs are not persisted to `chunk_manifest`; safe cascade cannot be implemented yet. See [ISSUE-0011](issues/ISSUE-0011-document-deletion-cascade.md) and ISSUE-0002. |
 | 3.2 — PDF text-layer + OCR parser | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Text-layer extraction, OCR fallback for scanned pages, mixed-PDF handling and page metadata. |
 | 3.3 — Structure-aware PDF chunker | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Preserves table blocks and numbered sections; configurable 400–800 token target and 12.5% overlap. |
+| 3.4 — Dense+sparse upsert and durable chunk manifest | Implementer 2 | Manifest persistence added; old-version cleanup pending | Unit/contract tests authored; NOT RUN / DEFERRED | Tenant-scoped idempotent manifest upsert is wired after Pinecone upsert; old-version vector cleanup and F2.1 durable document-version dependency remain open. |
 | 5.1 — Semantic vs analytical router | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Accent-insensitive Vietnamese analytical intent patterns plus English patterns; semantic default. |
 | 5.3 — Grounded generation and citations | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Evidence wrapped as untrusted data; citation output and optional reranking after ACL post-check. |
 | 7.1 — MCP Streamable HTTP OAuth resource boundary | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | FastMCP Streamable HTTP host, JWT/JWKS validation, RFC 9728 metadata and session-manager lifespan. |
@@ -225,3 +226,18 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - Implementation quota F11.2 đã có trên master; branch Implementer 2 cũ đang behind 2 commit và không có commit riêng. Không tiếp tục F11.2 trên branch cũ.
 - Branch mới nhất của Implementer 1 đang behind master 23 commit và không có commit riêng. Branch PDF parser cũ vẫn diverged (ahead 61 / behind 37); chỉ apply lại các thay đổi task lẻ còn thiếu đã xác minh trên branch mới từ master hiện tại.
 - Validation F11.2 vẫn pending: unit tests và disposable Redis integration tests vẫn NOT RUN / DEFERRED.
+
+
+## Implementer 2 — F3.4 durable chunk manifest / Ghi manifest chunk bền vững (2026-12-22)
+
+- Added a PostgreSQL manifest writer using a tenant-scoped transaction and idempotent upsert keyed by tenant, document, version hash and index version.
+- Wired the writer into the ingest-worker entrypoint. The processor persists deterministic chunk IDs after successful Pinecone upsert and before returning; persistence failure propagates so the SQS job is not acknowledged and can safely retry the deterministic upsert.
+- Added unit coverage for manifest contents and failure/retry behavior after vector upsert. Unit tests are NOT RUN / DEFERRED.
+- The writer requires the document-version row created by the durable doc-service repository (F2.1); end-to-end acceptance remains pending that prerequisite and PostgreSQL integration validation.
+- Intended validation commands: uv run pytest tests/unit/test_ingest_processor.py services/ingest-worker/tests/test_manifest.py; uv run pytest. Neither command was executed. No static checks/builds were executed.
+
+- Đã bổ sung PostgreSQL manifest writer với transaction theo tenant và upsert idempotent theo tenant, document, version hash và index version.
+- Đã nối writer vào entrypoint ingest-worker. Processor lưu chunk ID deterministic sau Pinecone upsert thành công và trước khi return; nếu ghi manifest lỗi, exception được đẩy lên để SQS không acknowledge và retry an toàn bằng deterministic upsert.
+- Bổ sung unit coverage cho nội dung manifest và trường hợp lỗi/retry sau vector upsert. Unit tests NOT RUN / DEFERRED.
+- Writer cần document-version row được tạo bởi durable doc-service repository (F2.1); acceptance end-to-end còn chờ dependency này và PostgreSQL integration validation.
+- Lệnh validation dự kiến: uv run pytest tests/unit/test_ingest_processor.py; uv run pytest. Không chạy hai lệnh này. Không chạy static checks/build.

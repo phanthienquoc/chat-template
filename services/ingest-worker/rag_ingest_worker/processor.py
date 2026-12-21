@@ -33,6 +33,18 @@ class DocumentContextResolver(Protocol):
     async def resolve(self, tenant_id: str, doc_id: str) -> DocumentIngestContext: ...
 
 
+class ChunkManifestWriter(Protocol):
+    async def persist(
+        self,
+        *,
+        tenant_id: str,
+        doc_id: str,
+        doc_version_hash: str,
+        index_version: str,
+        chunk_ids: tuple[str, ...],
+    ) -> None: ...
+
+
 class CsvDatasetWriter(Protocol):
     async def load(
         self,
@@ -61,6 +73,7 @@ class RagIngestProcessor:
         context_resolver: DocumentContextResolver | None = None,
         csv_schemas: dict[str, CsvSchema] | None = None,
         csv_dataset_loader: CsvDatasetWriter | None = None,
+        chunk_manifest_writer: ChunkManifestWriter | None = None,
         sparse_encoder: HashingSparseEncoder | None = None,
         ocr: OcrProvider | None = None,
         pdf_chunker: PdfChunker | None = None,
@@ -78,6 +91,7 @@ class RagIngestProcessor:
         self.context_resolver = context_resolver
         self.csv_schemas = csv_schemas or {}
         self.csv_dataset_loader = csv_dataset_loader
+        self.chunk_manifest_writer = chunk_manifest_writer
         self.sparse_encoder = sparse_encoder or HashingSparseEncoder()
         self.ocr = ocr
         self.pdf_chunker = pdf_chunker or PdfChunker()
@@ -110,6 +124,8 @@ class RagIngestProcessor:
         version_hash = job.idempotency_key.split(":")[-2]
         if version_hash != context.doc_version_hash:
             raise ValueError("IngestJob version hash does not match the trusted document record")
+        if not self.chunk_manifest_writer:
+            raise RuntimeError("chunk manifest writer is required before ingestion can proceed")
         content = await self.object_store.get(object_key)
 
         rows: list[tuple[int, int, str | None, str | None, str]]
@@ -221,9 +237,18 @@ class RagIngestProcessor:
                     )
                 )
         await self.vector_store.upsert(job.tenant_id, records)
+        chunk_ids = tuple(record.id for record in records)
+        if self.chunk_manifest_writer is not None:
+            await self.chunk_manifest_writer.persist(
+                tenant_id=job.tenant_id,
+                doc_id=job.doc_id,
+                doc_version_hash=context.doc_version_hash,
+                index_version=context.index_version,
+                chunk_ids=chunk_ids,
+            )
         return IngestResult(
             tenant_id=job.tenant_id,
             doc_id=job.doc_id,
             index_version=context.index_version,
-            chunk_ids=tuple(record.id for record in records),
+            chunk_ids=chunk_ids,
         )

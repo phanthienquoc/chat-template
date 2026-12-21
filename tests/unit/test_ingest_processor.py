@@ -66,6 +66,7 @@ async def test_pdf_ingest_extracts_chunks_embeds_and_upserts():
         embeddings=StubEmbeddings(),
         vector_store=vectors,
         bucket="rag-bucket",
+        chunk_manifest_writer=StubChunkManifestWriter(),
         pdf_extractor=lambda _: [
             PdfBlock(page_number=3, section_title="Policy", text="Refunds within 30 days.")
         ],
@@ -93,6 +94,7 @@ async def test_pdf_uses_ocr_when_text_layer_is_empty():
         embeddings=StubEmbeddings(),
         vector_store=vectors,
         bucket="rag-bucket",
+        chunk_manifest_writer=StubChunkManifestWriter(),
         ocr=StubOcr(),
         pdf_extractor=lambda _: [],
         pdf_chunker=PdfChunker(min_tokens=1, max_tokens=20, overlap_ratio=0),
@@ -124,6 +126,7 @@ async def test_csv_ingest_excludes_pii_and_keeps_row_citations():
         embeddings=StubEmbeddings(),
         vector_store=vectors,
         bucket="rag-bucket",
+        chunk_manifest_writer=StubChunkManifestWriter(),
         csv_schemas={"sales": schema},
         csv_dataset_loader=dataset_loader,
     )
@@ -155,6 +158,7 @@ async def test_csv_ingest_requires_schema():
         embeddings=StubEmbeddings(),
         vector_store=InMemoryVectorStore(),
         bucket="rag-bucket",
+        chunk_manifest_writer=StubChunkManifestWriter(),
     )
     schema = CsvSchema(
         dataset_name="sales",
@@ -203,6 +207,7 @@ async def test_pdf_ocr_fills_only_pages_without_text_layer():
         embeddings=StubEmbeddings(),
         vector_store=vectors,
         bucket="rag-bucket",
+        chunk_manifest_writer=StubChunkManifestWriter(),
         ocr=PartialOcr(),
         pdf_extractor=lambda _: [
             PdfBlock(page_number=1, text="Text layer content"),
@@ -213,3 +218,88 @@ async def test_pdf_ocr_fills_only_pages_without_text_layer():
     await processor.process(make_job(), context=context())
     stored = await vectors.query("tenant-a", (0.1, 0.2), top_k=5)
     assert {item["metadata"]["page"] for item in stored} == {1, 2}
+
+
+
+@pytest.mark.asyncio
+async def test_ingest_fails_closed_when_manifest_writer_is_missing():
+    objects = InMemoryObjectStore()
+    objects.objects["tenant-a/doc-a/source"] = b"pdf-bytes"
+    vectors = InMemoryVectorStore()
+    processor = RagIngestProcessor(
+        object_store=objects,
+        embeddings=StubEmbeddings(),
+        vector_store=vectors,
+        bucket="rag-bucket",
+        pdf_extractor=lambda _: [
+            PdfBlock(page_number=1, section_title="Policy", text="Refunds within 30 days.")
+        ],
+        pdf_chunker=PdfChunker(min_tokens=1, max_tokens=20, overlap_ratio=0),
+    )
+
+    with pytest.raises(RuntimeError, match="chunk manifest writer is required"):
+        await processor.process(make_job(), context=context())
+
+    assert vectors.records.get("tenant-a", {}) == {}
+
+
+class StubChunkManifestWriter:
+    def __init__(self):
+        self.calls = []
+
+    async def persist(self, **kwargs):
+        self.calls.append(kwargs)
+
+
+@pytest.mark.asyncio
+async def test_ingest_persists_manifest_after_vector_upsert():
+    objects = InMemoryObjectStore()
+    objects.objects["tenant-a/doc-a/source"] = b"pdf-bytes"
+    vectors = InMemoryVectorStore()
+    manifest = StubChunkManifestWriter()
+    processor = RagIngestProcessor(
+        object_store=objects,
+        embeddings=StubEmbeddings(),
+        vector_store=vectors,
+        bucket="rag-bucket",
+        chunk_manifest_writer=manifest,
+        pdf_extractor=lambda _: [
+            PdfBlock(page_number=1, section_title="Policy", text="Refunds within 30 days.")
+        ],
+        pdf_chunker=PdfChunker(min_tokens=1, max_tokens=20, overlap_ratio=0),
+    )
+    result = await processor.process(make_job(), context=context())
+    assert manifest.calls == [
+        {
+            "tenant_id": "tenant-a",
+            "doc_id": "doc-a",
+            "doc_version_hash": "0123456789abcdef",
+            "index_version": "v1",
+            "chunk_ids": result.chunk_ids,
+        }
+    ]
+    assert all(chunk_id in vectors.records["tenant-a"] for chunk_id in result.chunk_ids)
+
+
+@pytest.mark.asyncio
+async def test_ingest_propagates_manifest_failure_for_safe_retry():
+    class FailingManifestWriter:
+        async def persist(self, **kwargs):
+            raise RuntimeError("database unavailable")
+    objects = InMemoryObjectStore()
+    objects.objects["tenant-a/doc-a/source"] = b"pdf-bytes"
+    vectors = InMemoryVectorStore()
+    processor = RagIngestProcessor(
+        object_store=objects,
+        embeddings=StubEmbeddings(),
+        vector_store=vectors,
+        bucket="rag-bucket",
+        chunk_manifest_writer=FailingManifestWriter(),
+        pdf_extractor=lambda _: [
+            PdfBlock(page_number=1, section_title="Policy", text="Refunds within 30 days.")
+        ],
+        pdf_chunker=PdfChunker(min_tokens=1, max_tokens=20, overlap_ratio=0),
+    )
+    with pytest.raises(RuntimeError, match="database unavailable"):
+        await processor.process(make_job(), context=context())
+    assert len(vectors.records["tenant-a"]) == 1

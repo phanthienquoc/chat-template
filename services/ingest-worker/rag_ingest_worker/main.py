@@ -22,6 +22,7 @@ from rag_core.chunking.csv import CsvSchema
 from rag_core.quotas import TenantQuotaManager
 from rag_ingest_worker.csv_dataset import CsvDatasetLoader
 from rag_ingest_worker.doc_service_client import DocServiceContextResolver
+from rag_ingest_worker.manifest import PostgresChunkManifestWriter
 from rag_ingest_worker.quota_processor import QuotaAwareRagIngestProcessor
 from rag_ingest_worker.worker import IngestWorker
 
@@ -96,6 +97,7 @@ async def main() -> None:
             context_resolver=context_resolver,
             csv_schemas=load_csv_schemas(Path("configs/csv-schemas")),
             csv_dataset_loader=CsvDatasetLoader(database_url=settings.database_url),
+            chunk_manifest_writer=PostgresChunkManifestWriter(database_url=settings.database_url),
             ocr=TextractOcrProvider(client=aws.client("textract")),
             quota_manager=quota_manager,
         )
