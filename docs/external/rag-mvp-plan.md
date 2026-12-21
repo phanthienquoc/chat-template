@@ -11,7 +11,7 @@
 | Quy mô ước tính | Nhỏ: 5 tenant · ~100 user · ~20k trang PDF + ~1M dòng CSV · ~2k query/ngày | user chọn |
 | LLM / Embedding / Rerank | Viết interface + provider cho cả 3 phương án; chọn bằng `.env` (§6) | user chọn |
 | Vị trí plan, cost, drawio | `docs/external/` | user chọn |
-| Repo code | Chưa chọn — cây ở §5 tính từ gốc repo `rag-platform/` | user: "repo code quyết định sau" |
+| Repo code | `phanthienquoc/chat-template`; repo root là project root `rag-platform/` theo cây §5 | user chọn repo ngày 2026-12-21 |
 | Production | Ngoài phạm vi | user |
 
 ### Quyết định tự đưa ra (không có trong spec) — cần duyệt
@@ -473,7 +473,7 @@ Rollback: `helm rollback rag-platform`; RDS/S3 có `RemovalPolicy.RETAIN` + dele
 | Mục | Ảnh hưởng |
 | :--- | :--- |
 | Ticket id cho `[TICKET-XXX]` | Tên branch, commit, note |
-| Đường dẫn repo code `rag-platform` | Chặn Phase 0 |
+| Đường dẫn repo code `phanthienquoc/chat-template` | Đã chốt; code triển khai ở repo root |
 | Duyệt các quyết định tự đưa ra (§0) | Toàn plan |
 | Region stg (cost giả định `ap-southeast-1`) | Giá, model Bedrock khả dụng |
 | Domain + certificate cho stg | ALB, `MCP_RESOURCE_URL` |
