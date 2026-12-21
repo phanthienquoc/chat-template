@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable, Protocol
 from urllib.parse import urlparse
 
@@ -101,7 +102,8 @@ class RagIngestProcessor:
                 for chunk in chunks
             ]
         elif job.source_type is SourceType.CSV:
-            schema = self.csv_schemas.get(job.schema_version)
+            schema_key = Path(context.filename).stem.casefold()
+            schema = self.csv_schemas.get(schema_key) or self.csv_schemas.get(job.schema_version)
             if schema is None:
                 raise ValueError("CSV ingestion requires a configured CsvSchema for schema_version")
             documents = serialize_csv(content, schema, exclude_pii=True)
