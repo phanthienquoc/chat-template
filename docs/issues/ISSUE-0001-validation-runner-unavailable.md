@@ -51,3 +51,22 @@ Per user direction, `.github/workflows/unit-tests.yml` has been deleted from the
 - Do not modify `platform-infra` issue #2041; it is reference context only.
 - Do not stop or pause the existing implementation schedules because of this issue.
 - Do not recreate GitHub Actions workflows unless the user explicitly requests it.
+
+## Implementation progress update (2026-12-21)
+
+Additional code slices now present on the feature branch:
+- RS256/JWKS auth dependency and authoritative ACL lookup/post-check endpoints.
+- Tenant-scoped document upload, ACL update and internal ingest-context APIs.
+- Presigned S3 uploads bind content type, content length and SHA-256 metadata; completion verifies size and checksum before enqueueing.
+- S3, SQS, Redis, Pinecone Vector REST, PostgreSQL read-only SQL, Textract and model-provider adapters.
+- PDF paragraph/table extraction, CSV schema validation/PII exclusion, ingestion processor and SQS worker.
+- Query intent routing, ACL-filtered vector retrieval, mandatory doc-service post-check, grounded generation, SSE API, query response cache and guarded CSV Text-to-SQL handler.
+- Corresponding unit tests were added for these code paths.
+
+New implementation gaps have been recorded separately:
+- `ISSUE-0002-doc-service-persistence.md`
+- `ISSUE-0003-csv-relational-ingestion.md`
+- `ISSUE-0004-mcp-server-oauth.md`
+- `ISSUE-0005-infrastructure-and-deployment-code.md`
+
+The tests remain authored but not executed. Continue independent implementation; do not wait on or recreate GitHub Actions.
