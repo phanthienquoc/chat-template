@@ -39,8 +39,13 @@ class AclMetadataSyncProcessor:
         self.batch_size = batch_size
         self.concurrency = concurrency
         self.max_revision_refreshes = max_revision_refreshes
+        self._process_lock = asyncio.Lock()
 
     async def process(self, event: OutboxRecord) -> int:
+        async with self._process_lock:
+            return await self._process(event)
+
+    async def _process(self, event: OutboxRecord) -> int:
         if event.event_type != "document.acl.sync.requested":
             raise ValueError("unsupported outbox event type")
         tenant_id = self._required_text(event.payload, "tenant_id")
