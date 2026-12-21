@@ -59,3 +59,16 @@ The approved architecture, interface and infrastructure documents in `docs/exter
 - Task 1.3 remains blocked on the task 0.3 authorization-server/resource-indicator decision (ISSUE-0004). Task 7.3 remains dependent on 1.3. No even-numbered task was edited.
 - GitHub Actions: inspected `GET /repos/phanthienquoc/chat-template/actions/workflows?per_page=100` and repository trees. The connected GitHub fetch operation is read-only; no workflow-disable mutation is exposed. No workflows were found in the inspected feature/master trees, and Actions are not claimed disabled. Existing blocker ISSUE-0002 remains.
 - No PR or merge created. Unit tests are deferred and Helm validation is outstanding, so the merge gate remains closed.
+
+
+
+## Implementer 1 — current run (2026-12-22, task 11.1 observability)
+
+- Re-inspected branch refs, latest branch commit, full task ledger, approved MVP plan, architecture §9.4, current service app factories, MCP ASGI host, query service entrypoint, and existing tests before edits. Work remains on `feat/rag-pdf-parser-implementer-1`.
+- Added `packages/rag-core/rag_core/observability.py`: request-scoped context using `contextvars`, W3C `traceparent` validation, request ID validation/generation, response header propagation, HTTPX downstream request hook, and structured audit event records containing `tenant_id`, `user_id`, `tool_name`, `doc_ids`, optional SQL fingerprint, status, request ID, trace ID and timestamp. Raw SQL, prompts and tokens are excluded.
+- Wired request context middleware into doc-service, query-api and MCP FastAPI hosts. Query-api emits a structured audit event for successful query responses; query-api's shared HTTPX client forwards request/trace headers to downstream HTTP calls.
+- Added `tests/unit/test_observability.py` covering W3C header validation, generated IDs, ASGI context lifecycle, response propagation, HTTPX propagation, audit payload and invalid audit data.
+- Task 11.1 remains **PARTIAL**, not accepted: W3C trace context propagation and structured audit logging are implemented, but OpenTelemetry SDK/exporter spans and complete audit emission for MCP tools, doc-service ACL/document mutations, and SQL execution have not yet been integrated. Tracked in ISSUE-0007.
+- Deferred tests: `uv run pytest tests/unit/test_observability.py`, `uv run pytest`. Unit tests are **NOT RUN / DEFERRED**. No Ruff, mypy or build command was run; GitHub connector provides repository file operations but no working tree/command runner.
+- GitHub Actions: current feature tree contains no `.github/workflows/` paths. GitHub's published REST API documents `PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable` and requires repository Actions: write; the connected tool catalog exposes no disable mutation and its fetch action is read-only/allowlisted. Actions are **not claimed disabled**; ISSUE-0002 remains open.
+- No even-numbered task files were intentionally changed. No PR or merge created; test and required validation gates remain closed. No production/cloud resource or deployment operation performed.
