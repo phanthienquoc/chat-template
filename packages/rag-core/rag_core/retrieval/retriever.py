@@ -17,14 +17,18 @@ class RagRetriever:
         vector_store: VectorStore,
         acl_resolver: AclResolver,
         reranker: RerankProvider | None = None,
+        active_index: str = "v1",
         candidate_multiplier: int = 4,
     ) -> None:
         if candidate_multiplier < 1:
             raise ValueError("candidate_multiplier must be positive")
+        if not active_index:
+            raise ValueError("active_index is required")
         self.embeddings = embeddings
         self.vector_store = vector_store
         self.acl_resolver = acl_resolver
         self.reranker = reranker
+        self.active_index = active_index
         self.candidate_multiplier = candidate_multiplier
 
     async def retrieve(
@@ -56,6 +60,7 @@ class RagRetriever:
             })
         filters: dict[str, Any] = {
             "tenant_id": {"$eq": tenant.tenant_id},
+            "index_version": {"$eq": self.active_index},
             "$or": branches,
         }
         if metadata_filters:
