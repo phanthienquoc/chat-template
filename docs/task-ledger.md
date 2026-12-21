@@ -25,3 +25,13 @@ This ledger records task-level progress for the parallel implementation. The app
 - No source code was changed in this run; only task/issue Markdown records were updated. No unit tests, static checks, builds or deployments were run.
 - No merge or deployment performed. Merge remains gated on full unit tests and required validation evidence.
 - The repository did not contain a separate task-ledger file before this run; this file now records only work directly verified in this run. Other task statuses remain unclaimed until inspected and recorded.
+
+
+## Run review — 2026-12-22
+
+- Inspected branch history before any proposed changes. Current feature-branch HEAD is `0ff9575e31f9fa1ae9c0624876e41af18a08dc5c`; recent commits are ledger/issue documentation commits, not new F4.3 implementation. The earlier ledger note naming `9e751bfb67a69e2958dc694d08fa7386903fe71f` as the latest inspected head is stale and is superseded by this verified HEAD.
+- Re-read the approved F4.3 task definition: tenant/dataset PostgreSQL loading, PII-masking view, and RLS; F4.3 depends on F4.1 and can run alongside F4.2. Re-read the current CSV schema, ingestion processor, worker package manifest, migration, and read-only SQL adapter.
+- Confirmed the current worker package has no direct PostgreSQL driver dependency or CSV relational loader. The existing SQL adapter is explicitly read-only. Migration has a tenant-RLS-protected `csv_datasets` registry but no transactional loader/table/view creation path. F4.3 remains incomplete; no unsafe dynamic SQL shortcut was introduced.
+- The feature-branch root listing contains no `.github` entry. GitHub Actions workflow listing was rejected by the connected fetch interface (HTTP 400, endpoint not allowed); no available GitHub connector action exposes workflow disable. Actions are not claimed disabled.
+- No source files changed in this run. No unit tests, static checks, type checks, lint, builds, or deployments were run. Unit tests remain **NOT RUN / DEFERRED**.
+- Next action: implement the dedicated write-side CSV dataset loader in the F4-owned ingest-worker boundary after confirming the approved architecture's exact SQL type, masked-view, grant, and table naming rules; add F4.3-specific unit/contract coverage without executing it. Keep F4.3 unchecked until acceptance evidence exists.
