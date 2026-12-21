@@ -21,9 +21,9 @@ class StubSqlStore:
         self.calls = []
 
     async def fetch_readonly(
-        self, statement, parameters, *, tenant, allowed_datasets, max_rows=200
+        self, statement, parameters, *, tenant, allowed_datasets, allowed_tables, max_rows=200
     ):
-        self.calls.append((statement, tenant.tenant_id, allowed_datasets, max_rows))
+        self.calls.append((statement, tenant.tenant_id, allowed_datasets, allowed_tables, max_rows))
         return self.rows
 
 
@@ -64,6 +64,7 @@ async def test_csv_analytics_generates_guarded_sql_and_citations():
     assert "LIMIT 200" in store.calls[0][0].upper()
     assert store.calls[0][1] == "tenant-a"
     assert store.calls[0][2] == frozenset({"sales-dataset"})
+    assert store.calls[0][3] == frozenset({"sales"})
     assert citations[0].dataset == "sales-dataset"
     assert citations[0].row_id == "row-9"
 
