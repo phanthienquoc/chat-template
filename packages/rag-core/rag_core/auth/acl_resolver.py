@@ -36,13 +36,19 @@ class DocServiceAclResolver:
         if not tenant_id or not principal_id:
             raise ValueError("tenant_id and principal_id are required")
         cache_key = f"acl:v1:{quote(tenant_id, safe='')}:{quote(principal_id, safe='')}"
-        cached = await self.cache.get(cache_key)
+        try:
+            cached = await self.cache.get(cache_key)
+        except Exception:
+            cached = None
         if cached is not None:
             try:
                 payload = json.loads(cached)
                 return self._parse_snapshot(payload)
             except (ValueError, TypeError, json.JSONDecodeError):
-                await self.cache.delete(cache_key)
+                try:
+                    await self.cache.delete(cache_key)
+                except Exception:
+                    pass
 
         url = (
             f"{self.base_url}/internal/v1/tenants/{quote(tenant_id, safe='')}"
@@ -55,13 +61,16 @@ class DocServiceAclResolver:
         )
         response.raise_for_status()
         snapshot = self._parse_snapshot(response.json())
-        await self.cache.set(
-            cache_key,
-            json.dumps(
-                {"groups": sorted(snapshot.groups), "acl_version": snapshot.acl_version}
-            ).encode(),
-            ttl_seconds=self.ttl_seconds,
-        )
+        try:
+            await self.cache.set(
+                cache_key,
+                json.dumps(
+                    {"groups": sorted(snapshot.groups), "acl_version": snapshot.acl_version}
+                ).encode(),
+                ttl_seconds=self.ttl_seconds,
+            )
+        except Exception:
+            pass
         return snapshot
 
     @staticmethod
