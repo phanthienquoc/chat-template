@@ -4,6 +4,17 @@ This ledger records task-level progress for the parallel implementation. The app
 
 | Task | Owner | Implementation status | Validation status | Notes |
 |---|---|---|---|---|
+| 1.1 — JWT/JWKS middleware and TenantContext | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | RS256/JWKS validation, scope checks and authoritative TenantContext; validation remains deferred. |
+| 1.3 — Internal Client Credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on authorization-server and RFC 8707/resource-indicator decision; see ISSUE-0004. |
+| 3.2 — PDF text-layer + OCR parser | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Text-layer extraction, OCR fallback for scanned pages, mixed-PDF handling and page metadata. |
+| 3.3 — Structure-aware PDF chunker | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Preserves table blocks and numbered sections; configurable 400–800 token target and 12.5% overlap. |
+| 5.1 — Semantic vs analytical router | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Accent-insensitive Vietnamese analytical intent patterns plus English patterns; semantic default. |
+| 5.3 — Grounded generation and citations | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Evidence wrapped as untrusted data; citation output and optional reranking after ACL post-check. |
+| 7.1 — MCP Streamable HTTP OAuth resource boundary | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | FastMCP Streamable HTTP host, JWT/JWKS validation, RFC 9728 metadata and session-manager lifespan. |
+| 7.3 — Downstream server credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on 1.3 Client Credentials integration; no credentials flow guessed. |
+| 9.1 — CDK network/EKS foundations | Implementer 1 | Blocked / dependency pending | NOT RUN / DEFERRED | Waiting for approved infrastructure spike 0.5; no cloud resources changed. |
+| 9.3 — Helm chart for services, Redis and eval CronJob | Implementer 1 | Partial implementation; acceptance pending | Helm lint/template NOT RUN; unit tests NOT RUN / DEFERRED | Chart/templates and staging values added; eval runner image/entrypoint and render validation remain outstanding. |
+| 11.1 — OTel trace context and audit log | Implementer 1 | Partial implementation | Unit tests authored; NOT RUN / DEFERRED | W3C trace/request context and query audit wired; SDK/exporter and complete MCP/ACL/SQL audit coverage remain open; see ISSUE-0010. |
 | 4.1 — CSV schema normalization and row serialization | Implementer 2 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Added duplicate schema-source detection, strict CSV parsing, required-value validation, duplicate primary-key rejection, extra-cell rejection, UTF-8 handling, finite numeric validation and edge-case tests. |
 
 
@@ -35,3 +46,12 @@ This ledger records task-level progress for the parallel implementation. The app
 - The feature-branch root listing contains no `.github` entry. GitHub Actions workflow listing was rejected by the connected fetch interface (HTTP 400, endpoint not allowed); no available GitHub connector action exposes workflow disable. Actions are not claimed disabled.
 - No source files changed in this run. No unit tests, static checks, type checks, lint, builds, or deployments were run. Unit tests remain **NOT RUN / DEFERRED**.
 - Next action: implement the dedicated write-side CSV dataset loader in the F4-owned ingest-worker boundary after confirming the approved architecture's exact SQL type, masked-view, grant, and table naming rules; add F4.3-specific unit/contract coverage without executing it. Keep F4.3 unchecked until acceptance evidence exists.
+
+
+## Implementer 1 — integration onto latest master (2026-12-22)
+
+- Refreshed from current `master` commit `618fed19f0f1c9b39c01eb7cf634bd7bf873ce43` after the original feature branch was found 12 commits behind and diverged.
+- The original PR #4 reported `mergeable: false`; created `feat/rag-mvp-implementer-1-latest` from latest master and reapplied only Implementer 1-owned paths.
+- Preserved latest master `README.md`, `Makefile`, `package.json`, Implementer 2 code, and task 4.1–4.3 records. Added Implementer 1 task status rows without replacing the newer master ledger.
+- Renumbered the OTel coverage issue to ISSUE-0010 because master already uses ISSUE-0007 for the active-index pointer.
+- Unit tests remain **NOT RUN / DEFERRED**; no pass is claimed. No deployment, cloud, production or cluster changes.

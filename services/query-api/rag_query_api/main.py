@@ -15,6 +15,7 @@ from rag_clients.providers.factory import create_provider_bundle
 from rag_clients.vector_store.pinecone import PineconeVectorStore
 from rag_query_api.app import create_app
 from rag_query_api.service import RagQueryService
+from rag_core.observability import inject_trace_headers
 
 
 def build_app() -> FastAPI:
@@ -33,7 +34,10 @@ def build_app() -> FastAPI:
     if settings.pinecone_api_key is None or settings.internal_service_token is None:
         raise RuntimeError("Pinecone and internal service credentials are required")
 
-    http_client = httpx.AsyncClient(timeout=45.0)
+    http_client = httpx.AsyncClient(
+        timeout=45.0,
+        event_hooks={"request": [inject_trace_headers]},
+    )
     providers = create_provider_bundle(settings, http_client=http_client)
     vector_store = PineconeVectorStore(
         api_key=settings.pinecone_api_key.get_secret_value(),

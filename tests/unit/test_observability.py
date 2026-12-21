@@ -1,0 +1,176 @@
+import json
+
+import pytest
+
+from rag_core.observability import (
+    AuditEvent,
+    RequestContextMiddleware,
+    current_request_context,
+    emit_audit_event,
+    inject_trace_headers,
+    parse_traceparent,
+)
+
+
+VALID_TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+
+
+def test_traceparent_accepts_w3c_value_and_rejects_invalid_values():
+    assert parse_traceparent(VALID_TRACEPARENT) == VALID_TRACEPARENT
+    assert parse_traceparent("00-00000000000000000000000000000000-00f067aa0ba902b7-01") is None
+    assert parse_traceparent("ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01") is None
+    assert parse_traceparent("not-a-trace") is None
+
+
+@pytest.mark.asyncio
+async def test_middleware_propagates_request_and_trace_ids():
+    observed = {}
+
+    async def app(scope, receive, send):
+        observed["context"] = current_request_context()
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    sent = []
+    async def send(message):
+        sent.append(message)
+
+    middleware = RequestContextMiddleware(app)
+    await middleware(
+        {"type": "http", "headers": [
+            (b"x-request-id", b"req-123"),
+            (b"traceparent", VALID_TRACEPARENT.encode()),
+        ]},
+        lambda: None,
+        send,
+    )
+
+    assert observed["context"].request_id == "req-123"
+    assert observed["context"].trace_id == "4bf92f3577b34da6a3ce929d0e0e4736"
+    response_headers = dict(sent[0]["headers"])
+    assert response_headers[b"x-request-id"] == b"req-123"
+    assert response_headers[b"traceparent"] == VALID_TRACEPARENT.encode()
+    assert current_request_context() is None
+
+
+@pytest.mark.asyncio
+async def test_middleware_replaces_invalid_request_id_and_traceparent():
+    observed = {}
+
+    async def app(scope, receive, send):
+        observed["context"] = current_request_context()
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    async def send(message):
+        return None
+
+    await RequestContextMiddleware(app)(
+        {"type": "http", "headers": [
+            (b"x-request-id", b"contains spaces"),
+            (b"traceparent", b"invalid"),
+        ]},
+        lambda: None,
+        send,
+    )
+    context = observed["context"]
+    assert context is not None
+    assert context.request_id != "contains spaces"
+    assert len(context.trace_id) == 32
+
+
+@pytest.mark.asyncio
+async def test_audit_event_contains_required_fields_without_raw_sql(caplog):
+    async def app(scope, receive, send):
+        event = emit_audit_event(
+            tenant_id="tenant-a",
+            user_id="user-a",
+            tool_name="search_documents",
+            doc_ids=("doc-1", "doc-2"),
+            status="success",
+            sql_fingerprint="a" * 64,
+        )
+        assert event.trace_id == current_request_context().trace_id
+
+    async def send(message):
+        return None
+
+    with caplog.at_level("INFO", logger="rag.audit"):
+        await RequestContextMiddleware(app)(
+            {"type": "http", "headers": []}, lambda: None, send
+        )
+
+    record = next(item for item in caplog.records if item.name == "rag.audit")
+    payload = json.loads(record.audit)
+    assert payload["tenant_id"] == "tenant-a"
+    assert payload["doc_ids"] == ["doc-1", "doc-2"]
+    assert payload["sql_fingerprint"] == "a" * 64
+    assert "SELECT" not in record.audit
+
+
+def test_audit_event_rejects_missing_identity_and_invalid_fingerprint():
+    with pytest.raises(ValueError):
+        AuditEvent(
+            tenant_id="", user_id="u", tool_name="search", doc_ids=(),
+            status="ok", request_id="r", trace_id="t",
+        )
+    with pytest.raises(ValueError):
+        AuditEvent(
+            tenant_id="t", user_id="u", tool_name="search", doc_ids=(),
+            status="ok", request_id="r", trace_id="x", sql_fingerprint="SELECT *",
+        )
+
+
+@pytest.mark.asyncio
+async def test_audit_requires_request_context():
+    with pytest.raises(RuntimeError):
+        emit_audit_event(
+            tenant_id="t", user_id="u", tool_name="search", status="ok"
+        )
+
+
+@pytest.mark.asyncio
+async def test_httpx_hook_propagates_context_headers():
+    captured = {}
+
+    async def app(scope, receive, send):
+        request = __import__("httpx").Request("GET", "https://internal.example")
+        await inject_trace_headers(request)
+        captured.update(request.headers)
+
+    async def send(message):
+        return None
+
+    await RequestContextMiddleware(app)(
+        {"type": "http", "headers": [
+            (b"x-request-id", b"req-forward"),
+            (b"traceparent", VALID_TRACEPARENT.encode()),
+        ]},
+        lambda: None,
+        send,
+    )
+    assert captured["x-request-id"] == "req-forward"
+    assert captured["traceparent"] == VALID_TRACEPARENT
+
+
+@pytest.mark.asyncio
+async def test_httpx_hook_does_not_replace_explicit_trace_headers():
+    from httpx import Request
+
+    async def app(scope, receive, send):
+        request = Request(
+            "GET",
+            "https://internal.example",
+            headers={"x-request-id": "downstream-id", "traceparent": VALID_TRACEPARENT},
+        )
+        await inject_trace_headers(request)
+        assert request.headers["x-request-id"] == "downstream-id"
+        assert request.headers["traceparent"] == VALID_TRACEPARENT
+
+    async def send(message):
+        return None
+
+    await RequestContextMiddleware(app)(
+        {"type": "http", "headers": [(b"x-request-id", b"upstream-id")]},
+        lambda: None,
+        send,
+    )
