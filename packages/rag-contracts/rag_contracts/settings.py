@@ -14,7 +14,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
-        case_sensitive=True,
+        case_sensitive=False,
     )
 
     app_env: Literal["local", "test", "stg", "prod"] = "local"
@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     oauth_jwks_url: str | None = None
     query_api_audience: str | None = None
     mcp_resource_url: str | None = None
-    acl_cache_ttl_seconds: int = Field(default=30, ge=1, le=300)
+    acl_cache_ttl_seconds: int = Field(default=30, ge=1, le=30)
     query_cache_ttl_seconds: int = Field(default=300, ge=0, le=3600)
     active_index_ttl_seconds: int = Field(default=10, ge=1, le=60)
     active_index: str = "v1"
