@@ -136,8 +136,13 @@ async def test_csv_ingest_requires_schema():
         vector_store=InMemoryVectorStore(),
         bucket="rag-bucket",
     )
+    schema = CsvSchema(
+        dataset_name="sales",
+        primary_key="order_id",
+        columns={"order_id": CsvColumn(required=True)},
+    )
     with pytest.raises(ValueError, match="configured CsvSchema"):
-        await processor.process(make_job(SourceType.CSV), context=context())
+        await processor.process(make_job(SourceType.CSV), context=context(schema))
 
 
 @pytest.mark.asyncio
