@@ -44,6 +44,8 @@ def _column_names(schema: CsvSchema) -> tuple[str, ...]:
     names = tuple(normalize_column_name(name) for name in schema.columns)
     if len(set(names)) != len(names):
         raise ValueError("CSV schema contains duplicate normalized target columns")
+    if any(len(name) > 63 for name in names):
+        raise ValueError("CSV schema column names must not exceed 63 characters")
     reserved = set(names) & _RESERVED_COLUMNS
     if reserved:
         raise ValueError(f"CSV schema uses reserved columns: {', '.join(sorted(reserved))}")
@@ -183,7 +185,10 @@ class PostgresCsvDatasetLoader:
         if not schema_version:
             raise ValueError("schema_version is required")
 
-        columns, rows = _parse_rows(content, schema)
+        try:
+            columns, rows = _parse_rows(content, schema)
+        except csv.Error as exc:
+            raise ValueError(f"CSV parsing failed: {exc}") from exc
         data_table, view_name, policy_name = _dataset_names(tenant_id, dataset_id)
         primary_key = normalize_column_name(schema.primary_key)
         column_defs = [
