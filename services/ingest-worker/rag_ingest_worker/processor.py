@@ -170,7 +170,7 @@ class RagIngestProcessor:
                     allowed_users=context.allowed_users,
                     allowed_groups=context.allowed_groups,
                     classification=context.classification,
-                    acl_version=job.acl_version,
+                    acl_revision=context.acl_revision,
                     page=page_number if job.source_type is SourceType.PDF else None,
                     row_id=row_id,
                     dataset=dataset,
