@@ -11,9 +11,11 @@ This ledger records task-level progress for the parallel implementation. The app
 | 5.1 — Semantic vs analytical router | Implementer 1 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Accent-insensitive Vietnamese analytical intent patterns plus English patterns; semantic default. |
 | 5.3 — Grounded generation and citations | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | Evidence wrapped as untrusted data; citation output and optional reranking after ACL post-check. |
 | 7.1 — MCP Streamable HTTP OAuth resource boundary | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | FastMCP Streamable HTTP host, JWT/JWKS validation, RFC 9728 metadata and session-manager lifespan. |
+| 7.2 — MCP tools, resources and prompts | Implementer 2 | Capability surface registered; backend integration pending F7.3 | Unit/contract tests authored; NOT RUN / DEFERRED | Four tools, three resource templates, two prompts and `max_chars` bounding are registered; calls fail closed until the separate server-credential adapter is implemented. |
 | 7.3 — Downstream server credentials | Implementer 1 | Blocked / incomplete | NOT RUN / DEFERRED | Depends on 1.3 Client Credentials integration; no credentials flow guessed. |
 | 9.1 — CDK network/EKS foundations | Implementer 1 | Blocked / dependency pending | NOT RUN / DEFERRED | Waiting for approved infrastructure spike 0.5; no cloud resources changed. |
 | 9.3 — Helm chart for services, Redis and eval CronJob | Implementer 1 | Partial implementation; acceptance pending | Helm lint/template NOT RUN; unit tests NOT RUN / DEFERRED | Chart/templates and staging values added; eval runner image/entrypoint and render validation remain outstanding. |
+| 10.2 — Cross-tenant leak, ACL revoke, cache isolation and SQL AST bypass | Implementer 2 | Security regression coverage expanded | Unit/integration tests authored; NOT RUN / DEFERRED | Added immediate document-access revocation, same-tenant principal cache isolation, dataset allowlist isolation, and SQL AST bypass cases. Existing tenant RLS and retriever post-check tests remain in place. |
 | 11.1 — OTel trace context and audit log | Implementer 1 | Partial implementation | Unit tests authored; NOT RUN / DEFERRED | W3C trace/request context and query audit wired; SDK/exporter and complete MCP/ACL/SQL audit coverage remain open; see ISSUE-0010. |
 | 4.1 — CSV schema normalization and row serialization | Implementer 2 | Implementation updated | Unit tests authored; NOT RUN / DEFERRED | Added duplicate schema-source detection, strict CSV parsing, required-value validation, duplicate primary-key rejection, extra-cell rejection, UTF-8 handling, finite numeric validation and edge-case tests. |
 
@@ -97,3 +99,28 @@ This ledger records task-level progress for the parallel implementation. The app
 - Added unit and optional PostgreSQL integration coverage for ACL visibility and unsafe registry identifiers. Tests are **NOT RUN / DEFERRED**; static/type/lint/build checks were not run because this session has no checked-out working tree or command runner.
 - No other repository or odd-numbered task paths were changed. No workflow, deployment, cloud, production or cluster operations were performed.
 - F6.3 acceptance remains pending validation in a disposable PostgreSQL environment.
+
+
+## Implementer 2 — F10.2 security regression coverage / Kiểm thử hồi quy bảo mật F10.2 (2026-12-22)
+
+- Rechecked the latest master after the previous PR became unmergeable: master advanced with F6.3 analytics wiring and registry ACL filtering. Reapplied only the F10.2 test additions onto the new master, preserving those changes.
+- Expanded security tests for immediate authoritative ACL revocation, cache isolation between two principals in the same tenant, per-dataset view allowlist isolation, and SQL AST bypass attempts (dangerous functions, lateral table functions, mutating CTEs, `LIMIT ALL`, and multiple statements).
+- Existing retriever tests cover cross-tenant vector isolation and authoritative ACL post-check; PostgreSQL integration tests cover tenant RLS, PII masking, rollback, base-table privilege denial and dataset allowlist isolation.
+- Tests are authored but **NOT RUN / DEFERRED**. No claim of security acceptance or test pass is made. No migrations, Actions, cloud resources, production systems or deployments were changed.
+
+- Đã kiểm tra master mới sau khi PR trước không còn merge được: master đã có F6.3 analytics wiring và lọc ACL trên registry. Đã apply lại riêng các test F10.2 trên master mới, giữ nguyên các thay đổi đó.
+- Mở rộng security tests cho ACL revoke có hiệu lực ngay, cache isolation giữa hai user cùng tenant, giới hạn dataset trên view và các trường hợp thử bypass SQL AST (hàm nguy hiểm, table function lateral, CTE có lệnh ghi, `LIMIT ALL`, nhiều statement).
+- Test retriever hiện có bao phủ cô lập vector cross-tenant và ACL post-check; PostgreSQL integration tests bao phủ tenant RLS, masking PII, rollback, chặn đọc base table và dataset allowlist.
+- Tests đã được viết nhưng **NOT RUN / DEFERRED**. Chưa kết luận security acceptance hay test pass. Không chạy migration, không sửa Actions/cloud/production và không deploy.
+
+
+## Implementer 2 — F7.2 continuation (2026-12-22)
+
+- Inspected current `master`, MCP server entrypoint, Streamable HTTP OAuth boundary, JWT middleware tenant-state attachment, contracts and MCP SDK v1 decorator/context surface.
+- Registered four tools (`search_pdf_docs`, `query_csv_semantic`, `query_csv_sql`, `list_accessible_sources`), three resource templates (document metadata, PDF page, CSV schema) and two prompts (grounded citations, PDF-vs-CSV reconciliation).
+- All data tools/resources obtain tenant identity only from the verified `TenantContext` attached by the bearer middleware; caller-supplied tenant IDs are not accepted.
+- Added output bounding with `max_chars`, input bounds for `top_k` and page numbers, and fail-closed behavior when verified tenant context is missing.
+- Registered an explicit unavailable backend in the host. Actual downstream calls remain disabled until Implementer 1 completes F7.3 server credentials, which is already blocked on F1.3 / ISSUE-0004; no static API key or user-token passthrough was introduced.
+- Added tests for registration counts, tenant propagation, citations, output bounds, resource handlers, prompt content and fail-closed backend behavior. Tests are **NOT RUN / DEFERRED**; no static/type/lint/build checks were run because no checked-out working tree or command runner is available.
+- No odd-numbered task files, workflow files, production/cloud resources or other repositories were changed.
+- F7.2 capability registration is implemented; end-to-end execution remains pending F7.3.
