@@ -4,7 +4,7 @@ install:
 	uv sync --all-packages --all-groups
 
 test:
-	uv run pytest
+	uv run --all-packages pytest
 
 test-all: test infra-test
 
@@ -12,9 +12,9 @@ infra-test:
 	cd infra && npm test
 
 lint:
-	uv run ruff check .
+	uv run --all-packages ruff check .
 
 typecheck:
-	uv run mypy packages services jobs
+	uv run --all-packages mypy packages services jobs
 
 validate: lint typecheck test-all
