@@ -42,7 +42,6 @@ def build_app() -> FastAPI:
             else None,
         ),
         bucket=settings.upload_bucket or "",
-        tenant_config=PostgresTenantConfigStore(database_url=settings.database_url),
     )
     job_queue = SqsJobQueue(
         client=aws.client("sqs", endpoint_url=settings.sqs_endpoint_url),
@@ -57,6 +56,7 @@ def build_app() -> FastAPI:
         object_store=object_store,
         job_queue=job_queue,
         bucket=settings.upload_bucket or "",
+        tenant_config=PostgresTenantConfigStore(database_url=settings.database_url),
     )
     return create_app(
         service,
