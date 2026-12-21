@@ -56,7 +56,7 @@ def test_ingest_context_uses_tenant_active_index() -> None:
             checksum_sha256="a" * 64,
             size_bytes=10,
         )
-        context = await service.get_ingest_context("tenant-a", "doc-1")
+        context = await service.resolve_ingest_context("tenant-a", "doc-1")
         assert context.index_version == "v4"
 
     asyncio.run(scenario())
