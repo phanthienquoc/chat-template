@@ -134,7 +134,7 @@ async def test_postgres_loader_does_not_grant_base_table_to_readonly_role():
     doc_id = f"doc-{uuid4().hex}"
     await provision_document(tenant_id, doc_id)
     loader = CsvDatasetLoader(database_url=DATABASE_URL or "")
-    result = await loader.load(
+    await loader.load(
         "order_id,amount,customer_email\nA-1,10,private@example.test\n",
         schema(),
         tenant_id=tenant_id,

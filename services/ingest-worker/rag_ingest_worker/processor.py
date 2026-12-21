@@ -78,7 +78,6 @@ class RagIngestProcessor:
         self.context_resolver = context_resolver
         self.csv_schemas = csv_schemas or {}
         self.csv_dataset_loader = csv_dataset_loader
-        self.csv_dataset_loader = csv_dataset_loader
         self.sparse_encoder = sparse_encoder or HashingSparseEncoder()
         self.ocr = ocr
         self.pdf_chunker = pdf_chunker or PdfChunker()
@@ -152,19 +151,6 @@ class RagIngestProcessor:
             schema = self.csv_schemas.get(schema_key) or self.csv_schemas.get(job.schema_version)
             if schema is None:
                 raise ValueError("CSV ingestion requires a configured CsvSchema for schema_version")
-            if self.csv_dataset_loader is not None:
-                await self.csv_dataset_loader.load(
-                    content,
-                    schema,
-                    tenant_id=context.tenant_id,
-                    dataset_id=context.doc_id,
-                    doc_id=context.doc_id,
-                    owner_id=context.owner_id,
-                    visibility=context.visibility,
-                    allowed_users=context.allowed_users,
-                    allowed_groups=context.allowed_groups,
-                    schema_version=job.schema_version,
-                )
             if self.csv_dataset_loader is not None:
                 await self.csv_dataset_loader.load(
                     content,
