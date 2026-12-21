@@ -44,11 +44,16 @@ class RagRetriever:
         tenant: TenantContext,
         top_k: int = 5,
         metadata_filters: dict[str, Any] | None = None,
+        active_index: str | None = None,
     ) -> list[RetrievedItem]:
         if not query.strip():
             raise ValueError("query must not be empty")
         if not 1 <= top_k <= 50:
             raise ValueError("top_k must be between 1 and 50")
+
+        resolved_index = active_index or self.active_index
+        if not resolved_index:
+            raise ValueError("active_index is required")
 
         # groups and acl_version come from doc-service, never from JWT claims.
         acl = await self.acl_resolver.resolve(tenant.tenant_id, tenant.subject)
@@ -66,7 +71,7 @@ class RagRetriever:
             })
         filters: dict[str, Any] = {
             "tenant_id": {"$eq": tenant.tenant_id},
-            "index_version": {"$eq": self.active_index},
+            "index_version": {"$eq": resolved_index},
             "$or": branches,
         }
         if metadata_filters:
