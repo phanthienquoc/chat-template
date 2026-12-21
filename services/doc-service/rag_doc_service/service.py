@@ -207,8 +207,11 @@ class DocumentService:
         groups: tuple[str, ...] = (),
     ) -> bool:
         if self.repository is not None:
+            effective_groups = groups or tuple(
+                self._principal_groups.get((tenant_id, principal_id), frozenset())
+            )
             return await self.repository.can_access(
-                tenant_id, principal_id, document_id, groups
+                tenant_id, principal_id, document_id, effective_groups
             )
         return self.can_access(tenant_id, principal_id, document_id)
 
