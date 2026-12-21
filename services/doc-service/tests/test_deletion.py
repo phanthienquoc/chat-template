@@ -8,6 +8,7 @@ from rag_doc_service.deletion import (
     DeletionStep,
     DocumentDeletionCoordinator,
     MissingDeletionManifest,
+    InvalidDeletionContext,
 )
 
 
@@ -176,7 +177,7 @@ async def test_mismatched_tenant_context_fails_closed():
         repository=repository, vector_store=vectors, object_store=objects
     )
 
-    with pytest.raises(Exception, match="does not match"):
+    with pytest.raises(InvalidDeletionContext, match="does not match"):
         await coordinator.delete(
             tenant_id="tenant-a", document_id="doc-a", actor_id="owner-a",
             idempotency_key="request-6",
