@@ -9,6 +9,7 @@ from psycopg import AsyncConnection, sql
 from psycopg.rows import dict_row
 
 from rag_contracts.auth import TenantContext
+from rag_core.sql.guard import guard_readonly_sql
 
 
 class PostgresSqlStore:
@@ -36,6 +37,7 @@ class PostgresSqlStore:
         *,
         tenant: TenantContext,
         allowed_datasets: frozenset[str],
+        allowed_tables: frozenset[str],
         max_rows: int = 200,
     ) -> list[dict[str, Any]]:
         if not statement.strip():
@@ -44,9 +46,16 @@ class PostgresSqlStore:
             raise ValueError("verified tenant context is required")
         if not allowed_datasets:
             raise PermissionError("no accessible datasets")
+        if not allowed_tables:
+            raise PermissionError("no accessible dataset tables")
         if not 1 <= max_rows <= 200:
             raise ValueError("max_rows must be between 1 and 200")
 
+        safe_statement = guard_readonly_sql(
+            statement,
+            allowed_tables=allowed_tables,
+            max_rows=max_rows,
+        )
         async with await AsyncConnection.connect(
             self.database_url,
             row_factory=dict_row,
