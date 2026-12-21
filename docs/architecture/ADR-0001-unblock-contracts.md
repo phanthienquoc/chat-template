@@ -1,0 +1,134 @@
+# ADR-0001 — Unblock contracts for durable documents, OAuth and tenant index state
+# ADR-0001 — Hợp đồng gỡ block cho persistence, OAuth và index theo tenant
+
+- Status / Trạng thái: Accepted implementation contract; provider/environment verification remains open / Chấp nhận làm hợp đồng triển khai; xác minh provider/môi trường vẫn mở
+- Date / Ngày: 2026-12-22
+- Scope / Phạm vi: F1.3, F2.1–F2.4, F3.4, F5.4, F7.3, F9, F11.1
+
+## 1. Purpose / Mục tiêu
+
+This ADR resolves implementation ambiguity without claiming external provider spikes, database validation or deployment have passed. Implementers must use these contracts and continue work that does not require unavailable external credentials.
+
+ADR này loại bỏ sự mơ hồ khi triển khai nhưng không tuyên bố các spike provider, validation database hay deployment đã thành công. Implementer phải dùng các hợp đồng dưới đây và tiếp tục phần việc không cần credential bên ngoài.
+
+## 2. Durable document repository boundary / Ranh giới repository tài liệu bền vững
+
+Ownership: Implementer 1 owns F2.1/F2.3 service/repository foundation (odd task IDs); Implementer 2 owns F2.2/F2.4 (even task IDs). Implementer 2 must not create a parallel repository implementation.
+
+Sở hữu: Implementer 1 phụ trách nền tảng service/repository F2.1/F2.3 (task lẻ); Implementer 2 phụ trách F2.2/F2.4 (task chẵn). Implementer 2 không tạo repository song song.
+
+The doc-service domain depends on a repository port, not dictionaries or a concrete database driver. The PostgreSQL adapter must support:
+- create document + version + initial owner ACL atomically;
+- fetch document/version/ACL by tenant_id + doc_id and version hash;
+- persist status transitions with compare-and-set/allowed-transition checks;
+- persist/read ingest jobs by event_id and idempotency_key;
+- read/write chunk manifests keyed by tenant_id, doc_id, doc_version_hash, index_version;
+- read/update tenants.acl_version and tenants.active_index atomically;
+- persist deletion operation progress and outbox events.
+
+Doc-service domain phụ thuộc repository port, không phụ thuộc dictionary hay database driver cụ thể. PostgreSQL adapter tối thiểu phải hỗ trợ tạo document/version/owner ACL nguyên tử; đọc document/version/ACL; lưu status transition có kiểm tra; lưu ingest job; đọc/ghi chunk manifest; cập nhật acl_version/active_index; lưu tiến độ deletion và outbox.
+
+### Transaction and tenant rules / Quy tắc transaction và tenant
+
+1. Every PostgreSQL transaction sets SET LOCAL app.tenant_id before tenant-scoped reads/writes. Never rely on a connection-level setting that can leak through a pool.
+2. Doc-service/ingest-worker use a write-capable service DB role. rag_readonly is only for query execution.
+3. create_upload persists document, version and owner ACL before returning the upload URL.
+4. complete_upload verifies S3 HEAD/checksum outside the DB transaction, then atomically creates/reuses the idempotent ingest job and outbox record. A dispatcher publishes outbox records to SQS and marks them delivered; do not claim DB+SQS atomicity.
+5. Status/ACL/document reads come from PostgreSQL after this foundation lands. In-memory adapters remain test-only.
+6. Never accept tenant ID from request body/query. Derive it from verified TenantContext or authenticated internal service context.
+
+1. Mỗi PostgreSQL transaction chạy SET LOCAL app.tenant_id trước khi đọc/ghi theo tenant; không dùng setting cấp connection có thể rò rỉ qua pool.
+2. Doc-service/ingest-worker dùng DB role có quyền ghi; rag_readonly chỉ dành cho query.
+3. create_upload lưu document/version/owner ACL trước khi trả upload URL.
+4. complete_upload xác minh S3 HEAD/checksum ngoài transaction, sau đó tạo/reuse ingest job idempotent và outbox record trong cùng transaction. Dispatcher gửi outbox sang SQS rồi đánh dấu delivered; không tuyên bố DB+SQS atomic.
+5. Sau khi nền tảng này được merge, status/ACL/document reads phải lấy từ PostgreSQL; in-memory adapter chỉ dùng trong test.
+6. Không nhận tenant ID từ body/query; lấy từ TenantContext đã verify hoặc internal service context được xác thực.
+
+## 3. Chunk manifest write contract / Hợp đồng ghi chunk manifest
+
+Implementer 2 owns F3.4 manifest write path. RagIngestProcessor.process already returns deterministic chunk_ids; the worker persists those IDs before marking the document version INDEXED.
+
+- Upsert vector records using deterministic IDs derived from document ID, version hash, page/row and chunk index.
+- After successful Pinecone upsert, persist the complete ID set in chunk_manifest and update document/version/job state in PostgreSQL.
+- Retry after Pinecone success but before manifest commit must be safe: deterministic upsert repeats the same IDs, then writes/replaces the manifest. Do not use broad namespace/filter deletion.
+- Mark INDEXED only after vector upsert and manifest persistence both succeed.
+- If persistence fails after vector upsert, leave the job retryable and do not report indexed.
+
+Implementer 2 phụ trách đường ghi manifest F3.4. RagIngestProcessor.process đã trả chunk_ids xác định; worker phải lưu các ID đó trước khi đánh dấu INDEXED. Upsert phải dùng ID deterministic; sau Pinecone upsert phải lưu manifest và cập nhật document/version/job trong PostgreSQL. Retry phải an toàn; không delete diện rộng. Chỉ INDEXED khi cả hai bước thành công. Nếu persistence lỗi, giữ job retryable.
+
+## 4. F2.4 deletion protocol / Quy trình xóa F2.4
+
+Implementer 2 may build the coordinator against repository interfaces/stubs, but end-to-end F2.4 cannot be accepted until F2.1 persistence and F3.4 manifest writing are available.
+
+1. In one DB transaction, authorize owner/admin, transition to DELETING, increment tenant acl_version, and create a durable deletion-operation row with idempotency key and per-step states. This immediately makes the document inaccessible.
+2. Read exact vector IDs from the persisted manifest and call vector delete by IDs only. Record completion.
+3. For CSV, drop only server-generated dataset view/table identifiers and delete the registry row transactionally.
+4. Delete the exact S3 object/version and durably record completion.
+5. Transition to DELETED only when all required stores confirm completion. Preserve manifest and step state on failure; retry only incomplete steps.
+6. Repeated delete requests return the existing operation/status. Missing manifest is fail-closed and requires reconciliation; never substitute broad Pinecone deletion.
+7. Treat vector delete-by-ID and S3 delete-by-key as idempotent to make crash/retry safe.
+
+Implementer 2 có thể xây coordinator dựa trên repository interface/stub, nhưng F2.4 end-to-end chưa được nghiệm thu trước F2.1 persistence và F3.4 manifest writer. Transaction đầu tiên phải xác thực owner/admin, chuyển DELETING, tăng acl_version và tạo deletion-operation bền vững. Chỉ xóa vector theo ID trong manifest; CSV dùng identifier do server sinh; xóa đúng S3 object/version. Chỉ DELETED khi mọi store xác nhận. Request lặp lại trả operation hiện có; thiếu manifest phải fail-closed.
+
+## 5. OAuth resource and Client Credentials contract / Hợp đồng OAuth resource và Client Credentials
+
+Separate the two resource audiences:
+- MCP_RESOURCE_URL: canonical protected resource exposed to the MCP host; validates the incoming user token.
+- QUERY_API_RESOURCE_URL: canonical query-api resource; validates the server-owned Client Credentials token.
+- OAUTH_ISSUER and OAUTH_JWKS_URL validate inbound tokens; token endpoint/discovery and client-auth config are used by the MCP server outbound token provider.
+
+Tách hai resource audience:
+- MCP_RESOURCE_URL: protected resource canonical cung cấp cho MCP host; xác thực user token inbound.
+- QUERY_API_RESOURCE_URL: query-api resource canonical; xác thực Client Credentials token do server sở hữu.
+- OAUTH_ISSUER/OAUTH_JWKS_URL xác thực token inbound; token endpoint/discovery và client-auth config dùng cho outbound token provider của MCP server.
+
+Define a provider-neutral async port ClientCredentialsTokenProvider.get_token(resource, scopes) -> AccessToken. It owns client ID/secret, token endpoint, authentication method and token cache. Request RFC 8707 resource equal to QUERY_API_RESOURCE_URL and minimum internal scopes. Cache until expires_at minus safety_skew; key by issuer, client identity, resource and normalized scopes. Never log token/secret. MCP server forwards only this server-owned token; never forward the user's MCP bearer token. Query-api rejects wrong issuer, audience, expiry or scope. Use fake token endpoint and signed JWT fixtures for tests. Do not block the generic port/client on the unresolved Cognito spike. Task 0.3 remains external verification: test Cognito RFC 8707 resource behavior and audience issuance; if it fails, use the documented Keycloak alternative. Never omit resource or accept the MCP audience as substitute.
+
+Định nghĩa async port trung lập provider ClientCredentialsTokenProvider.get_token(resource, scopes) -> AccessToken. Port quản lý client ID/secret, token endpoint, auth method và cache. Gửi RFC 8707 resource bằng QUERY_API_RESOURCE_URL và scope nội bộ tối thiểu. Cache đến expires_at trừ safety_skew; key theo issuer, client identity, resource và scope đã normalize. Không log token/secret. MCP server chỉ forward token do server sở hữu, không forward user bearer. Query-api từ chối sai issuer/audience/expiry/scope. Dùng fake token endpoint và signed JWT fixture để test. Không để spike Cognito chặn port/client generic. Task 0.3 vẫn cần xác minh Cognito RFC 8707; nếu fail, dùng Keycloak. Không bỏ resource hoặc nhận MCP audience thay thế.
+
+## 6. Tenant active-index contract / Hợp đồng active-index theo tenant
+
+The tenants table already contains active_index. Query runtime must resolve it by authenticated tenant from PostgreSQL rather than use one process-wide ACTIVE_INDEX. Ingestion context uses the same tenant pointer. A short cache is allowed only when invalidation is tied to the tenant index version. Environment configuration is only a test fallback, never authoritative in multi-tenant runtime.
+
+Bảng tenants đã có active_index. Query runtime phải đọc theo tenant đã xác thực từ PostgreSQL, không dùng ACTIVE_INDEX process-wide. Ingest context dùng cùng tenant pointer. Chỉ cache ngắn nếu invalidation gắn với index version của tenant. Environment chỉ là fallback cho test, không authoritative trong runtime multi-tenant.
+
+## 7. Streaming and observability contracts / Hợp đồng streaming và observability
+
+- Extend the LLM port additively with an async stream method yielding text chunks and a terminal usage/model result. Keep generate() until all adapters migrate.
+- Provider adapters normalize cancellation and upstream failures. Query SSE emits status, citations, zero or more incremental delta events, then exactly one done. Errors never emit a false done.
+- OTel SDK spans continue validated W3C trace context. Add service/resource attributes and outbound HTTP/provider spans. Audit includes identity, action, target IDs, status, request_id/trace_id and SQL fingerprint only; never raw SQL, prompt, content, token or secret.
+
+- Mở rộng LLM port theo hướng additive với async stream method trả text chunks và terminal usage/model result; giữ generate() cho caller chưa migrate.
+- Provider adapter normalize cancellation/upstream failure. Query SSE phát status, citations, 0 hoặc nhiều delta tăng dần, cuối cùng đúng một done; lỗi không phát done giả.
+- OTel SDK spans tiếp tục W3C trace context đã validate; thêm service/resource attributes và outbound HTTP/provider spans. Audit chỉ gồm identity, action, target IDs, status, request_id/trace_id và SQL fingerprint; không ghi raw SQL, prompt, content, token hay secret.
+
+## 8. Infrastructure and validation boundaries / Ranh giới hạ tầng và validation
+
+- Helm chart files already exist in current master; F9.3 is implementation-present but render/acceptance-pending until a usable Helm renderer is available.
+- The infra/ CDK application is absent from current master; F9.1/F9.2/F9.6 remain implementation work. F9.1 depends on the 0.5 EKS construct compatibility spike; isolate the EKS construct behind its own stack and do not block independent network/data/Helm work.
+- No CDK deploy, AWS bootstrap, cluster operation, Helm install/upgrade, image push or production migration is authorized.
+- Unit tests, static checks, lint, type checks, builds and IaC rendering remain NOT RUN / DEFERRED until a usable execution environment is provided. This is a validation constraint, not a reason to stop interface-first implementation.
+
+- File Helm đã tồn tại trên master; F9.3 có implementation nhưng chờ render/acceptance khi có Helm renderer.
+- Ứng dụng CDK trong infra/ chưa có trên master; F9.1/F9.2/F9.6 vẫn cần implement. F9.1 phụ thuộc spike tương thích EKS construct 0.5; cô lập EKS thành stack riêng, không để chặn network/data/Helm độc lập.
+- Không được CDK deploy, AWS bootstrap, thao tác cluster, Helm install/upgrade, push image hoặc production migration.
+- Unit tests/static/lint/type/build/IaC rendering vẫn NOT RUN / DEFERRED đến khi có execution environment. Đây là giới hạn validation, không phải lý do dừng interface-first implementation.
+
+## 9. Handoffs / Bàn giao
+
+### Implementer 1 — odd task IDs / Task lẻ
+1. F2.1/F2.3: replace in-memory DocumentService store with repository port + PostgreSQL adapter and transaction/outbox behavior in §§2; keep in-memory adapter only for tests.
+2. F1.3: implement provider-neutral token-provider port/client/cache and split query API audience config per §5. Leave Cognito-vs-Keycloak behind config until spike 0.3 is verified.
+3. F5.3/F5.4: implement provider streaming and tenant active-index resolution per §§6–7; coordinate shared port changes before editing rag-contracts.
+4. F9.1/F9.2/F9.6 and F11.1: continue independent CDK/network/data/observability and OTel SDK work; isolate unresolved EKS construct and do not claim deployment/validation.
+
+### Implementer 2 — even task IDs / Task chẵn
+1. F3.4: add durable manifest write after Pinecone upsert and before INDEXED using the repository port in §§2–3.
+2. F2.2: persist ACL changes and acl_version transactionally; emit ACL metadata-sync outbox event. Keep authoritative post-check mandatory.
+3. F2.4: implement deletion coordinator/step state machine per §4 against shared repository interfaces; do not duplicate F2.1 repositories and do not mark complete before F2.1 + F3.4 land.
+4. F11.2 and other independent even tasks may continue on their current branch; preserve latest master changes and do not overwrite odd-task files.
+
+### Shared / External / Chung và bên ngoài
+- A command-capable checkout or validation runner is required before tests/builds can execute. Until then, author tests but do not run them.
+- User/operator must verify Cognito RFC 8707 support and EKS CDK construct compatibility in the target region/toolchain.
+- All issue files and updates remain bilingual Vietnamese-English.

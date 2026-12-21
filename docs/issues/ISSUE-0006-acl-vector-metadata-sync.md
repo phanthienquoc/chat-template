@@ -22,3 +22,13 @@ However, when a document is shared with a new user/group, the Pinecone pre-filte
 ## Guardrail
 
 Never remove the authoritative doc-service post-check, even after metadata synchronization is reliable.
+
+## Architecture handoff — 2026-12-22 / Bàn giao kiến trúc — 2026-12-22
+
+See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §§2–4.
+
+- **Implementer 2 owns F2.2** and must persist the ACL update plus tenant acl_version increment in one PostgreSQL transaction, then write an ACL-metadata-sync outbox event in that same transaction.
+- The worker consumes the event idempotently, reads the authoritative ACL snapshot and exact chunk IDs from the durable manifest, then updates metadata for those IDs only.
+- Keep the authoritative doc-service access post-check mandatory. Revocation is fail-closed immediately; grants may remain unavailable until metadata sync completes. Do not weaken pre/post-filter rules to hide this delay.
+- F2.2's durable write depends on the F2.1 repository foundation (Implementer 1); Implementer 2 can define the handler/worker against the agreed port but must not duplicate persistence.
+- No blocker to independent even tasks; this issue remains open until the outbox and vector metadata update path exist.

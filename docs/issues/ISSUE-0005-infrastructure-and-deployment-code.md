@@ -19,3 +19,14 @@ Local Docker Compose dependencies and the initial PostgreSQL schema are present.
 ## Guardrails
 
 No `cdk deploy`, AWS bootstrap, cloud resource provisioning, Helm install/upgrade against a real cluster, image push, production migration or deployment/release action.
+
+## Current-master reconciliation — 2026-12-22 / Đối chiếu master hiện tại — 2026-12-22
+
+The initial status is partially stale: Helm chart files and staging values are present under deploy/helm/rag-platform on current master. F9.3 is implementation-present but render/acceptance-pending; eval image/entrypoint completeness and Helm rendering have not been verified.
+
+Trạng thái ban đầu đã cũ một phần: Helm chart và staging values đã có trong deploy/helm/rag-platform trên master. F9.3 có implementation nhưng chờ render/acceptance; chưa xác minh eval image/entrypoint và Helm rendering.
+
+- **Remaining implementation:** no infra/ CDK application is present on current master. F9.1/F9.2/F9.6 remain open.
+- **Implementer 1 owns odd tasks:** isolate EKS cluster construct behind its own stack and continue independent network/data/observability work. F9.1's EKS-specific piece waits on the 0.5 construct compatibility spike; this must not block independent CDK network, data or Helm work.
+- No CDK deploy/bootstrap, cloud provisioning, Helm install/upgrade, image push or production migration.
+- Validation remains NOT RUN / DEFERRED. See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §8.
