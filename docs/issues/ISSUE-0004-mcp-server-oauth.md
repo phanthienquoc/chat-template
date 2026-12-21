@@ -46,3 +46,14 @@ Task 7.1 runtime wiring was added on `feat/rag-pdf-parser-implementer-1`:
 - Auth/lifespan unit tests were updated and authored; execution remains **NOT RUN / DEFERRED**.
 
 Task 1.3 remains unresolved because the task 0.3 authorization-server and RFC 8707 compatibility decision is not present in the approved repository materials. This issue remains open for 1.3, 7.2 and 7.3.
+
+## Architecture handoff — 2026-12-22 / Bàn giao kiến trúc — 2026-12-22
+
+See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §5.
+
+- F7.1 runtime and F7.2 capability registration are already present on master; F7.2 remains intentionally fail-closed while downstream credentials are unavailable.
+- **Implementer 1 owns F1.3/F7.3.** Implement the provider-neutral ClientCredentialsTokenProvider port, token endpoint client, expiry-aware cache and downstream adapter using a fake issuer for tests. Do not wait for the Cognito spike to implement this generic seam.
+- Split the audiences: MCP_RESOURCE_URL validates user tokens arriving from the MCP host; QUERY_API_RESOURCE_URL validates the server-owned token arriving at query-api. They must not share one audience setting.
+- The outbound token request must use RFC 8707 resource=QUERY_API_RESOURCE_URL and minimum internal scopes. Never forward the user's MCP bearer token.
+- Task 0.3 remains a true external dependency: operator must verify Cognito resource-indicator/audience behavior; if unsupported, use the documented Keycloak option. Do not silently drop resource.
+- F7.3 is implementation-incomplete; tests remain NOT RUN / DEFERRED. No production OAuth client or secret was provisioned.
