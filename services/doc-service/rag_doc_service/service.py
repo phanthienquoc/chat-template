@@ -187,6 +187,8 @@ class DocumentService:
 
     def get_status(self, document_id: str, *, tenant: TenantContext) -> IngestStatus:
         record = self.documents.get((tenant.tenant_id, document_id))
-        if record is None:
+        if record is None or not self.can_access(
+            tenant.tenant_id, tenant.subject, document_id
+        ):
             raise KeyError("document not found")
         return record.status
