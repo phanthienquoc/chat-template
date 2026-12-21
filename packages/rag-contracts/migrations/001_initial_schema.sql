@@ -1,12 +1,12 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
-DO $
+DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rag_readonly') THEN
         CREATE ROLE rag_readonly NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
     END IF;
 END
-$;
+$$;
 
 ALTER ROLE rag_readonly SET default_transaction_read_only = on;
 
@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS document_versions (
     doc_id text NOT NULL,
     doc_version_hash text NOT NULL,
     object_key text NOT NULL,
+    size_bytes bigint NOT NULL CHECK (size_bytes > 0),
     status text NOT NULL DEFAULT 'UPLOADED',
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, doc_id, doc_version_hash),
@@ -82,6 +83,10 @@ CREATE TABLE IF NOT EXISTS csv_datasets (
     tenant_id text NOT NULL REFERENCES tenants(tenant_id),
     dataset_id text NOT NULL,
     doc_id text NOT NULL,
+    owner_id text NOT NULL,
+    visibility text NOT NULL CHECK (visibility IN ('private', 'group', 'org_public')),
+    allowed_users text[] NOT NULL DEFAULT '{}',
+    allowed_groups text[] NOT NULL DEFAULT '{}',
     schema_version text NOT NULL,
     table_name text NOT NULL,
     allowed_columns text[] NOT NULL DEFAULT '{}',
@@ -91,13 +96,24 @@ CREATE TABLE IF NOT EXISTS csv_datasets (
     FOREIGN KEY (tenant_id, doc_id) REFERENCES documents(tenant_id, doc_id)
 );
 
-ALTER TABLE documents ENABLE ROW LEVEL SECURITY;\nALTER TABLE documents FORCE ROW LEVEL SECURITY;
-ALTER TABLE document_versions ENABLE ROW LEVEL SECURITY;\nALTER TABLE document_versions FORCE ROW LEVEL SECURITY;
-ALTER TABLE document_acl ENABLE ROW LEVEL SECURITY;\nALTER TABLE document_acl FORCE ROW LEVEL SECURITY;
-ALTER TABLE chunk_manifest ENABLE ROW LEVEL SECURITY;\nALTER TABLE chunk_manifest FORCE ROW LEVEL SECURITY;
-ALTER TABLE ingest_jobs ENABLE ROW LEVEL SECURITY;\nALTER TABLE ingest_jobs FORCE ROW LEVEL SECURITY;
-ALTER TABLE csv_datasets ENABLE ROW LEVEL SECURITY;\nALTER TABLE csv_datasets FORCE ROW LEVEL SECURITY;
+ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenants FORCE ROW LEVEL SECURITY;
+ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE documents FORCE ROW LEVEL SECURITY;
+ALTER TABLE document_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_versions FORCE ROW LEVEL SECURITY;
+ALTER TABLE document_acl ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_acl FORCE ROW LEVEL SECURITY;
+ALTER TABLE chunk_manifest ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chunk_manifest FORCE ROW LEVEL SECURITY;
+ALTER TABLE ingest_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ingest_jobs FORCE ROW LEVEL SECURITY;
+ALTER TABLE csv_datasets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE csv_datasets FORCE ROW LEVEL SECURITY;
 
+CREATE POLICY tenants_isolation ON tenants
+    USING (tenant_id = current_setting('app.tenant_id', true))
+    WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
 CREATE POLICY documents_tenant_isolation ON documents
     USING (tenant_id = current_setting('app.tenant_id', true))
     WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
@@ -116,3 +132,10 @@ CREATE POLICY jobs_tenant_isolation ON ingest_jobs
 CREATE POLICY datasets_tenant_isolation ON csv_datasets
     USING (tenant_id = current_setting('app.tenant_id', true))
     WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+
+GRANT SELECT ON tenants, documents, document_versions, document_acl,
+    chunk_manifest, ingest_jobs, csv_datasets TO rag_readonly;
+
+-- Local Compose uses the "rag" login role. Grant the read-only role explicitly;
+-- staging must grant rag_readonly to its configured application login role.
+GRANT rag_readonly TO rag;
