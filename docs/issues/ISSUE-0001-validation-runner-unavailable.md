@@ -70,3 +70,12 @@ New implementation gaps have been recorded separately:
 - `ISSUE-0005-infrastructure-and-deployment-code.md`
 
 The tests remain authored but not executed. Continue independent implementation; do not wait on or recreate GitHub Actions.
+
+## Additional implementation update
+
+- Added Pinecone active-index filtering to retrieval and ACL-aware query response caching.
+- Added S3-validated SHA-256 upload checksums and declared-size verification before SQS publication.
+- Added local MinIO bucket initialization, ElasticMQ ingest/DLQ configuration and endpoint settings.
+- Hardened the PostgreSQL SQL adapter to execute the AST-guarded statement inside a read-only, tenant-scoped transaction.
+- Added PDF mixed text/scanned-page OCR fallback and table-boundary extraction.
+- Added normalized provider/network error handling and explicit JWKS-unavailable responses.
