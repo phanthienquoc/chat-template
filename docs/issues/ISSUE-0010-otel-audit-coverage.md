@@ -1,4 +1,4 @@
-# ISSUE-0007 — OpenTelemetry SDK/exporter and complete audit coverage
+# ISSUE-0010 — OpenTelemetry SDK/exporter and complete audit coverage
 
 - **Status:** Open — task 11.1 partial
 - **Affected task:** 11.1 — OTel trace request_id across services + audit log
