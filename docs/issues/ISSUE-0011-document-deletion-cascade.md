@@ -65,3 +65,18 @@ See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §§2–4.
 - First transaction: authorize, set DELETING, increment tenant acl_version and persist deletion operation. Then delete vectors by manifest IDs, delete CSV dataset objects/registry by server-generated identifiers, delete exact S3 object/version, and set DELETED only after every required step succeeds.
 - Keep manifest and per-step progress on failure; retries must be idempotent. Missing manifest fails closed and requires reconciliation.
 - F2.4 remains blocked for end-to-end acceptance until F2.1 + F3.4 are merged. Independent even tasks remain unblocked.
+
+
+## Solution Architect current-state reconciliation — 2026-12-22 / Đối chiếu trạng thái hiện tại — 2026-12-22
+
+- F3.4 is no longer accurate as “no manifest write path exists” on the feature branch: draft PR #18 contains the PostgreSQL manifest writer, production worker injection, fail-closed missing-writer behavior and PostgreSQL integration-test artifacts. It is **not merged** and still depends on F2.1's durable `document_versions` row. PR #18 is seven commits behind current master.
+- F2.4 coordinator/state-machine code and fake-adapter tests exist on draft PR #20. PR #20 is stacked on the F3.4 branch, not master; it has 25 commits ahead and 7 behind master. It does not yet wire a production durable repository or HTTP delete endpoint.
+- Therefore the original prerequisite is refined: F2.4 coordinator implementation can continue against the ADR-0001 shared repository port, but F2.4 end-to-end acceptance remains blocked by F2.1 + integrated F3.4. Do not close this issue or remove the file yet.
+- Implementer 1 owns F2.1. Implementer 2 owns F2.4 and must not duplicate the repository adapter. Keep PR #20 draft until its base/dependency chain is refreshed safely after F2.1 lands.
+- Tests remain NOT RUN / DEFERRED; no validation pass is claimed.
+
+- F3.4 không còn đúng nếu mô tả là “chưa có đường ghi manifest” trên feature branch: PR #18 draft đã có PostgreSQL manifest writer, production worker injection, fail-closed khi thiếu writer và integration-test artifacts. Tuy nhiên PR chưa merge và vẫn phụ thuộc row `document_versions` bền vững của F2.1. PR #18 chậm master 7 commit.
+- Coordinator/state machine F2.4 và fake-adapter tests đã có trên PR #20 draft. PR #20 xếp lớp trên branch F3.4, không base master; đi trước 25 commit và chậm 7 commit. Chưa nối production durable repository hoặc HTTP delete endpoint.
+- Vì vậy F2.4 có thể tiếp tục code coordinator theo shared repository port trong ADR-0001, nhưng nghiệm thu end-to-end vẫn bị chặn bởi F2.1 + F3.4 tích hợp. Chưa đóng issue/xóa file.
+- Implementer 1 sở hữu F2.1. Implementer 2 sở hữu F2.4 và không được tạo repository adapter thứ hai. Giữ PR #20 draft đến khi cập nhật dependency chain an toàn sau khi F2.1 hoàn tất.
+- Tests NOT RUN / DEFERRED; không tuyên bố validation đã pass.
