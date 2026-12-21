@@ -216,6 +216,19 @@ class PostgresDocumentRepository:
                     raise KeyError("document not found")
                 return str(row[0])
 
+    async def get_acl_version(self, tenant_id: str) -> int:
+        async with await AsyncConnection.connect(self.database_url) as connection:
+            async with connection.transaction():
+                await self._set_tenant(connection, tenant_id)
+                cursor = await connection.execute(
+                    "SELECT acl_version FROM tenants WHERE tenant_id = %s",
+                    (tenant_id,),
+                )
+                row = await cursor.fetchone()
+                if row is None:
+                    raise LookupError("tenant ACL version is not configured")
+                return int(row[0])
+
     async def can_access(
         self, tenant_id: str, principal_id: str, doc_id: str,
         groups: Sequence[str] = (),
