@@ -500,3 +500,10 @@ PR #35 có thay đổi bản copy cũ của ISSUE-0004 và task-ledger; không m
 - I1: create a new branch from the latest master SHA immediately before work; reapply only the nine QA-0015 source/test paths; omit stale QA/ledger files; stop on any newly introduced master-only hunk. Keep F2.1/F2.3 in progress.
 - I2: continue independent F5.4 on PR #36; do not wait for F2.1 runtime and do not touch I1 doc-service/repository paths. PR #36 source adds provider streaming, SSE sequencing, cancellation, tenant active-index projection and cache isolation. F3.4/F2.2/F2.4 remain next even tasks with shared-port dependencies.
 - Validation remains **NOT RUN / DEFERRED**. No tests, builds, lint, type-check, migrations, CI, Helm/CDK validation, deployments or cloud operations were run.
+
+
+## Implementer 1 — F7.3/F11.1 same-file source integration — 2026-12-22
+
+PR #44 is a fresh-master integration candidate based on the F11.1 source candidate PR #43. It reapplies the F1.3/F7.3 auth-owned files from PR #35 and composes both auth and audit in MCP `main.py`: AuditedMcpBackend remains the registered backend wrapper; downstream Client Credentials + RS256 signer remain configured on app state. Query-api's dual-credential provider stores the verified TenantContext on request.state for audit correlation. The MCP package now directly depends on rag-clients; its pyproject was normalized to valid multiline TOML. Added test source for request-state propagation.
+
+F7.3 remains IN PROGRESS: MCP still registers UnavailableMcpBackend; concrete tool/resource backend mapping is the I2 F7.2 ownership boundary and must follow QA-0013. F11.1 remains IN PROGRESS pending review and runtime trace/exporter acceptance. Tests, lint, type-check, build, CI and runtime checks NOT RUN / DEFERRED.
