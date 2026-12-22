@@ -47,3 +47,15 @@ Chạy trong môi trường dev có PostgreSQL dùng riêng:
 
 **F4.3 chưa được đánh dấu complete** cho đến khi có bằng chứng validation thực tế.
  / **F4.3 must not be marked complete** until actual validation evidence is available.
+
+## Source hardening — null-like string values / Gia cố source — giá trị chuỗi giống null
+
+- Found that `_coerce_value()` treated `NA`, `N/A`, `null` and `none` as NULL for every column type, including strings. This silently changed legitimate business labels/codes such as country code `NA` or the literal text `N/A`.
+- Updated coercion so empty strings remain NULL, null sentinel spellings apply only to typed non-string columns, and non-empty string values are preserved verbatim after trimming.
+- Added parameterized unit-test source for string literal preservation and non-string null normalization.
+- Tests remain **NOT RUN / DEFERRED**; no PostgreSQL, migration, lint, type-check or build validation was executed.
+
+- Phát hiện `_coerce_value()` biến `NA`, `N/A`, `null`, `none` thành NULL cho mọi loại cột, kể cả string. Điều này làm mất các giá trị business hợp lệ như mã quốc gia `NA` hoặc literal `N/A`.
+- Đã sửa: chuỗi rỗng vẫn là NULL; sentinel null chỉ áp dụng cho cột non-string; string không rỗng được giữ nguyên sau trim.
+- Bổ sung test source dạng parameterized cho string literal và null normalization ở kiểu non-string.
+- Tests vẫn **NOT RUN / DEFERRED**; không chạy PostgreSQL, migration, lint, type-check hoặc build.
