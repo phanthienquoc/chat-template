@@ -52,3 +52,35 @@ def test_cognito_mode_requires_explicit_resource_server_and_mapping():
         configured_cognito_scope_mapper("cognito", None, ())
     with pytest.raises(ValueError, match="at least one explicit"):
         configured_cognito_scope_mapper("cognito", "rag", ())
+
+
+
+def test_url_style_resource_server_identifier_round_trips_exact_wire_scope():
+    configured = CognitoScopeMapper.from_entries(
+        "https://rag-api.example.com",
+        ("rag:query=query",),
+    )
+    assert configured.to_provider(("rag:query",)) == (
+        "https://rag-api.example.com/query",
+    )
+    assert configured.to_canonical(
+        ("https://rag-api.example.com/query",)
+    ) == frozenset({"rag:query"})
+
+
+@pytest.mark.parametrize(
+    "identifier",
+    (
+        "",
+        "aws.cognito",
+        "AWS.COGNITO",
+        "aws.cognito/internal",
+        "rag api",
+        'rag"api',
+        "rag\\\\api",
+        "x" * 257,
+    ),
+)
+def test_resource_server_identifier_rejects_values_outside_cognito_api_contract(identifier):
+    with pytest.raises(ValueError, match="resource-server identifier"):
+        CognitoScopeMapper.from_entries(identifier, ("rag:query=query",))
