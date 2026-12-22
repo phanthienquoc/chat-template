@@ -403,7 +403,8 @@ class PostgresDocumentRepository:
                 raise KeyError("document version not found")
             if row["owner_id"] != tenant.subject and "rag:admin" not in tenant.scopes:
                 raise PermissionError("only the document owner or tenant admin can complete upload")
-            if s3_uri.rsplit("/", 1)[-1] != str(row["object_key"]).rsplit("/", 1)[-1]:
+            uri_parts = s3_uri.split("/", 3)
+            if len(uri_parts) != 4 or uri_parts[3] != str(row["object_key"]):
                 raise ValueError("S3 URI does not identify the registered object")
             if int(row["size_bytes"]) != expected_size_bytes:
                 raise ValueError("uploaded object size does not match the declared size")
