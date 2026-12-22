@@ -68,3 +68,10 @@ No runtime verification, CI, migration, build, deployment or cloud operation was
 - Deletion lifecycle audit at the durable repository boundary remains pending the F2.1/F2.3 merge/reconciliation; the current ASGI audit covers upload create/complete and ACL update.
 - The OTLP exporter is active only when a traces endpoint is configured. No collector endpoint/credentials are available in this no-runtime phase.
 - Runtime verification, exporter delivery, service resource identity per deployment, and full cross-service trace continuity remain NOT RUN / DEFERRED.
+
+
+## F7.3 + F11.1 same-file integration — PR #44 / Tích hợp auth F7.3 + audit F11.1 — PR #44
+
+The integrated MCP entrypoint retains the F11.1 AuditedMcpBackend wrapper and composes it with the F7.3 Client Credentials token provider, RS256 identity assertion signer and downstream-auth app state. The query-api dual-credential dependency now writes the successfully verified TenantContext to request.state, preserving the audit middleware's verified actor/tenant context. No user token, prompt, content, secret or raw SQL is added to audit payloads.
+
+Botocore instrumentation remains disabled pending privacy review. Deletion audit still depends on durable deletion integration. Unit/integration tests and trace continuity remain NOT RUN / DEFERRED.
