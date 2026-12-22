@@ -958,3 +958,45 @@ async def test_fail_deletion_rejects_document_status_drift_without_mutating_oper
     assert progress is not None
     assert progress.state == "DELETING"
     assert await repository.get_status(tenant_id, doc_id) is IngestStatus.UPLOADED
+
+
+@pytest.mark.asyncio
+async def test_acl_sync_lease_release_preserves_monotonic_fencing_token():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="a" * 64,
+            size_bytes=64,
+        )
+    )
+
+    first = await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-one"
+    )
+    assert first is not None
+    assert await repository.release_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-one",
+        fencing_token=first.fencing_token,
+    )
+
+    second = await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-two"
+    )
+    assert second is not None
+    assert second.fencing_token > first.fencing_token
+    assert not await repository.release_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-one",
+        fencing_token=first.fencing_token,
+    )
