@@ -1,6 +1,6 @@
 # RAG MVP implementation ledger
 
-This ledger records task-level progress for the parallel implementation. The approved plan remains the source of scope and acceptance criteria. Task ownership is based on the numeric task ID in `docs/external/rag-mvp-plan.md`: Implementer 1 owns odd IDs; Implementer 2 owns even IDs.
+This ledger records task-level progress for the parallel implementation. The approved plan remains the source of scope and acceptance criteria. **There is no odd/even task ownership rule.** The Solution Architect assigns any task to either implementer based on workload, dependencies, expertise, risk, capacity and non-overlapping file ownership. Historical task rows below are snapshots, not permanent ownership constraints. / **Không có quy tắc sở hữu task lẻ/chẵn.** SA phân công bất kỳ task nào cho I1 hoặc I2 dựa trên workload, dependency, năng lực, rủi ro, capacity và ranh giới file không chồng lấn. Các dòng lịch sử bên dưới chỉ là snapshot, không phải ràng buộc phân công lâu dài.
 
 | Task | Owner | Implementation status | Validation status | Notes |
 |---|---|---|---|---|
