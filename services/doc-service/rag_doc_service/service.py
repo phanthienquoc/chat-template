@@ -147,6 +147,13 @@ class DocumentService:
             tenant=tenant, doc_id=document_id, update=update
         )
 
+    async def set_principal_groups(
+        self, tenant_id: str, principal_id: str, groups: tuple[str, ...]
+    ) -> int:
+        return await self.repository.set_principal_groups(
+            tenant_id=tenant_id, principal_id=principal_id, groups=groups
+        )
+
     async def resolve_acl(self, tenant_id: str, principal_id: str) -> AclSnapshot:
         groups, acl_version = await self.repository.resolve_acl(tenant_id, principal_id)
         return AclSnapshot(groups=groups, acl_version=acl_version)
