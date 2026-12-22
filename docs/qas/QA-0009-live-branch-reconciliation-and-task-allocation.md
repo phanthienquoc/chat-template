@@ -132,3 +132,12 @@ Các thay đổi tài liệu làm master tiến tới `30ba348436443358d5f2aeaaf
 - Live compare against current master `dddb17396002a30ebda05cf6af86c393fdd504ea`: 25 ahead / 0 behind; PR remains draft and GitHub reports mergeable=false (not an acceptance verdict).
 - PR #30 remains open/draft only to preserve the existing I2 stacked-branch ancestry. PR #32 is the fresh F2.1 review candidate; do not merge PR #30 independently.
 - PR #30 and PR #32 received explicit handoff comments with exact changed paths and validation limitations.
+
+
+### Final run update — 2026-12-22 / Cập nhật cuối lượt
+
+- Latest PR #32 branch HEAD: `0d9a4a551f3450b371a473272fd383c6d61a660d`.
+- Live compare against master `dddb17396002a30ebda05cf6af86c393fdd504ea`: 30 ahead / 0 behind; draft, mergeable=false.
+- Added service-level principal-group mutation and an authenticated internal group-sync endpoint backed by `DocumentRepository.set_principal_groups()`, plus unit-test source.
+- Updated handoff comments on PR #30 and PR #32. PR #30 remains open only to preserve the existing I2 stacked ancestry; PR #32 is the fresh F2.1 candidate.
+- All execution-dependent validation remains **NOT RUN / DEFERRED**. No schedule or workflow changes.
