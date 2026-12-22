@@ -114,7 +114,7 @@ def configure_telemetry(
 
         version = service_version or os.getenv("OTEL_SERVICE_VERSION", "0.1.0")
         deployment = environment or os.getenv("DEPLOYMENT_ENVIRONMENT", os.getenv("APP_ENV", "local"))
-        effective_name = os.getenv("OTEL_SERVICE_NAME", service_name)
+        effective_name = os.getenv("OTEL_SERVICE_NAME", "").strip() or service_name
         resource = Resource.create(
             _resource_attributes(effective_name, version, deployment)
         )
