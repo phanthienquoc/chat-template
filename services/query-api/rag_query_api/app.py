@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from typing import Any, AsyncIterator
 
@@ -20,6 +21,8 @@ from rag_contracts.ports.errors import (
 from rag_core.auth.fastapi import require_scope
 from rag_core.observability import RequestContextMiddleware, emit_audit_event
 from rag_query_api.service import RagQueryService
+
+logger = logging.getLogger(__name__)
 
 
 def _sse(event: str, payload: Any) -> str:
@@ -60,17 +63,20 @@ def create_app(
                         completed = True
                     yield _sse(event, payload)
                 if completed:
-                    emit_audit_event(
-                        tenant_id=tenant.tenant_id,
-                        user_id=tenant.subject,
-                        tool_name="query",
-                        doc_ids=tuple(
-                            str(item.get("doc_id"))
-                            for item in citations
-                            if isinstance(item, dict) and item.get("doc_id")
-                        ),
-                        status="success",
-                    )
+                    try:
+                        emit_audit_event(
+                            tenant_id=tenant.tenant_id,
+                            user_id=tenant.subject,
+                            tool_name="query",
+                            doc_ids=tuple(
+                                str(item.get("doc_id"))
+                                for item in citations
+                                if isinstance(item, dict) and item.get("doc_id")
+                            ),
+                            status="success",
+                        )
+                    except Exception as exc:
+                        logger.error("Query audit emission failed (%s)", type(exc).__name__)
             except ProviderRateLimited:
                 yield _sse("error", {
                     "code": "provider_rate_limited",
