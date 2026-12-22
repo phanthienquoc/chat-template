@@ -46,6 +46,8 @@ class AclMetadataSyncProcessor:
         )
         if lease is None:
             raise RuntimeError("document ACL sync lease is currently owned by another worker")
+        if (lease.tenant_id, lease.doc_id, lease.owner_id) != (tenant_id, doc_id, worker_id):
+            raise RuntimeError("repository returned an ACL lease for a different owner or document")
         succeeded = False
         final_revision = -1
         try:
@@ -61,7 +63,12 @@ class AclMetadataSyncProcessor:
                     tenant_id=tenant_id, doc_id=doc_id, owner_id=worker_id,
                     fencing_token=lease.fencing_token, lease_seconds=self.lease_seconds,
                 )
-                if renewed is None or renewed.fencing_token != lease.fencing_token:
+                if (
+                    renewed is None
+                    or renewed.fencing_token != lease.fencing_token
+                    or (renewed.tenant_id, renewed.doc_id, renewed.owner_id)
+                    != (tenant_id, doc_id, worker_id)
+                ):
                     raise RuntimeError("ACL sync lease was lost before batch")
                 before_revision = await self.repository.validate_acl_sync_lease(
                     tenant_id=tenant_id, doc_id=doc_id, owner_id=worker_id,
