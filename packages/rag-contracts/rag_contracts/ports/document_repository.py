@@ -93,6 +93,25 @@ class AclSyncLease:
     lease_until: str
 
 
+@dataclass(frozen=True, slots=True)
+class ChunkManifestRecord:
+    """Exact persisted chunk IDs for one immutable document/index version."""
+
+    tenant_id: str
+    doc_id: str
+    doc_version_hash: str
+    index_version: str
+    chunk_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class IngestCompletionResult:
+    """Durable manifest plus whether this call replayed an identical completion."""
+
+    manifest: ChunkManifestRecord
+    already_completed: bool
+
+
 class DocumentRepository(Protocol):
     """Async tenant-scoped persistence port; adapters own transaction boundaries."""
 
@@ -139,6 +158,15 @@ class DocumentRepository(Protocol):
         self, tenant_id: str, doc_id: str, doc_version_hash: str,
         index_version: str, chunk_ids: Sequence[str],
     ) -> None: ...
+
+    async def list_chunk_manifests(
+        self, tenant_id: str, doc_id: str
+    ) -> tuple[ChunkManifestRecord, ...]: ...
+
+    async def complete_ingest(
+        self, tenant_id: str, doc_id: str, event_id: str,
+        doc_version_hash: str, index_version: str, chunk_ids: Sequence[str],
+    ) -> IngestCompletionResult: ...
 
     # Tenant-scoped polling: trusted scheduler supplies tenant_id. The adapter sets
     # app.tenant_id transaction-locally and claims with FOR UPDATE SKIP LOCKED.
