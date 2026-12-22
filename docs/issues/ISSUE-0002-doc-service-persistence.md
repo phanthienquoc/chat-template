@@ -68,3 +68,13 @@ Validation remains **NOT RUN / DEFERRED**. No unit tests, CI, static checks or b
 - New integration gaps are recorded in [QA-0005](../qas/QA-0005-current-pr-dependency-review.md): shared deletion-context + atomic CSV cleanup contract; tenant+doc binding for idempotency-key reuse; distributed ACL-sync lease/fencing contract.
 - F2.1 is still contract/schema-only and IN PROGRESS: no PostgreSQL adapter, transactional method bodies, production injection, durable DocumentService replacement or behavioral PostgreSQL coverage. Keep task 2.1/2.3 unchecked.
 - Implementer 1: address QA-0005 contract items before freezing the shared port, then implement adapter/wiring. Implementer 2: consume only the shared port; do not retain a parallel DeletionRepository. Tests and migration remain NOT RUN / DEFERRED.
+
+## PR #27 shared-contract progress — 2026-12-22 / Tiến độ shared contract PR #27
+
+PR #27 (`feat/rag-mvp-implementer-1-f2-1-shared-contract-v3`) is the current F2.1 candidate, based on master `17a943aa2815e8f7ef087b0b8dc23dac74f418d6` and 6 commits ahead / 0 behind at review. It adds the shared deletion context, atomic CSV cleanup/progress contract, tenant+document idempotency rule, ACL-sync lease/fencing port, additive RLS migration and contract-test source. PR #26 is superseded for current implementation; do not stack new work on it.
+
+This is contract/schema progress only. F2.1 remains IN PROGRESS until Implementer 1 supplies the PostgreSQL adapter with real transaction semantics, production `build_app()` injection, durable replacement for in-memory document/version/ACL/job state, and behavioral PostgreSQL coverage. Every DB operation must set transaction-local `app.tenant_id`; SQS publish occurs after DB commit and is not described as atomic with PostgreSQL. In-memory persistence may remain only as a test adapter.
+
+Implementer 2 must now target PR #27's exact `DocumentRepository` port; do not define a parallel repository. Keep F2.2 and F2.4 implementation isolated in their own paths. Validation remains NOT RUN / DEFERRED.
+
+PR #27 là candidate F2.1 hiện tại, đã có tiến triển contract/schema nhưng chưa có adapter PostgreSQL, transaction thực thi, production injection hoặc behavioral PostgreSQL coverage. F2.1 chưa hoàn thành. Implementer 2 phải dùng đúng shared port của PR #27; không tạo repository song song.
