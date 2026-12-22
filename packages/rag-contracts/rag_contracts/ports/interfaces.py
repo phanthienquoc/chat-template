@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import AsyncIterator
 from typing import Any, Literal, Protocol, Sequence
 
 from rag_contracts.auth import TenantContext
@@ -16,6 +17,25 @@ class LlmResult:
     model: str
     input_tokens: int = 0
     output_tokens: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class LlmStreamDelta:
+    """One ordered, non-empty text fragment from an LLM stream."""
+
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class LlmStreamFinal:
+    """Terminal provider metadata emitted exactly once after successful streaming."""
+
+    model: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+LlmStreamEvent = LlmStreamDelta | LlmStreamFinal
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +74,11 @@ class LlmProvider(Protocol):
         self, prompt: str, *, system_prompt: str | None = None,
         temperature: float = 0.0, max_tokens: int = 2048,
     ) -> LlmResult: ...
+
+    def stream(
+        self, prompt: str, *, system_prompt: str | None = None,
+        temperature: float = 0.0, max_tokens: int = 2048,
+    ) -> AsyncIterator[LlmStreamEvent]: ...
 
 
 class EmbeddingProvider(Protocol):
