@@ -1,3 +1,4 @@
+from rag_contracts.cognito_scopes import CognitoScopeMapper
 import httpx
 import pytest
 
@@ -153,3 +154,25 @@ async def test_maps_token_endpoint_rate_limit_to_unavailable():
         provider = ClientCredentialsTokenProvider(config(), client=client)
         with pytest.raises(OAuthTokenEndpointUnavailable, match="429"):
             await provider.get_token(RESOURCE, ("rag:query",))
+
+
+@pytest.mark.asyncio
+async def test_cognito_scope_mapper_translates_only_explicit_canonical_scopes():
+    captured = {}
+
+    async def handler(request):
+        captured["body"] = (await request.aread()).decode()
+        return httpx.Response(
+            200,
+            json={"access_token": "cognito-token", "token_type": "Bearer", "expires_in": 120},
+        )
+
+    mapper = CognitoScopeMapper.from_entries("rag", ("rag:query=query",))
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = ClientCredentialsTokenProvider(
+            config(), client=client, scope_mapper=mapper
+        )
+        token = await provider.get_token(RESOURCE, ("rag:query",))
+
+    assert token.value == "cognito-token"
+    assert "scope=rag%2Fquery" in captured["body"]
