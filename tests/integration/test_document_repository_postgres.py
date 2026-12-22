@@ -6,7 +6,8 @@ import os
 from uuid import uuid4
 
 import pytest
-from psycopg import AsyncConnection, errors
+from psycopg import AsyncConnection
+from psycopg.rows import dict_row
 
 from rag_contracts.events import IngestStatus, SourceType
 from rag_contracts.ports.document_repository import DocumentCreate
@@ -48,7 +49,7 @@ async def test_create_document_atomically_persists_document_version_and_owner_ac
     assert created.visibility == "private"
     assert created.acl_revision == 0
 
-    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+    async with await AsyncConnection.connect(DATABASE_URL or "", row_factory=dict_row) as connection:
         async with connection.transaction():
             await connection.execute(
                 "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
