@@ -6,19 +6,22 @@ FORCE ROW LEVEL SECURITY remains effective on pooled or reused connections.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Sequence
 from typing import Any
 from uuid import uuid4
 
-from psycopg import AsyncConnection, AsyncTransaction
+from psycopg import AsyncConnection, AsyncTransaction, sql
 from psycopg.rows import dict_row
 
 from rag_contracts.events import IngestJob, IngestStatus, SourceType
 from rag_contracts.models import AclUpdate
 from rag_contracts.ports.document_repository import (
     AclSyncLease,
+    DeletionContext,
+    DeletionProgress,
     DocumentCreate,
     DocumentSnapshot,
     OutboxRecord,
@@ -870,6 +873,386 @@ class PostgresDocumentRepository:
             released = cursor.rowcount == 1
             await self._close(connection, transaction)
             return released
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+
+    @staticmethod
+    def _deletion_progress(row: dict[str, Any]) -> DeletionProgress:
+        return DeletionProgress(
+            operation_id=str(row["operation_id"]),
+            tenant_id=str(row["tenant_id"]),
+            doc_id=str(row["doc_id"]),
+            idempotency_key=str(row["idempotency_key"]),
+            state=str(row["state"]),
+            vectors_deleted=bool(row["vectors_deleted"]),
+            csv_dataset_deleted=bool(row["csv_dataset_deleted"]),
+            object_deleted=bool(row["object_deleted"]),
+            last_error=str(row["last_error"]) if row.get("last_error") else None,
+        )
+
+    async def get_deletion_progress(
+        self, tenant_id: str, doc_id: str, idempotency_key: str
+    ) -> DeletionProgress | None:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
+                       vectors_deleted, csv_dataset_deleted, object_deleted, last_error
+                FROM document_deletion_operations
+                WHERE tenant_id = %s AND doc_id = %s AND idempotency_key = %s
+                """,
+                (tenant_id, doc_id, idempotency_key),
+            )
+            row = await cursor.fetchone()
+            result = self._deletion_progress(row) if row else None
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def begin_deletion(
+        self, *, tenant, doc_id: str, idempotency_key: str
+    ) -> DeletionProgress:
+        if not idempotency_key or len(idempotency_key) > 255:
+            raise ValueError("idempotency_key must contain 1..255 characters")
+        tenant_id = tenant.tenant_id
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            await connection.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"delete:{tenant_id}:{idempotency_key}",),
+            )
+            existing_cursor = await connection.execute(
+                """
+                SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
+                       vectors_deleted, csv_dataset_deleted, object_deleted, last_error
+                FROM document_deletion_operations
+                WHERE tenant_id = %s AND idempotency_key = %s
+                FOR UPDATE
+                """,
+                (tenant_id, idempotency_key),
+            )
+            existing = await existing_cursor.fetchone()
+            if existing is not None:
+                if str(existing["doc_id"]) != doc_id:
+                    raise ValueError("deletion idempotency key is already bound to another document")
+                result = self._deletion_progress(existing)
+                await self._close(connection, transaction)
+                return result
+
+            cursor = await connection.execute(
+                """
+                SELECT d.owner_id, d.status
+                FROM documents d
+                WHERE d.tenant_id = %s AND d.doc_id = %s
+                FOR UPDATE
+                """,
+                (tenant_id, doc_id),
+            )
+            document = await cursor.fetchone()
+            if document is None:
+                raise KeyError("document not found")
+            if document["owner_id"] != tenant.subject and "rag:admin" not in tenant.scopes:
+                raise PermissionError("only the document owner or tenant admin can delete")
+            if str(document["status"]) == IngestStatus.DELETED.value:
+                raise ValueError("document is already deleted")
+            if str(document["status"]) not in {
+                IngestStatus.INDEXED.value,
+                IngestStatus.FAILED.value,
+                IngestStatus.DELETING.value,
+            }:
+                raise ValueError("document is not in a deletable state")
+
+            await connection.execute(
+                """
+                UPDATE documents SET status = 'DELETING', updated_at = now()
+                WHERE tenant_id = %s AND doc_id = %s
+                """,
+                (tenant_id, doc_id),
+            )
+            await connection.execute(
+                "UPDATE tenants SET acl_version = acl_version + 1, updated_at = now() WHERE tenant_id = %s",
+                (tenant_id,),
+            )
+            operation_id = f"del_{uuid4().hex}"
+            insert_cursor = await connection.execute(
+                """
+                INSERT INTO document_deletion_operations (
+                    operation_id, tenant_id, doc_id, idempotency_key, state
+                ) VALUES (%s, %s, %s, %s, 'DELETING')
+                RETURNING operation_id, tenant_id, doc_id, idempotency_key, state,
+                          vectors_deleted, csv_dataset_deleted, object_deleted, last_error
+                """,
+                (operation_id, tenant_id, doc_id, idempotency_key),
+            )
+            result = self._deletion_progress(await insert_cursor.fetchone())
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def load_deletion_context(
+        self, *, tenant_id: str, operation_id: str
+    ) -> DeletionContext:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT o.doc_id, d.source_type, v.doc_version_hash, v.object_key,
+                       m.chunk_ids
+                FROM document_deletion_operations o
+                JOIN documents d ON d.tenant_id = o.tenant_id AND d.doc_id = o.doc_id
+                JOIN LATERAL (
+                    SELECT doc_version_hash, object_key
+                    FROM document_versions
+                    WHERE tenant_id = o.tenant_id AND doc_id = o.doc_id
+                    ORDER BY created_at DESC LIMIT 1
+                ) v ON true
+                LEFT JOIN LATERAL (
+                    SELECT array_agg(DISTINCT chunk_id ORDER BY chunk_id) AS chunk_ids
+                    FROM chunk_manifest cm
+                    CROSS JOIN LATERAL unnest(cm.chunk_ids) AS chunk_id
+                    WHERE cm.tenant_id = o.tenant_id AND cm.doc_id = o.doc_id
+                      AND cm.doc_version_hash = v.doc_version_hash
+                ) m ON true
+                WHERE o.tenant_id = %s AND o.operation_id = %s
+                  AND o.state <> 'DELETED'
+                """,
+                (tenant_id, operation_id),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError("deletion operation not found")
+            chunk_ids = tuple(row["chunk_ids"] or ())
+            if not chunk_ids or any(not item for item in chunk_ids) or len(set(chunk_ids)) != len(chunk_ids):
+                raise ValueError("complete persisted chunk manifest is required before deletion")
+            dataset_cursor = await connection.execute(
+                """
+                SELECT dataset_id, table_name
+                FROM csv_datasets
+                WHERE tenant_id = %s AND doc_id = %s
+                """,
+                (tenant_id, row["doc_id"]),
+            )
+            dataset = await dataset_cursor.fetchone()
+            dataset_id = str(dataset["dataset_id"]) if dataset else None
+            view_name = str(dataset["table_name"]) if dataset else None
+            if str(row["source_type"]) == SourceType.CSV.value and dataset is None:
+                raise ValueError("persisted CSV dataset registry is required before deletion")
+            result = DeletionContext(
+                tenant_id=tenant_id,
+                doc_id=str(row["doc_id"]),
+                source_type=SourceType(str(row["source_type"])),
+                doc_version_hash=str(row["doc_version_hash"]),
+                object_key=str(row["object_key"]),
+                chunk_ids=chunk_ids,
+                dataset_id=dataset_id,
+                table_name=view_name,
+                view_name=view_name,
+            )
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def delete_csv_dataset_atomic(
+        self, *, tenant_id: str, operation_id: str
+    ) -> DeletionProgress:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            op_cursor = await connection.execute(
+                """
+                SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
+                       vectors_deleted, csv_dataset_deleted, object_deleted, last_error
+                FROM document_deletion_operations
+                WHERE tenant_id = %s AND operation_id = %s FOR UPDATE
+                """,
+                (tenant_id, operation_id),
+            )
+            operation = await op_cursor.fetchone()
+            if operation is None:
+                raise KeyError("deletion operation not found")
+            if bool(operation["csv_dataset_deleted"]):
+                result = self._deletion_progress(operation)
+                await self._close(connection, transaction)
+                return result
+            registry_cursor = await connection.execute(
+                """
+                SELECT dataset_id, table_name
+                FROM csv_datasets WHERE tenant_id = %s AND doc_id = %s
+                FOR UPDATE
+                """,
+                (tenant_id, operation["doc_id"]),
+            )
+            registry = await registry_cursor.fetchone()
+            if registry is not None:
+                dataset_id = str(registry["dataset_id"])
+                expected_digest = hashlib.sha256(
+                    f"{tenant_id}\\0{dataset_id}".encode("utf-8")
+                ).hexdigest()[:24]
+                expected_base = f"csv_data_{expected_digest}"
+                expected_view = f"csv_dataset_{expected_digest}"
+                expected_policy = f"csv_policy_{expected_digest}"
+                if str(registry["table_name"]) != expected_view:
+                    raise ValueError("CSV registry contains unexpected generated table identity")
+                await connection.execute(
+                    sql.SQL("DROP VIEW IF EXISTS {}").format(
+                        sql.Identifier("public", expected_view)
+                    )
+                )
+                await connection.execute(
+                    sql.SQL("DROP TABLE IF EXISTS {}").format(
+                        sql.Identifier("public", expected_base)
+                    )
+                )
+                # Dropping the base table also removes its generated RLS policy.
+                await connection.execute(
+                    "DELETE FROM csv_datasets WHERE tenant_id = %s AND dataset_id = %s",
+                    (tenant_id, dataset_id),
+                )
+            updated = await connection.execute(
+                """
+                UPDATE document_deletion_operations
+                SET csv_dataset_deleted = true, last_error = NULL, updated_at = now()
+                WHERE tenant_id = %s AND operation_id = %s
+                RETURNING operation_id, tenant_id, doc_id, idempotency_key, state,
+                          vectors_deleted, csv_dataset_deleted, object_deleted, last_error
+                """,
+                (tenant_id, operation_id),
+            )
+            result = self._deletion_progress(await updated.fetchone())
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def record_deletion_step(
+        self, *, tenant_id: str, operation_id: str, step
+    ) -> DeletionProgress:
+        columns = {
+            "vectors": "vectors_deleted",
+            "csv_dataset": "csv_dataset_deleted",
+            "object": "object_deleted",
+        }
+        column = columns.get(step)
+        if column is None:
+            raise ValueError("unknown deletion step")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                f"""
+                UPDATE document_deletion_operations
+                SET {column} = true, last_error = NULL, updated_at = now()
+                WHERE tenant_id = %s AND operation_id = %s AND state <> 'DELETED'
+                RETURNING operation_id, tenant_id, doc_id, idempotency_key, state,
+                          vectors_deleted, csv_dataset_deleted, object_deleted, last_error
+                """,
+                (tenant_id, operation_id),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError("active deletion operation not found")
+            result = self._deletion_progress(row)
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def fail_deletion(
+        self, *, tenant_id: str, operation_id: str, error: str
+    ) -> DeletionProgress:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                UPDATE document_deletion_operations
+                SET state = 'RETRYABLE', last_error = %s, updated_at = now()
+                WHERE tenant_id = %s AND operation_id = %s AND state <> 'DELETED'
+                RETURNING operation_id, tenant_id, doc_id, idempotency_key, state,
+                          vectors_deleted, csv_dataset_deleted, object_deleted, last_error
+                """,
+                (error[:2000], tenant_id, operation_id),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError("active deletion operation not found")
+            await connection.execute(
+                """
+                UPDATE documents SET status = 'FAILED', updated_at = now()
+                WHERE tenant_id = %s AND doc_id = %s AND status = 'DELETING'
+                """,
+                (tenant_id, row["doc_id"]),
+            )
+            result = self._deletion_progress(row)
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def complete_deletion(
+        self, *, tenant_id: str, operation_id: str
+    ) -> DeletionProgress:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
+                       vectors_deleted, csv_dataset_deleted, object_deleted, last_error
+                FROM document_deletion_operations
+                WHERE tenant_id = %s AND operation_id = %s FOR UPDATE
+                """,
+                (tenant_id, operation_id),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError("deletion operation not found")
+            if not bool(row["vectors_deleted"]) or not bool(row["object_deleted"]):
+                raise ValueError("vector and object deletion steps must be complete")
+            source_cursor = await connection.execute(
+                "SELECT source_type FROM documents WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, row["doc_id"]),
+            )
+            source = await source_cursor.fetchone()
+            if source is None:
+                raise KeyError("document not found")
+            if source["source_type"] == SourceType.CSV.value and not bool(row["csv_dataset_deleted"]):
+                raise ValueError("CSV dataset deletion step must be complete")
+            await connection.execute(
+                """
+                UPDATE document_deletion_operations
+                SET state = 'DELETED', last_error = NULL, updated_at = now()
+                WHERE tenant_id = %s AND operation_id = %s
+                """,
+                (tenant_id, operation_id),
+            )
+            await connection.execute(
+                """
+                UPDATE documents SET status = 'DELETED', updated_at = now()
+                WHERE tenant_id = %s AND doc_id = %s AND status = 'DELETING'
+                """,
+                (tenant_id, row["doc_id"]),
+            )
+            final_cursor = await connection.execute(
+                """
+                SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
+                       vectors_deleted, csv_dataset_deleted, object_deleted, last_error
+                FROM document_deletion_operations
+                WHERE tenant_id = %s AND operation_id = %s
+                """,
+                (tenant_id, operation_id),
+            )
+            result = self._deletion_progress(await final_cursor.fetchone())
+            await self._close(connection, transaction)
+            return result
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
