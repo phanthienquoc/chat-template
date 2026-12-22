@@ -491,3 +491,14 @@ Master HEAD after SA documentation commits: `7512b51f93104b8727fc03211ed6e48d69d
 PR #35's changed files include stale copies of ISSUE-0004 and task-ledger; do not carry those documentation snapshots into any refresh. Preserve master QA/issue/ledger updates. No PR was merged and no force-push was performed.
 
 PR #35 có thay đổi bản copy cũ của ISSUE-0004 và task-ledger; không mang snapshot tài liệu đó khi refresh. Giữ các QA/issue/ledger mới nhất trên master. Không merge PR và không force-push.
+
+
+## Implementer 2 — F5.4 incremental SSE / tenant-aware cache — 2026-12-22
+
+- Isolated branch: feat/rag-mvp-even-f5-4-query-sse-fresh.
+- Added typed provider stream contract and OpenAI/Anthropic/Bedrock incremental adapters; generate() remains available.
+- Added query streaming orchestration, ordered SSE status/citations/delta/done events, fail-closed provider error handling, and cache writes only after successful completion.
+- Added read-only PostgreSQL tenant active-index projection with RLS and included resolved tenant active index in cache identity; query-side retrieval uses a per-request shallow copy to avoid mutating a shared retriever across tenants.
+- Preserved request/token quota accounting on the streaming path.
+- Authored unit tests for streaming, provider cancellation, tenant index/cache behavior, and quota wrapper. NOT RUN / DEFERRED (no runnable environment).
+- No F2.1 repository adapter/migration paths modified. No migration, build, test, lint, type-check, CI, cloud or deployment operation executed.
