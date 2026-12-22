@@ -529,3 +529,8 @@ Commits: `e2ece0ad57060b88fced551307067de9d06ca4f2` (adapter); `116558b45165487f
 
 
 Additional F2.1 source hardening: `fail_deletion()` now locks the operation and document rows, verifies the document remains DELETING, and only then transitions the operation to RETRYABLE. A status mismatch raises within the transaction and leaves the operation unchanged. Added PostgreSQL integration test source `test_fail_deletion_rejects_document_status_drift_without_mutating_operation`. Commits: `324d8ae30692e5771a0d9ad0bfed70ae01314a18` and `14454135c4a8d25075d8da5110b56bc6930e8b3d`. Execution validation remains NOT RUN / DEFERRED.
+
+
+## Implementer 1 F2.1 deletion replay hardening — 2026-12-22
+
+On PR #42, `begin_deletion()` now rechecks owner/admin authorization for idempotent replays and retry attempts, validates operation/document state consistency, and guards RETRYABLE -> DELETING with UPDATE ... RETURNING. The retry path no longer rewrites the document status. Added PostgreSQL integration test source for unauthorized replay and document-state drift. Commits: `d26a7ae35855d4364af108071add373698d79697`, `2e337648a869069a3d919c859ea4c6f7c5fd0f68`. All tests and execution-dependent validation remain NOT RUN / DEFERRED. F2.1/F2.3 remain IN PROGRESS.
