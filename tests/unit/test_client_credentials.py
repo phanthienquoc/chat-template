@@ -153,3 +153,22 @@ async def test_maps_token_endpoint_rate_limit_to_unavailable():
         provider = ClientCredentialsTokenProvider(config(), client=client)
         with pytest.raises(OAuthTokenEndpointUnavailable, match="429"):
             await provider.get_token(RESOURCE, ("rag:query",))
+
+
+@pytest.mark.asyncio
+async def test_preserves_exact_resource_uri_including_trailing_slash():
+    captured = {}
+
+    async def handler(request):
+        captured["body"] = (await request.aread()).decode()
+        return httpx.Response(
+            200,
+            json={"access_token": "exact-resource-token", "token_type": "Bearer", "expires_in": 120},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = ClientCredentialsTokenProvider(config(), client=client)
+        token = await provider.get_token("https://query-api.example/resource/", ("rag:query",))
+
+    assert token.value == "exact-resource-token"
+    assert "resource=https%3A%2F%2Fquery-api.example%2Fresource%2F" in captured["body"]
