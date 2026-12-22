@@ -73,7 +73,7 @@ class DualCredentialTenantProvider:
                 algorithms=["RS256"],
                 issuer=self.service_issuer,
                 audience=self.service_audience,
-                options={"require": ["exp", "iss", "sub", "client_id", "scope"]},
+                options={"require": ["exp", "iss", "sub", self.service_client_id_claim, "scope"]},
             )
             if service_claims.get("aud") != self.service_audience:
                 raise InvalidTokenError("Service token audience must be the exact query-api resource")
