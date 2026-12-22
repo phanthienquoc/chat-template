@@ -1177,7 +1177,7 @@ class PostgresDocumentRepository:
                 f"""
                 UPDATE document_deletion_operations
                 SET {column} = true, last_error = NULL, updated_at = now()
-                WHERE tenant_id = %s AND operation_id = %s AND state <> 'DELETED'
+                WHERE tenant_id = %s AND operation_id = %s AND state = 'DELETING'
                 RETURNING operation_id, tenant_id, doc_id, idempotency_key, state,
                           vectors_deleted, csv_dataset_deleted, object_deleted, last_error
                 """,
@@ -1235,6 +1235,12 @@ class PostgresDocumentRepository:
             row = await cursor.fetchone()
             if row is None:
                 raise KeyError("deletion operation not found")
+            if str(row["state"]) == "DELETED":
+                result = self._deletion_progress(row)
+                await self._close(connection, transaction)
+                return result
+            if str(row["state"]) != "DELETING":
+                raise ValueError("deletion operation must be active before completion")
             if not bool(row["vectors_deleted"]) or not bool(row["object_deleted"]):
                 raise ValueError("vector and object deletion steps must be complete")
             source_cursor = await connection.execute(
