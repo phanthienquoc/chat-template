@@ -144,7 +144,7 @@ class RagQueryService:
             answer=generated.text,
             citations=tuple(item.citation for item in items),
             intent=intent,
-            index_version=self.active_index,
+            index_version=active_index,
         )
         await self._cache_result(cache_key, result)
         return result
@@ -174,7 +174,7 @@ class RagQueryService:
                     query=question,
                     filters={"filters": normalized_filters, "top_k": top_k},
                     acl_version=acl.acl_version,
-                    active_index=self.active_index,
+                    active_index=active_index,
                 )
                 cached = await self.cache.get(cache_key)
                 if cached is not None:
