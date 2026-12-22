@@ -143,8 +143,8 @@ class DocumentRepository(Protocol):
     # Tenant-scoped polling: trusted scheduler supplies tenant_id. The adapter sets
     # app.tenant_id transaction-locally and claims with FOR UPDATE SKIP LOCKED.
     async def claim_outbox(
-        self, *, tenant_id: str, worker_id: str, limit: int = 100,
-        lease_seconds: int = 60,
+        self, *, tenant_id: str, event_type: str, worker_id: str,
+        limit: int = 100, lease_seconds: int = 60,
     ) -> list[OutboxRecord]: ...
 
     # Ack/release MUST require matching tenant + owner and an unexpired lease.
