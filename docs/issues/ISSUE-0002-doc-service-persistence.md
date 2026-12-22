@@ -202,3 +202,7 @@ Code commit: `d26a7ae35855d4364af108071add373698d79697`.
 Test-source commit: `2e337648a869069a3d919c859ea4c6f7c5fd0f68`.
 
 Không chạy unit/integration tests, migration, lint, type-check, build, CI hoặc runtime validation. F2.1/F2.3 vẫn IN PROGRESS; không có thay đổi production/cloud.
+
+
+## QA-0017 source review — monotonic ACL fencing correction / Sửa fencing token đơn điệu
+A method-level review found that `release_acl_sync_lease()` deleted the lease row. Because acquisition initializes a missing row with fencing token 1, deleting the row allowed a later worker to reacquire token 1 and potentially reuse a stale fencing value. The adapter now expires the matching lease row in place rather than deleting the monotonic counter; reacquisition increments the token. A PostgreSQL integration-test source covers release → new owner acquire → strictly greater fencing token and stale-owner release rejection. Tests remain NOT RUN / DEFERRED.
