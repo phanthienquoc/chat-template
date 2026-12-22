@@ -121,3 +121,25 @@ Khoảng trống interface F2.1 còn lại: outbox claim chưa lọc event type.
 Processor PR #25 của I2 vẫn dùng `asyncio.Lock` trong process thay vì distributed lease đã duyệt; đồng thời cần claim theo event type. Branch F5.4 hiện tại của I2 chỉ là work base kế thừa F2.1; compare với master không có source F5.4. I2 phải tạo branch sạch từ master và chỉ reapply query-api/cache/provider-stream paths.
 
 **Queue tiếp theo:** I1: hoàn tất outbox filter trong PR #32, sau đó tạo branch từ master cho F1.3/F7.3 và chỉ reapply file auth từ PR #22; tiếp tục F5.3/11.1/F9 độc lập. I2: F5.4 trước trên branch sạch từ master; sau đó F3.4 trên shared port ổn định; rồi F2.2 với distributed lease + ACL event filter; cuối cùng F2.4 dùng shared deletion port sau khi F2.1/F3.4 tích hợp source. Các task chẵn F4.3/F6.3/F8.2/F10.2/F11.2 vẫn được tiếp tục độc lập ở file do I2 sở hữu.
+
+
+## Post-handoff compare — current master 63726568852c3d219287982c7e33722ffa1eb860 / Đối chiếu sau handoff — master hiện tại
+
+After QA-0011 and related issue/ADR updates, master is `63726568852c3d219287982c7e33722ffa1eb860`. Rechecked all task branches against this exact ref:
+
+| Branch / PR | Task | Ahead | Behind |
+|---|---|---:|---:|
+| I1 PR #32 | F2.1/F2.3 | 32 | 7 |
+| I2 PR #25 | F2.2 | 14 | 60 |
+| I2 PR #23 | F2.4 | 5 | 60 |
+| I2 PR #18 | F3.4 | 16 | 73 |
+| I1 PR #22 | F1.3 | 16 | 67 |
+| I2 F5.4 work branch | F5.4 | 15 | 33 |
+
+PR #32's head is still `45b232f05872cf26e2715c834ea6c3df9d7dc35b`; it is now 7 commits behind master due to SA documentation commits. I1 must refresh safely and preserve its source changes while dropping stale copies of QA/issue/ledger files. No force-push.
+
+PR #25 still has only the older process-local lock implementation in the inspected ACL worker; no distributed lease calls were found. The F5.4 work branch's compare contains only inherited F2.1 port/adapter/ledger paths and no query-api/provider-stream source paths. It is not an F5.4 implementation branch.
+
+PR #32 head `45b232f05872cf26e2715c834ea6c3df9d7dc35b` vẫn giữ nguyên; hiện chậm master 7 commit do SA thêm tài liệu. I1 cần refresh an toàn, giữ source implementation và bỏ bản sao QA/issue/ledger đã cũ. Không force-push.
+
+PR #25 vẫn chỉ có process-local lock trong ACL worker đã review; chưa thấy call distributed lease. Compare của branch F5.4 chỉ có file F2.1 port/adapter/ledger kế thừa, không có query-api/provider-stream source. Đây chưa phải branch implementation F5.4.
