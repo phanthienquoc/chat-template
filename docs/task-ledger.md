@@ -371,3 +371,12 @@ The behind counts include the Solution Architect documentation commits. Recheck 
 - QA/handoffs: [QA-0008](qas/QA-0008-code-only-implementation-coordination.md). Current task details: [ISSUE-0002](issues/ISSUE-0002-doc-service-persistence.md), [ISSUE-0006](issues/ISSUE-0006-acl-vector-metadata-sync.md), [ISSUE-0007](issues/ISSUE-0007-active-index-pointer.md), [ISSUE-0008](issues/ISSUE-0008-true-streaming-provider-responses.md), [ISSUE-0011](issues/ISSUE-0011-document-deletion-cascade.md), [ISSUE-0012](issues/ISSUE-0012-acl-metadata-sync-worker.md).
 - Three approved draw.io diagrams were inspected; no topology/sequence boundary changed, so they remain unchanged.
 - Tests, migration execution, static/type/lint/build, CI, Helm/CDK, deployment/cloud: **NOT RUN / DEFERRED**. No PR merged; no workflow or schedule cadence changed.
+
+
+## Live branch refresh after SA coordination — 2026-12-22 / Refresh branch sau điều phối SA
+
+- Latest master after documentation updates: `6eb0b132d2bb6b2e1ac7eaa4a2e1eb89dbfbc1e4`.
+- Live compares: PR #30 F2.1 = 15 ahead / 10 behind; PR #25 F2.2 = 14 / 37; PR #23 F2.4 = 5 / 37; PR #18 F3.4 = 16 / 50; PR #22 F1.3 = 16 / 44. These are diverged branches; the behind counts include the SA documentation commits. Refresh/reapply only owned paths; never force-push.
+- PR #30's last PR metadata fetch reports mergeable=false after master advanced. Keep draft and unmerged. The branch is still the active F2.1 candidate; its code progress is described in QA-0008.
+- Implementer 1 schedule is active. Implementer 2 schedule is paused; a resume attempt was rejected because the account currently allows only 3 scheduled tasks. No schedule cadence or other automation was changed. SA has posted explicit task handoffs on PR #30/#25/#23/#18/#22 and published QA-0008. Resume Implementer 2 only when a scheduled-task slot is available; do not pause another user schedule to make room.
+- No runtime environment: continue code/interface/test-source work only. All execution/validation remains **NOT RUN / DEFERRED**.
