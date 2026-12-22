@@ -1,0 +1,92 @@
+# QA-0017 — Live reconciliation of durable repository, streaming, auth/audit and network candidates
+# QA-0017 — Đối chiếu trực tiếp các candidate repository bền vững, streaming, auth/audit và network
+
+- Date / Ngày: 2026-12-22
+- Status / Trạng thái: Source-level coordination decision; runtime acceptance deferred / Quyết định điều phối ở cấp source; nghiệm thu runtime để sau
+- Verified master / Master đã xác minh: `d71aa0f854b0ba046a4e26db745131145c1e4406`
+- Related / Liên quan: PR #42, #38, #44, #43, #41; ADR-0001; ISSUE-0002, ISSUE-0004, ISSUE-0005, ISSUE-0007, ISSUE-0008, ISSUE-0010.
+
+## 1. Current evidence / Bằng chứng hiện tại
+
+GitHub PR inventory and compare results against `master` at this review:
+
+| PR | Scope | Ahead / Behind | Source decision |
+|---|---|---:|---|
+| #42 | I1 F2.1/F2.3 durable repository | 26 / 0 | Current F2.1 candidate; supersedes #39 for integration. |
+| #38 | I2 F5.4 streaming/cache | 17 / 7 | Implementation candidate; refresh owned code paths and omit stale docs. |
+| #44 | I1 F1.3/F7.3 + F11.1 integrated auth/audit | 57 / 7 | Do not merge as-is; refresh/reapply owned source paths because branch diverged. |
+| #43 | I1 F11.1 observability | 15 / 0 | Fresh-master observability source candidate; integrate with auth changes deliberately. |
+| #41 | I1 F9.1 network foundation | 12 / 0 | Fresh-master network-only CDK source candidate; EKS remains gated. |
+
+Các số ahead/behind là kết quả compare tại lượt này, không phải kết luận mergeability hoặc validation.
+
+## 2. F2.1/F2.3 decision — PR #42 / Quyết định F2.1/F2.3 — PR #42
+
+PR #42 is the current fresh-master candidate. Its PR description reports all 27 shared `DocumentRepository` protocol methods implemented, migration 003, PostgreSQL adapter, production `build_app()` injection, durable `DocumentService`, event-type-scoped outbox claims, deletion state-drift guards, replay authorization and authored PostgreSQL integration tests.
+
+I1 must continue source review against the exact PR #42 head:
+1. Confirm every protocol method has an adapter implementation with matching signature and tenant scope.
+2. Inspect every transaction for transaction-local `SET LOCAL app.tenant_id`; confirm connection-pool safety and write-role separation.
+3. Review upload/job/outbox transaction boundaries: S3 HEAD/checksum outside DB transaction; job + outbox atomic in PostgreSQL; SQS publish post-commit and at-least-once safe.
+4. Review deletion begin/retry/replay authorization, operation/document state guards, atomic CSV cleanup, exact persisted vector manifest IDs and exact S3 object/version identity.
+5. Review production startup fail-fast behavior and ensure in-memory persistence is test-only.
+6. Keep source acceptance distinct from runtime acceptance. No tests or migrations may be run in this environment.
+
+PR #39 is superseded as the current F2.1 integration candidate. Do not close or rewrite old branches merely for tidiness; keep them as historical source references unless their owner chooses otherwise.
+
+PR #42 là candidate F2.1 fresh-master hiện tại. PR description ghi nhận đủ 27 method shared port, migration 003, adapter PostgreSQL, production injection, outbox event-type filtering, deletion guards và test source. I1 phải review chữ ký/tenant scope, transaction-local RLS, outbox semantics, deletion authorization/retry và production wiring. Không chạy test/migration; chưa được tuyên bố F2.1 hoàn thành runtime.
+
+## 3. F5.4 decision — PR #38 / Quyết định F5.4 — PR #38
+
+The F5.4 source candidate includes typed additive streaming while preserving `generate()`, provider adapters for OpenAI/Anthropic/Bedrock, incremental SSE, terminal success/error semantics, cancellation cleanup, completed-only caching, tenant/principal/ACL/index cache identity and lazy quota mapping.
+
+The branch is 17 ahead / 7 behind current master. I2 must create/refresh from latest master and reapply only:
+- provider stream implementations and shared stream DTO/port;
+- query API SSE and quota integration;
+- tenant active-index read projection/cache identity;
+- F5.4 unit/contract test source.
+
+Do not carry stale ISSUE-0007, ISSUE-0008 or task-ledger snapshots from the feature branch. Keep `generate()` backward-compatible. Do not mark SSE done on provider error or client cancellation. Cache only after final successful completion. The tenant active-index reader is a read-only projection over the existing authoritative tenant setting; do not add a second write store.
+
+F5.4 source đã có incremental stream, SSE, cancellation, completed-only cache và tenant-aware cache. I2 phải refresh/reapply đúng file sở hữu, không lấy tài liệu cũ. Giữ tương thích `generate()`, không phát done giả khi lỗi/hủy, và không tạo write store active-index thứ hai.
+
+## 4. F1.3/F7.3 and F11.1 integration / Tích hợp auth và observability
+
+PR #44 combines the identity delegation source from #35 and observability/audit source from #43. It is 57 ahead / 7 behind and includes stale docs. Do not merge it as-is. I1 owns the integration because both concerns touch MCP host wiring.
+
+Reapply the owned auth and observability source paths onto latest master, preserving both:
+- server-owned Client Credentials bearer plus separate short-lived RS256 identity assertion; exact audience/actor/scope checks and Redis one-time `jti` replay protection;
+- `AuditedMcpBackend` wrapper, OTel SDK/OTLP HTTP exporter, ASGI/HTTPX/SQS spans and bounded audit events.
+
+Do not overwrite `services/mcp-server/rag_mcp_server/main.py` wholesale from either PR. Preserve current master documentation. Botocore/Boto3 instrumentation remains disabled pending privacy review. Do not log bearer tokens, assertions, secrets, prompts, document contents, raw SQL or exception messages.
+
+Important: MCP still registers `UnavailableMcpBackend` in the current auth PR description. Therefore F7.3 is not end-to-end complete. I2 owns F7.2 concrete backend and typed tool/resource/prompt integration; I1 owns auth primitives and audit middleware/wrapper. I2 must consume I1's downstream auth port and must not create a second token provider.
+
+PR #44 gộp auth và observability nhưng branch diverged và có tài liệu cũ; I1 phải reapply source lên master, giữ đồng thời auth và audit wrapper. MCP vẫn dùng UnavailableMcpBackend, do đó F7.3 chưa end-to-end. I2 triển khai backend F7.2 bằng auth port đã có, không tạo token provider mới.
+
+## 5. F9.1 network source / Source network F9.1
+
+PR #41 is 12 ahead / 0 behind and contains a CDK application skeleton plus VPC/network foundation. Keep the task 0.5 EKS compatibility boundary: no EKS cluster/node groups, LB controller, CSI or IRSA until the architecture decision explicitly allows them. No CDK synth, test, bootstrap, diff or deploy is permitted in this run.
+
+## 6. Explicit ownership and next queue / Phân công và hàng đợi tiếp theo
+
+**Implementer 1 — odd IDs**
+1. F2.1/F2.3: PR #42 source review and remaining code-only corrections; no runtime gate.
+2. F1.3/F7.3 + F11.1: fresh-master integration of #35/#43 via the #44 source map; preserve auth + audit behavior; F7.3 remains partial until concrete backend is wired by I2.
+3. F9.1: continue network stack source on #41; keep EKS gated by task 0.5.
+4. F5.3 and remaining odd tasks.
+
+**Implementer 2 — even IDs**
+1. F5.4: refresh PR #38; preserve provider compatibility, SSE terminal semantics, cancellation, quota and cache isolation.
+2. F3.4: durable manifest using the shared DocumentRepository; preserve document-version FK; persist manifest before INDEXED; deterministic exact IDs and old-version cleanup.
+3. F2.2: ACL worker uses event-type-specific outbox claim and shared distributed lease/fencing; check revision before/after batches; reconcile latest DB ACL; no Pinecone CAS claim.
+4. F2.4: deletion coordinator consumes shared repository and persisted manifest; no private DeletionRepository.
+5. F7.2: concrete MCP backend for approved four tools, three resources and two prompts; typed bounded DTOs; tenant from verified context only; per-resource ACL checks. No new routes until source contract is approved.
+
+No file/task overlap: I1 owns document repository/migration/doc-service, auth primitives and observability host integration, and network CDK; I2 owns query streaming/cache, manifest/ACL/deletion workers and MCP capability backend.
+
+## 7. Validation and safety / Kiểm chứng và an toàn
+
+All unit/contract/integration tests, lint, type-check, build, migrations, GitHub Actions/CI, Helm/CDK validation, deployment and cloud operations remain **NOT RUN / DEFERRED** because no runnable environment is available and the user explicitly prohibits these operations. No PR was merged, no force-push was performed, no workflow or schedule was changed.
+
+Mọi kiểm tra và thao tác phụ thuộc môi trường đều **NOT RUN / DEFERRED**. Không merge PR, không force-push, không thay đổi workflow hoặc lịch automation.
