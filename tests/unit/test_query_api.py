@@ -59,7 +59,7 @@ def test_query_endpoint_streams_multiple_provider_deltas_in_order():
     client = TestClient(create_app(service, lambda: tenant()))
     response = client.post("/v1/query", json={"query": "Say hello"})
 
-    events = response.text.split("\\n\\n")
+    events = response.text.split("\n\n")
     deltas = [event for event in events if event.startswith("event: delta")]
     assert len(deltas) == 2
     assert '"text":"Hello "' in deltas[0]
