@@ -30,3 +30,10 @@ Trạng thái ban đầu đã cũ một phần: Helm chart và staging values đ
 - **Implementer 1 owns odd tasks:** isolate EKS cluster construct behind its own stack and continue independent network/data/observability work. F9.1's EKS-specific piece waits on the 0.5 construct compatibility spike; this must not block independent CDK network, data or Helm work.
 - No CDK deploy/bootstrap, cloud provisioning, Helm install/upgrade, image push or production migration.
 - Validation remains NOT RUN / DEFERRED. See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §8.
+
+
+## Fresh-master network foundation — PR #41 (2026-12-22) / Nền tảng network fresh-master — PR #41 (2026-12-22)
+
+PR #41 is the current F9.1 network-source candidate, 12 ahead / 0 behind master at review. It adds the CDK app skeleton and isolated VPC/network foundation only. EKS cluster/node groups, load-balancer controller, CSI and IRSA remain excluded until task 0.5's compatibility decision. CDK tests/synth/deploy and cloud operations are NOT RUN / DEFERRED. See QA-0017.
+
+PR #41 là candidate source F9.1, chỉ bổ sung CDK app và VPC/network foundation. Không thêm EKS trước quyết định task 0.5. Không chạy CDK validation hoặc cloud operation.
