@@ -551,3 +551,28 @@ After the SA commits on master (latest commit `e1fe862ee6e48d3fdbffdcf3ecf296199
 | #41 | I1 F9.1 | 12 / 7 | Reapply network source only if branch freshness is required; keep EKS gated. |
 
 The behind commits are SA documentation commits after the shared base, not a source-conflict diagnosis. Implementers must inspect latest master before any reapplication and stop on any new source hunk they cannot reconcile. No force-push or whole-file overwrite.
+
+
+
+## SA coordination update — current master 50ac0cf / Cập nhật điều phối SA — master hiện tại 50ac0cf
+
+Latest implementation inventory (2026-12-22 17:01 +07:00) shows these active candidates:
+
+| Owner | Task | Current PR | Decision / next action |
+|---|---|---:|---|
+| I1 odd | F2.1/F2.3 | #42 | Still IN PROGRESS; refresh from current master and review 28 protocol/adapter methods, transaction-local RLS, outbox, deletion guards and production wiring. |
+| I1 odd | F1.3/F7.3 + F11.1 | #44 | Current integrated source candidate; add QA-0018 Cognito scope mapper, preserve dual-auth + audit wrapper; F7.3 remains incomplete until I2 backend consumes downstream auth. |
+| I1 odd | F9.1/F9.2 | #46 | Current combined network/data CDK candidate based on 50ac0cf; keep EKS/task 0.5, Cognito app-client, Route53/ACM/domain and F9.6 outside scope. |
+| I2 even | F5.4 | #45 | Latest fresh-master F5.4 candidate; #38 is source/history reference only. Continue #45, preserve generate() compatibility, SSE success/error terminal semantics, cancellation, quota and tenant cache isolation. |
+| I2 even | F3.4 | #18 | Reapply only manifest worker/test paths onto current shared F2.1 contract; keep document-version FK and manifest-before-INDEXED. |
+| I2 even | F2.2 | #25 | Reapply ACL worker/Pinecone/test paths; use event-type-specific outbox and shared DB lease/fencing; reconcile latest ACL, no process-local lock as distributed guard. |
+| I2 even | F2.4 | #23 | Reapply coordinator/test paths; consume shared DocumentRepository and durable F3.4 manifest; no private repository. |
+| I2 even | F7.2 | existing capability registry | Concrete backend remains absent; map only documented typed endpoints, verified tenant context and per-resource ACL. Do not invent routes. |
+
+I1 next: (1) refresh/review F2.1 #42 on latest master, correcting the stale 27-method note to 28 where appropriate; (2) implement QA-0018 provider-specific Cognito scope mapping in #44 without changing canonical assertions; (3) continue #46 CDK source with explicit gates. I2 next: (1) continue #45 only for F5.4; (2) reapply F3.4; (3) F2.2; (4) F2.4; (5) F7.2 typed backend after approved route/DTO mapping. Do not work on duplicate F5.4 PR #38 as a second integration target.
+
+Current master used as the base recorded by the latest PR #44/#45/#46 descriptions: `50ac0cf7323244612daddb29f892f177d4e8aa58`. PR #42 still records older base `d71aa0f854b0ba046a4e26db745131145c1e4406`; I1 must re-check exact branch compare and refresh before integration. These are source-level handoffs, not mergeability or validation claims.
+
+All tests, lint, type-check, builds, migrations, CI, CDK/Helm validation, deployments and cloud operations remain **NOT RUN / DEFERRED**. No PR merged, no force-push, no workflow or automation schedule changed.
+
+Danh sách candidate hiện tại (22/12/2026 17:01 +07:00): I1 tiếp tục #42 (F2.1/F2.3), #44 (F1.3/F7.3 + F11.1) và #46 (F9.1/F9.2); I2 chỉ tiếp tục #45 cho F5.4, sau đó reapply F3.4 #18, F2.2 #25, F2.4 #23 và triển khai F7.2 theo contract đã duyệt. #38 chỉ là source/reference, không phải target song song. #42 cần refresh vì base ghi nhận cũ hơn master dùng bởi #44/#45/#46. Tất cả validation vẫn NOT RUN / DEFERRED; không merge, force-push hoặc thay đổi lịch/workflow.
