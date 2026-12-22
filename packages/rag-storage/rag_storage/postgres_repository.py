@@ -570,6 +570,16 @@ class PostgresDocumentRepository:
             raise ValueError("principal_id and non-empty group names are required")
         connection, transaction = await self._tenant_connection(tenant_id)
         try:
+            # Serialize full-set replacement for this tenant/principal. Without a
+            # transaction-scoped lock, concurrent DELETE+INSERT sequences can
+            # interleave and leave a union of two snapshots (or hit the unique key).
+            lock_identity = json.dumps(
+                [tenant_id, principal_id], separators=(",", ":")
+            )
+            await connection.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"principal-groups:{lock_identity}",),
+            )
             await connection.execute(
                 "DELETE FROM tenant_principal_groups WHERE tenant_id = %s AND principal_id = %s",
                 (tenant_id, principal_id),

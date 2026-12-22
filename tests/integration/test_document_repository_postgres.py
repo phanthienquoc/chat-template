@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from uuid import uuid4
 
@@ -1000,3 +1001,43 @@ async def test_acl_sync_lease_release_preserves_monotonic_fencing_token():
         owner_id="worker-one",
         fencing_token=first.fencing_token,
     )
+
+
+
+@pytest.mark.asyncio
+async def test_concurrent_principal_group_replacements_are_serialized():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    principal_id = f"principal-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="groups.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/groups.pdf",
+            checksum_sha256="d" * 64,
+            size_bytes=64,
+        )
+    )
+
+    first_groups = ("finance", "ops")
+    second_groups = ("engineering", "legal")
+    versions = await asyncio.gather(
+        repository.set_principal_groups(
+            tenant_id=tenant_id, principal_id=principal_id, groups=first_groups
+        ),
+        repository.set_principal_groups(
+            tenant_id=tenant_id, principal_id=principal_id, groups=second_groups
+        ),
+    )
+
+    groups, acl_version = await repository.resolve_acl(tenant_id, principal_id)
+    assert groups in {
+        frozenset(first_groups),
+        frozenset(second_groups),
+    }
+    assert sorted(versions) == [1, 2]
+    assert acl_version == 2
