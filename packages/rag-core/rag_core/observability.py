@@ -372,10 +372,7 @@ class AuditEvent:
     occurred_at: str = ""
     target_ids: tuple[str, ...] = ()
     status_code: int | None = None
-
-    @property
-    def action(self) -> str:
-        return self.tool_name
+    action: str = ""
 
     def __post_init__(self) -> None:
         required = {
@@ -388,6 +385,10 @@ class AuditEvent:
         }
         if any(not value.strip() for value in required.values()):
             raise ValueError("audit identity and status fields must be non-empty")
+        if not self.action:
+            object.__setattr__(self, "action", self.tool_name)
+        elif not self.action.strip():
+            raise ValueError("audit action must not be empty")
         if any(not value.strip() for value in (*self.doc_ids, *self.target_ids)):
             raise ValueError("audit target IDs must not contain empty values")
         if self.status_code is not None and not 100 <= self.status_code <= 599:
@@ -423,6 +424,7 @@ def emit_audit_event(
         target_ids=target_ids,
         status=status,
         status_code=status_code,
+        action=tool_name,
         request_id=context.request_id,
         trace_id=context.trace_id,
         sql_fingerprint=sql_fingerprint,
