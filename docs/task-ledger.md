@@ -609,3 +609,19 @@ Seven behind commits are SA documentation updates after the common base; they do
 
 
 Final compare after the last ISSUE-0005/ISSUE-0010 SA commits: master `58eedd933c5a5adad8b22fe3d1943674454d0bca`; PR #51 = 20/10, #52 = 42/10, #53 = 11/10, #47 = 24/10, #49 = 3/10, #50 = 2/10 (ahead/behind). The ten behind commits are SA documentation-only commits after their common base. Refresh/reapply source-only paths safely; this is not evidence of source conflict. QA-0020 and QA-0021 remain the binding decisions. No PR merged or force-pushed.
+
+
+## SA live coordination — workload-based ownership (2026-12-22 19:03 +07:00)
+
+**Binding rule / Quy tắc bắt buộc:** There is no odd/even task-ID ownership. SA assigns and rebalances tasks based on workload, dependencies, expertise, risk, capacity and non-overlapping file ownership. Historical odd/even wording above is historical only and is superseded by QA-0022.
+
+- Latest master before this ledger append: `7f4941cf862f9695faa8af5090098eb433c50669`.
+- PR #55 is I1's current F2.1/F2.3 source candidate (13 ahead / 0 behind). It publishes `packages/rag-storage` and `rag_storage.PostgresDocumentRepository.from_dsn(dsn)`; I1 must finish the 28-method, RLS, transaction, outbox, lease, deletion and production-injection source review. No runtime validation is implied.
+- PR #54 is I2's F3.4 DTO/processor source slice (7 ahead / 0 behind). Package handoff from #55 is now available. I2 must reapply only DTO/processor/test paths onto a branch based on #55 head `b76719ed75` (or later handed-off head), add ingest-worker dependency/wiring, persist after vector upsert and before INDEXED, and clean old vectors using exact prior-manifest IDs. Drop #54's stale task-ledger edit. No duplicate SQL or repository abstraction.
+- PR #47 is I2's sole F5.4 candidate (24 ahead / 11 behind). Continue source-only streaming/cache work and preserve `generate()`; reapply only query/provider/cache/test paths while preserving master docs.
+- PR #52 is I1's auth/observability candidate (42 ahead / 11 behind). Apply QA-0021's separate inbound Cognito and downstream resource-capable M2M issuer model. Remove stale PR-added ISSUE-0011 file/reference and use master ISSUE-0013; preserve dual credentials and OTel audit wrapper. F7.3 remains incomplete until F7.2 consumes the auth port.
+- PR #53 is I1's isolated F9.1/F9.2 candidate (11 ahead / 11 behind). Continue source only; EKS/task 0.5, Cognito app-client, Route53/ACM/domain and F9.6 remain gated/out of scope.
+- I2 may continue independent narrow PR #49 (F4.3 CSV string/null semantics) and #50 (F6.3 PostgreSQL sequence side-effect guard) without overlapping primary streams.
+- Next dependency queue: #55 shared adapter → #54 F3.4 durable manifest → F2.2 ACL worker and F2.4 deletion coordinator. F2.2 uses event-type-specific outbox + DB lease/fencing; F2.4 uses the shared repository and durable manifest. F7.2 backend follows shared I1 auth port and owns only MCP capability/backend paths.
+- All tests, lint, type-check, builds, migrations, CI, Helm/CDK validation, deployment and cloud operations remain **NOT RUN / DEFERRED**. No PR merged/force-pushed; no schedule or workflow changed.
+
