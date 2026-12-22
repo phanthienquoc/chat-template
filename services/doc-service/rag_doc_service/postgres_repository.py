@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from typing import Any
 from uuid import uuid4
 
-from psycopg import AsyncConnection
+from psycopg import AsyncConnection, AsyncTransaction
 from psycopg.rows import dict_row
 
 from rag_contracts.events import IngestStatus, SourceType
@@ -33,7 +34,9 @@ class PostgresDocumentRepository:
             raise ValueError("database_url is required")
         self.database_url = database_url
 
-    async def _tenant_connection(self, tenant_id: str):
+    async def _tenant_connection(
+        self, tenant_id: str
+    ) -> tuple[AsyncConnection[dict[str, Any]], AsyncTransaction]:
         if not tenant_id:
             raise ValueError("tenant_id is required")
         connection = await AsyncConnection.connect(
@@ -51,15 +54,22 @@ class PostgresDocumentRepository:
             raise
         return connection, transaction
 
-    async def _close(self, connection, transaction, error=None) -> None:
-        if error is None:
-            await transaction.__aexit__(None, None, None)
-        else:
-            await transaction.__aexit__(type(error), error, error.__traceback__)
-        await connection.close()
+    async def _close(
+        self,
+        connection: AsyncConnection[dict[str, Any]],
+        transaction: AsyncTransaction,
+        error: BaseException | None = None,
+    ) -> None:
+        try:
+            if error is None:
+                await transaction.__aexit__(None, None, None)
+            else:
+                await transaction.__aexit__(type(error), error, error.__traceback__)
+        finally:
+            await connection.close()
 
     @staticmethod
-    def _snapshot(row: dict[str, object]) -> DocumentSnapshot:
+    def _snapshot(row: dict[str, Any]) -> DocumentSnapshot:
         return DocumentSnapshot(
             tenant_id=str(row["tenant_id"]),
             doc_id=str(row["doc_id"]),
@@ -150,8 +160,9 @@ class PostgresDocumentRepository:
             row = await cursor.fetchone()
             if row is None:
                 raise RuntimeError("created document could not be read in its transaction")
+            snapshot = self._snapshot(row)
             await self._close(connection, transaction)
-            return self._snapshot(row)
+            return snapshot
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
@@ -182,8 +193,9 @@ class PostgresDocumentRepository:
                 (tenant_id, doc_id),
             )
             row = await cursor.fetchone()
+            snapshot = self._snapshot(row) if row else None
             await self._close(connection, transaction)
-            return self._snapshot(row) if row else None
+            return snapshot
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
@@ -254,10 +266,11 @@ class PostgresDocumentRepository:
                 (tenant_id,),
             )
             row = await cursor.fetchone()
-            await self._close(connection, transaction)
             if row is None:
                 raise KeyError("tenant not found")
-            return str(row["active_index"])
+            index_version = str(row["active_index"])
+            await self._close(connection, transaction)
+            return index_version
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
@@ -306,8 +319,9 @@ class PostgresDocumentRepository:
                 (tenant_id, doc_id, doc_version_hash, index_version),
             )
             row = await cursor.fetchone()
+            chunk_ids = tuple(row["chunk_ids"]) if row else None
             await self._close(connection, transaction)
-            return tuple(row["chunk_ids"]) if row else None
+            return chunk_ids
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
