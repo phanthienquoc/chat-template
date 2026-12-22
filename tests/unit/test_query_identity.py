@@ -46,7 +46,7 @@ async def test_valid_service_bearer_and_assertion_produce_asserted_tenant_contex
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     token = jwt.encode({
         "iss":"https://issuer.example","aud":"https://query.example","sub":"mcp",
-        "client_id":"mcp-server","scope":"rag:query","iat":int(time.time()),"exp":int(time.time()) + 60,
+        "azp":"mcp-server","scope":"rag:query","iat":int(time.time()),"exp":int(time.time()) + 60,
     }, private, algorithm="RS256")
     provider = DualCredentialTenantProvider(
         service_issuer="https://issuer.example", service_audience="https://query.example",
@@ -68,7 +68,7 @@ async def test_invalid_machine_client_or_missing_assertion_is_rejected():
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     token = jwt.encode({
         "iss":"https://issuer.example","aud":"https://query.example","sub":"mcp",
-        "client_id":"other-client","scope":"rag:query","iat":int(time.time()),"exp":int(time.time()) + 60,
+        "azp":"other-client","scope":"rag:query","iat":int(time.time()),"exp":int(time.time()) + 60,
     }, private, algorithm="RS256")
     provider = DualCredentialTenantProvider(
         service_issuer="https://issuer.example", service_audience="https://query.example",
@@ -96,7 +96,7 @@ async def test_replay_store_outage_fails_closed_with_503():
         "iss": "https://issuer.example",
         "aud": "https://query.example",
         "sub": "mcp",
-        "client_id": "mcp-server",
+        "azp": "mcp-server",
         "scope": "rag:query",
         "iat": now,
         "exp": now + 60,
