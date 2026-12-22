@@ -551,6 +551,104 @@ async def test_retryable_deletion_reuses_operation_and_keeps_document_fail_close
 
 
 @pytest.mark.asyncio
+async def test_deletion_idempotent_replay_still_requires_owner_or_admin():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "a" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("chunk-a",))
+    first = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-auth-replay"
+    )
+    unauthorized = TenantContext(
+        issuer="https://issuer.example.test",
+        subject="intruder",
+        tenant_id=tenant_id,
+        audience="doc-service",
+        scopes=frozenset({"rag:write"}),
+    )
+
+    with pytest.raises(PermissionError, match="owner or tenant admin"):
+        await repository.begin_deletion(
+            tenant=unauthorized, doc_id=doc_id, idempotency_key="delete-auth-replay"
+        )
+
+    progress = await repository.get_deletion_progress(
+        tenant_id=tenant_id, doc_id=doc_id, idempotency_key="delete-auth-replay"
+    )
+    assert progress is not None
+    assert progress.operation_id == first.operation_id
+    assert progress.state == "DELETING"
+
+
+@pytest.mark.asyncio
+async def test_retryable_deletion_rejects_document_status_drift_without_reopening_it():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "b" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.transition_status(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,),
+        target=IngestStatus.INDEXED,
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("chunk-a",))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-retry-drift"
+    )
+    await repository.fail_deletion(
+        tenant_id=tenant_id, operation_id=operation.operation_id, error="temporary failure"
+    )
+
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            await connection.execute(
+                "UPDATE documents SET status = 'UPLOADED' WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+
+    with pytest.raises(ValueError, match="document must remain DELETING"):
+        await repository.begin_deletion(
+            tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-retry-drift"
+        )
+
+    progress = await repository.get_deletion_progress(
+        tenant_id=tenant_id, doc_id=doc_id, idempotency_key="delete-retry-drift"
+    )
+    assert progress is not None
+    assert progress.state == "RETRYABLE"
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.UPLOADED
+
+
+@pytest.mark.asyncio
 async def test_deletion_authorization_failure_does_not_change_document_or_tenant_epoch():
     tenant_id = f"it-{uuid4().hex}"
     doc_id = f"doc-{uuid4().hex}"
