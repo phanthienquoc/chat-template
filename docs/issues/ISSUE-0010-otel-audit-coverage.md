@@ -42,3 +42,10 @@ PR #40 là candidate F11.1 hiện tại của I1, dựa trên master đã kiểm
 Integration warning: PR #40 and PR #35 both change services/mcp-server/rag_mcp_server/main.py. I1 must preserve both PR #40 audit wrapper and PR #35 auth/downstream wiring by reconciling the two diffs against master; do not replace the file wholesale from either branch. Keep Botocore instrumentation disabled pending privacy review. Deletion audit remains dependent on F2.1/F2.3. OTLP endpoint/credentials and cross-service runtime continuity are deployment/runtime acceptance items, not blockers to source work.
 
 Cảnh báo tích hợp: PR #40 và PR #35 cùng sửa main.py của MCP server. I1 phải giữ cả audit wrapper và auth/downstream wiring bằng cách đối chiếu hai diff với master; không thay nguyên file từ một branch. Botocore tiếp tục tắt chờ privacy review. Deletion audit phụ thuộc F2.1/F2.3. OTLP endpoint/credential và trace continuity runtime là acceptance dependency khi có môi trường.
+
+
+## Fresh-master source status — PR #43 and integrated PR #44 (2026-12-22) / Trạng thái source fresh-master — PR #43 và PR tích hợp #44 (2026-12-22)
+
+PR #43 is a fresh-master F11.1 source candidate (15 ahead / 0 behind master at review) with OTel SDK/OTLP HTTP exporter, ASGI/HTTPX/SQS tracing and bounded audit coverage. PR #44 integrates it with PR #35 auth source but is 57 ahead / 7 behind and includes stale docs. I1 owns the source reconciliation; preserve both audit wrapper and downstream identity wiring in MCP main.py. Keep Botocore/Boto3 instrumentation disabled pending privacy review. Deletion audit still depends on F2.1/F2.3. OTLP endpoint/credentials and cross-service continuity remain runtime/deployment acceptance, not source blockers. See QA-0017.
+
+PR #43 là candidate source fresh-master cho F11.1. PR #44 tích hợp với auth nhưng diverged; I1 phải đối chiếu và giữ đồng thời audit wrapper và identity wiring. Botocore tiếp tục tắt chờ privacy review. Runtime acceptance vẫn deferred.
