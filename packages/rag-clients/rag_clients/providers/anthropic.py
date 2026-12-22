@@ -83,6 +83,7 @@ class AnthropicLlmProvider:
             payload["system"] = system_prompt
         final_model = self.model
         input_tokens = output_tokens = 0
+        completed = False
         try:
             async with self.client.stream(
                 "POST",
@@ -128,8 +129,12 @@ class AnthropicLlmProvider:
                     elif event_type == "message_delta":
                         usage = event.get("usage") or {}
                         output_tokens = int(usage.get("output_tokens", output_tokens))
+                    elif event_type == "message_stop":
+                        completed = True
         except httpx.HTTPError as exc:
             raise map_transport_error(exc) from exc
+        if not completed:
+            raise ProviderUnavailable("Anthropic stream ended before message_stop")
         yield LlmStreamFinal(
             model=final_model,
             input_tokens=input_tokens,
