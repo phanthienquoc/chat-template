@@ -161,3 +161,24 @@ async def test_complete_upload_fails_closed_on_checksum_mismatch():
     with pytest.raises(ValueError, match="checksum"):
         await service.complete_upload("doc-1", tenant=tenant())
     repository.complete_upload.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_principal_group_sync_uses_durable_repository_and_returns_tenant_epoch():
+    repository = AsyncMock()
+    repository.set_principal_groups.return_value = 12
+    service = DocumentService(
+        object_store=StubObjectStore(),
+        job_queue=AsyncMock(),
+        repository=repository,
+        bucket="rag-bucket",
+    )
+
+    version = await service.set_principal_groups(
+        "tenant-a", "principal-1", ("finance", "ops")
+    )
+
+    assert version == 12
+    repository.set_principal_groups.assert_awaited_once_with(
+        tenant_id="tenant-a", principal_id="principal-1", groups=("finance", "ops")
+    )
