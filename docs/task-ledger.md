@@ -290,3 +290,29 @@ Added docs/architecture/ADR-0001-unblock-contracts.md and updated ISSUE-0002, IS
 - Dependency operator: task 0.3 xác minh Cognito RFC 8707/resource/audience hoặc Keycloak fallback; task 0.5 chỉ chặn lựa chọn EKS construct, không chặn CDK network/data/observability độc lập.
 - Validation **NOT RUN / DEFERRED**. Không chạy tests, migrations, static checks, lint, type check, build, GitHub Actions hoặc deployment. Không sửa/re-enable workflow.
 - Findings/handoff chi tiết: [QA-0005](qas/QA-0005-current-pr-dependency-review.md).
+
+## Branch freshness correction — 2026-12-22 / Đính chính độ mới của branch
+
+After the architecture/issue/ledger commits above, compared each active PR head against the latest master HEAD `8346521dd8f6f8f4da6765e6bab0026de4427112`:
+
+| PR | Task | Ahead / Behind master | Current note |
+|---|---|---:|---|
+| #26 | F2.1 | 6 / 6 | Diverged; GitHub currently reports mergeable=false. Refresh from latest master preserving only F2.1-owned paths. |
+| #23 | F2.4 | 5 / 9 | Diverged; mergeable=false. Refresh only coordinator/test paths after the shared contract is settled. |
+| #18 | F3.4 | 16 / 22 | Diverged; keep draft, preserve FK and reapply only F3.4-owned paths after F2.1. |
+| #22 | F1.3 | 16 / 16 | Diverged; mergeable=false. Refresh auth-owned paths and retain task 0.3 as operator dependency. |
+| #25 | F2.2 | 14 / 9 relative to PR #26 | Stacked on superseded PR #24 branch; do not merge. Reapply only F2.2-owned paths onto the refreshed F2.1 contract. |
+
+PR #20 remains stacked on PR #18 and is not the refreshed F2.4 candidate; PR #23 supersedes it for current review. No branch was rebased or force-pushed by the Solution Architect. Re-check refs before every subsequent edit because Implementers may push concurrently.
+
+So sánh sau các commit kiến trúc/issue/ledger với master mới nhất `8346521dd8f6f8f4da6765e6bab0026de4427112`:
+
+| PR | Task | Ahead / Behind master | Ghi chú hiện tại |
+|---|---|---:|---|
+| #26 | F2.1 | 6 / 6 | Diverged; GitHub hiện báo mergeable=false. Refresh từ master mới nhất, chỉ giữ path F2.1. |
+| #23 | F2.4 | 5 / 9 | Diverged; mergeable=false. Chỉ refresh coordinator/test sau khi shared contract thống nhất. |
+| #18 | F3.4 | 16 / 22 | Diverged; giữ draft, giữ FK và chỉ apply path F3.4 sau F2.1. |
+| #22 | F1.3 | 16 / 16 | Diverged; mergeable=false. Refresh path auth và giữ task 0.3 là dependency operator. |
+| #25 | F2.2 | 14 / 9 so với PR #26 | Đang stacked trên branch PR #24 đã superseded; không merge. Apply lại riêng path F2.2 lên contract F2.1 đã refresh. |
+
+PR #20 vẫn stacked trên PR #18, không còn là candidate F2.4 đã refresh; PR #23 thay thế cho review hiện tại. Solution Architect không rebase/force-push branch nào. Luôn kiểm tra lại refs trước mỗi chỉnh sửa vì Implementer có thể push đồng thời.
