@@ -37,6 +37,3 @@ class IngestJob(ContractModel):
     schema_version: str = Field(min_length=1)
     acl_version: int = Field(ge=0)
     attempt: int = Field(default=1, ge=1)
-    # New jobs carry immutable routing identity; optional only for legacy queued payloads.
-    doc_version_hash: str | None = Field(default=None, min_length=1)
-    index_version: str | None = Field(default=None, min_length=1)

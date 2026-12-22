@@ -13,9 +13,9 @@ ADR này loại bỏ sự mơ hồ khi triển khai nhưng không tuyên bố c�
 
 ## 2. Durable document repository boundary / Ranh giới repository tài liệu bền vững
 
-Ownership is assigned by the Solution Architect according to workload, dependencies, expertise, risk and non-overlapping file boundaries; there is no odd/even task-ID rule. For the current F2 slice, I1 owns the shared repository/service foundation and I2 consumes its port for ACL synchronization and deletion coordination. I2 must not create a parallel repository implementation.
+Ownership: Implementer 1 owns F2.1/F2.3 service/repository foundation (odd task IDs); Implementer 2 owns F2.2/F2.4 (even task IDs). Implementer 2 must not create a parallel repository implementation.
 
-Sở hữu do SA phân công theo workload, dependency, năng lực, rủi ro và ranh giới file không chồng lấn; không có quy tắc task ID lẻ/chẵn. Với F2 hiện tại, I1 phụ trách nền tảng repository/service dùng chung; I2 sử dụng port này cho ACL sync và deletion coordinator. I2 không tạo repository song song.
+Sở hữu: Implementer 1 phụ trách nền tảng service/repository F2.1/F2.3 (task lẻ); Implementer 2 phụ trách F2.2/F2.4 (task chẵn). Implementer 2 không tạo repository song song.
 
 The doc-service domain depends on a repository port, not dictionaries or a concrete database driver. The PostgreSQL adapter must support:
 - create document + version + initial owner ACL atomically;
@@ -250,29 +250,3 @@ Query-api kiểm tra cả hai credential, từ chối signature/algorithm/key/is
 Canonical application scopes remain colon-delimited (e.g. `rag:query`). Cognito custom scopes are mapped only at the provider boundary using an explicit finite configuration table: `rag:query` ↔ `rag/query` when the configured resource-server identifier is exactly `rag`. Do not perform generic colon/slash replacement, infer prefixes, or silently drop unknown scopes. Token requests send mapped wire scopes; Cognito token scopes are mapped back to canonical values only on exact configured matches. Signed identity assertions continue carrying canonical scopes. I1 owns this adapter and tests; I2 consumes canonical verified scopes only. Task 0.3 still gates live Cognito RFC 8707 resource/audience/scope compatibility verification. See [QA-0018](../qas/QA-0018-cognito-scope-wire-normalization.md).
 
 Scope nội bộ giữ dạng canonical dấu hai chấm (ví dụ `rag:query`). Custom scope Cognito chỉ được map tại provider boundary bằng bảng cấu hình hữu hạn, tường minh: `rag:query` ↔ `rag/query` khi resource-server identifier cấu hình chính xác là `rag`. Không thay colon/slash tổng quát, không tự suy luận prefix và không âm thầm bỏ scope lạ. Token request gửi scope wire đã map; scope trong token Cognito chỉ được map về canonical khi khớp chính xác cấu hình. Identity assertion đã ký vẫn mang canonical scope. I1 sở hữu adapter và tests; I2 chỉ dùng canonical scope đã xác thực. Task 0.3 vẫn chặn việc xác minh live Cognito RFC 8707 resource/audience/scope. Xem [QA-0018](../qas/QA-0018-cognito-scope-wire-normalization.md).
-
-
-### §17 — Shared PostgreSQL adapter package for F3.4 (QA-0020) / Package adapter PostgreSQL dùng chung cho F3.4
-
-The concrete DocumentRepository PostgreSQL adapter is a reusable infrastructure library, not a doc-service application component. Extract it into `packages/rag-storage`; it depends only on `rag-contracts` and psycopg. Doc-service and ingest-worker depend on this package and construct process-local repository instances using their own DB configuration and trusted tenant context. The protocol remains in `rag-contracts`. I1 owns extraction, workspace registration and doc-service wiring; I2 owns worker dependency/wiring and manifest use. No service package import, HTTP side channel or second SQL repository is allowed. Preserve all 28 methods, transaction-local RLS and existing transaction semantics. See QA-0020.
-
-Adapter PostgreSQL cụ thể của DocumentRepository là thư viện hạ tầng dùng chung, không phải thành phần application riêng của doc-service. Tách vào `packages/rag-storage`; chỉ phụ thuộc `rag-contracts` và psycopg. Doc-service và ingest-worker cùng phụ thuộc package này và tự khởi tạo repository instance theo DB config và tenant context đáng tin cậy của process. Protocol vẫn ở `rag-contracts`. I1 sở hữu extraction, workspace registration và doc-service wiring; I2 sở hữu worker dependency/wiring và sử dụng manifest. Không cho phép import service package, HTTP side channel hoặc SQL repository thứ hai. Giữ đủ 28 method, transaction-local RLS và transaction semantics. Xem QA-0020.
-
-### §18 — Separate Cognito user and downstream M2M issuers (QA-0021) / Tách issuer Cognito user và downstream M2M
-
-Cognito resource binding (RFC 8707) is not available for client-credentials M2M grants. Therefore Cognito may remain an inbound human-user issuer candidate, but it must not issue the downstream service bearer while QA-0012 requires an exact query-api resource audience. Use a separate resource-capable generic OIDC/Keycloak-compatible issuer for the MCP service Client Credentials token. Query-api validates exact configured service issuer, query-api audience, allowed client actor and canonical service scope, independently of the short-lived RS256 delegated user assertion. QA-0018 scope mapping applies only to inbound Cognito user tokens. Do not weaken audience checks. Operator task 0.3 confirms real issuer/client/audience settings; source implementation is not blocked.
-
-Cognito không hỗ trợ resource binding RFC 8707 cho client-credentials M2M. Vì vậy Cognito có thể là issuer inbound cho user, nhưng không được phát service bearer downstream khi QA-0012 yêu cầu audience resource query-api chính xác. Dùng generic OIDC/Keycloak-compatible issuer riêng có resource audience cho Client Credentials của MCP. Query-api kiểm tra exact service issuer, query-api audience, client actor được phép và canonical service scope, độc lập với RS256 delegated user assertion ngắn hạn. Mapper QA-0018 chỉ áp dụng cho inbound Cognito user token. Không hạ audience check. Operator task 0.3 xác nhận issuer/client/audience thực tế; source implementation không bị chặn. Xem QA-0021.
-
-
-### §19 — Ingest worker tracing ownership (QA-0027) / Ownership tracing ingest worker
-
-I2 is the sole final composition owner of `services/ingest-worker/rag_ingest_worker/worker.py` and `tests/unit/test_ingest_worker.py` during F3.4/F2.2 integration. I1 extracts F11.1 SQS/OpenTelemetry propagation into a reusable helper outside those paths; I2 integrates it without changing ACK/retry/business ordering. See QA-0027 and ISSUE-0017. Tests remain NOT RUN / DEFERRED.
-
-I2 sở hữu cuối cùng worker.py và test worker trong giai đoạn tích hợp F3.4/F2.2. I1 tách SQS/OpenTelemetry propagation thành helper riêng ngoài hai file; I2 tích hợp mà không đổi ACK/retry/thứ tự nghiệp vụ. Xem QA-0027 và ISSUE-0017.
-
-### §20 — Canonical PostgreSQL application login role (QA-0028) / Role ứng dụng PostgreSQL chuẩn
-
-For the MVP, `rag` is the canonical write-capable application login across local Compose, CDK generated RDS credentials and migration grants. `rag_readonly` remains NOLOGIN/query-only. FORCE RLS and transaction-local `app.tenant_id` remain mandatory; no BYPASSRLS. The generated RDS credential is used as the application login in this MVP; a separate bootstrap/runtime credential split is future hardening. I1 aligns CDK and audits migrations 001–004. See QA-0028 and ISSUE-0018.
-
-Trong MVP, `rag` là login ứng dụng có quyền ghi thống nhất giữa Compose, CDK và migration. `rag_readonly` vẫn NOLOGIN/chỉ đọc. Bắt buộc FORCE RLS và `app.tenant_id` theo transaction; không BYPASSRLS. Credential RDS generated được dùng làm login ứng dụng trong MVP; tách bootstrap/runtime là hardening tương lai. I1 đồng bộ CDK và rà soát migrations 001–004.

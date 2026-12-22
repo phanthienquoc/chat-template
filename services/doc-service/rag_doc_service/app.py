@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Callable
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob
@@ -23,7 +23,6 @@ def create_app(
     service_token: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="RAG Document Service", version="1.0.0")
-    app.state.document_service = service
 
     def require_internal(request: Request) -> None:
         if not service_token:
@@ -82,7 +81,7 @@ def create_app(
     ) -> dict[str, str]:
         require_scope(tenant, "rag:read")
         try:
-            current = await service.get_status(document_id, tenant=tenant)
+            current = service.get_status(document_id, tenant=tenant)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
         return {"document_id": document_id, "status": current.value}
@@ -95,38 +94,20 @@ def create_app(
     ) -> dict[str, int]:
         require_scope(tenant, "rag:write")
         try:
-            acl_revision, acl_version = await service.update_acl(document_id, update, tenant=tenant)
+            version = service.update_acl(document_id, update, tenant=tenant)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
-        return {"acl_revision": acl_revision, "acl_version": acl_version}
+        return {"acl_version": version}
 
     @app.get("/internal/v1/tenants/{tenant_id}/principals/{principal_id}/acl")
     async def resolve_acl(
         tenant_id: str, principal_id: str, request: Request
     ) -> dict[str, object]:
         require_internal(request)
-        snapshot = await service.resolve_acl(tenant_id, principal_id)
+        snapshot = service.resolve_acl(tenant_id, principal_id)
         return {"groups": sorted(snapshot.groups), "acl_version": snapshot.acl_version}
-
-    @app.put(
-        "/internal/v1/tenants/{tenant_id}/principals/{principal_id}/groups"
-    )
-    async def set_principal_groups(
-        tenant_id: str,
-        principal_id: str,
-        request: Request,
-        groups: list[str] = Body(...),
-    ) -> dict[str, int]:
-        require_internal(request)
-        try:
-            version = await service.set_principal_groups(
-                tenant_id, principal_id, tuple(groups)
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return {"acl_version": version}
 
     @app.get(
         "/internal/v1/tenants/{tenant_id}/principals/{principal_id}"
@@ -136,7 +117,7 @@ def create_app(
         tenant_id: str, principal_id: str, document_id: str, request: Request
     ) -> dict[str, bool]:
         require_internal(request)
-        return {"allowed": await service.can_access(tenant_id, principal_id, document_id)}
+        return {"allowed": service.can_access(tenant_id, principal_id, document_id)}
 
     @app.get(
         "/internal/v1/tenants/{tenant_id}/documents/{document_id}/ingest-context",
@@ -147,7 +128,7 @@ def create_app(
     ) -> DocumentIngestContext:
         require_internal(request)
         try:
-            return await service.get_ingest_context(tenant_id, document_id)
+            return service.get_ingest_context(tenant_id, document_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
 
