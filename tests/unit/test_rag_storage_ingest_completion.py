@@ -55,3 +55,15 @@ async def test_manifest_listing_rejects_empty_document_before_connecting():
 
     with pytest.raises(ValueError, match="doc_id"):
         await repository.list_chunk_manifests("tenant-a", "")
+
+
+def test_chunk_manifest_record_copies_mutable_input_and_rejects_duplicate_ids():
+    source = ["chunk-1"]
+    record = ChunkManifestRecord("tenant-a", "doc-a", "a" * 64, "index-v1", source)
+    source.append("late-mutation")
+    assert record.chunk_ids == ("chunk-1",)
+
+    with pytest.raises(ValueError, match="unique"):
+        ChunkManifestRecord(
+            "tenant-a", "doc-a", "a" * 64, "index-v1", ("chunk-1", "chunk-1")
+        )
