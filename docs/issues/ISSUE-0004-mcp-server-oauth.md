@@ -80,3 +80,16 @@ Validation: NOT RUN / DEFERRED; no CI or workflows were run.
 PR #22 remains draft/open for the provider-neutral Client Credentials token provider. The latest compare against master `ba677eaa214cdb18c63461208fbcf4849fa8b975` reports 16 commits ahead / 31 behind (diverged). Its generic token-provider work is still separable from the external operator decision at task 0.3. Implementer 1 must refresh only F1.3-owned files onto current master, preserving the latest task ledger and all even-task changes. Do not select/provision a production issuer or credentials from assumption.
 
 PR #22 vẫn draft/open cho Client Credentials token provider trung lập provider. So sánh mới nhất với master `ba677eaa214cdb18c63461208fbcf4849fa8b975`: 16 ahead / 31 behind, branch diverged. Phần token provider có thể tiếp tục độc lập với quyết định operator task 0.3. Implementer 1 chỉ refresh file F1.3 sở hữu lên master mới nhất, không ghi đè task ledger hoặc thay đổi của Implementer 2. Không tự chọn/provision issuer hoặc credential production.
+
+## Implementer 1 code-only update — 2026-12-22 / Cập nhật code-only Implementer 1 — 2026-12-22
+
+**F1.3 provider-neutral source refreshed on branch** `feat/rag-mvp-implementer-1-f1-3-f7-3-fresh` from current master:
+- Shared `AccessToken` and `ClientCredentialsTokenProvider` contracts.
+- HTTPX Client Credentials provider with RFC 8707 `resource`, normalized scopes, Basic/Post client auth, expiry safety skew, and single-flight refresh.
+- Token cache key explicitly includes token endpoint/issuer, client ID, resource and normalized scopes.
+- Separate `QUERY_API_RESOURCE_URL` from inbound `MCP_RESOURCE_URL`; configuration remains operator-supplied. No production client or secret provisioned.
+- Unit test source re-applied and retained; NOT RUN / DEFERRED.
+
+**F7.3 blocker / Blocker F7.3:** ADR-0001 §5 says use server-owned downstream Client Credentials and never forward the inbound MCP user bearer. Query-api currently derives `TenantContext` from the inbound end-user JWT. A service client-credentials token alone does not carry the end-user subject/tenant, and approved docs do not define a trusted delegation/assertion mechanism. Unsigned tenant/principal headers are unsafe. New bilingual [QA-0012](../qas/QA-0012-f7-3-downstream-identity-delegation.md) requests SA to select token exchange, signed short-lived identity assertion, or another explicit trust contract. F7.3 wiring remains blocked pending that decision; no guessed identity propagation was implemented.
+
+**Validation:** tests, lint, type-check, build, CI and runtime remain **NOT RUN / DEFERRED**. No OAuth production credentials or infrastructure were provisioned.
