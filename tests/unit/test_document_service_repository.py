@@ -125,6 +125,13 @@ async def test_complete_upload_verifies_object_before_committing_job():
 
     assert result.event_id == "evt-1"
     repository.complete_upload.assert_awaited_once()
+    repository.claim_outbox.assert_awaited_once_with(
+        tenant_id="tenant-a",
+        event_type="document.ingest.requested",
+        worker_id=service._outbox_worker_id,
+        limit=100,
+        lease_seconds=60,
+    )
     queue.publish.assert_not_awaited()
 
 
