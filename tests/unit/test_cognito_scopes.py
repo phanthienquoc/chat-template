@@ -81,6 +81,8 @@ def test_url_style_resource_server_identifier_round_trips_exact_wire_scope():
         "x" * 257,
     ),
 )
-def test_resource_server_identifier_rejects_values_outside_cognito_api_contract(identifier):
+def test_resource_server_identifier_rejects_values_outside_cognito_api_contract(
+    identifier,
+):
     with pytest.raises(ValueError, match="resource-server identifier"):
         CognitoScopeMapper.from_entries(identifier, ("rag:query=query",))
