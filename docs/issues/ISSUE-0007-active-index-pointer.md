@@ -44,3 +44,11 @@ Acceptance: resolve active index per tenant/request (no process-global pointer);
 ## QA-0010 decision — query-side projection / Quyết định QA-0010 — projection phía query
 
 The old mixed branch contains a working-shape `TenantConfigStore` read path and tenant-specific index tests. Keep `TenantConfigStore` only as a read-only query-side projection over the same `tenants.active_index` row; it is not a second repository or source of truth. The sole write-side remains `DocumentRepository.set_active_index()` (I1/F2.1). The projection must use `rag_readonly`, transaction-local `app.tenant_id` and RLS, and production query-api must fail closed if the projection or tenant index is missing. Static environment fallback is test-only. See [QA-0010](../qas/QA-0010-f5-4-active-index-streaming-contract.md).
+
+
+## Implementer 2 progress — 2026-12-22 / Tiến độ Implementer 2 — 2026-12-22
+
+- F5.4 query-side read projection is implemented in feat/rag-mvp-even-f5-4-query-sse-fresh as `TenantConfigStore` plus `PostgresTenantConfigStore`.
+- The adapter reads the existing `tenants.active_index` row only, sets transaction-local `app.tenant_id`, uses `rag_readonly`, and runs a read-only transaction. It does not write or create a second source of truth.
+- Query service resolves the index per request and includes it in cache identity; missing tenant index fails closed. The active index is applied through a per-request retriever copy, avoiding shared mutable process state.
+- I1/F2.1 remains sole write-side owner. Tests are authored but **NOT RUN / DEFERRED** due no runnable environment.
