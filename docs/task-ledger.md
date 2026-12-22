@@ -583,7 +583,7 @@ Master inspected: `5f150d5bc15acf11fab6f8d4fef99bb29befa985`. Latest SA decision
 
 | Even task | Current candidate | Status / next action |
 |---|---|---|
-| F5.4 | PR #47 | Refreshed onto latest master; 23 commits ahead / 0 behind, 17 F5.4 paths. PR #45 is closed unmerged as superseded; #38 remains historical. Added TenantConfigStore protocol, Bedrock stream error mapping, and incremental final-answer streaming for both semantic and analytical queries. GitHub currently reports mergeable=false; do not merge. |
+| F5.4 | PR #47 | Refreshed onto latest master; 24 commits ahead / 0 behind, 17 F5.4 paths. PR #45 is closed unmerged as superseded; #38 remains historical. Added TenantConfigStore protocol, Bedrock stream error mapping, and incremental final-answer streaming for both semantic and analytical queries. GitHub currently reports mergeable=false; do not merge. |
 | F3.4 | PR #18 source reference; QA escalation PR #48 | Blocked on SA decision for worker-to-shared-DocumentRepository adapter boundary. QA-0017 requires put/get_chunk_manifest through shared port, but F2.1's concrete adapter is packaged inside rag-doc-service and ingest-worker has no approved dependency/factory/API path. QA-0019 asks SA to choose shared adapter package, authenticated internal API, or another shared factory. Keep F3.4 unchecked; do not use PR #18's independent SQL writer as production integration. |
 | F2.2 | PR #25 source reference | Next after F3.4/shared port boundary: use event-type-scoped outbox claim and shared DB lease/fencing; no process-local lock. |
 | F2.4 | PR #23 source reference | After F2.1 + F3.4; use shared DocumentRepository and exact manifest IDs. |
