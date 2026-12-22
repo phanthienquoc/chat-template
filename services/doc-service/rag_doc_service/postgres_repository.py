@@ -1212,11 +1212,26 @@ class PostgresDocumentRepository:
     ) -> DeletionProgress:
         connection, transaction = await self._tenant_connection(tenant_id)
         try:
+            document_cursor = await connection.execute(
+                """
+                SELECT d.status
+                FROM document_deletion_operations o
+                JOIN documents d ON d.tenant_id = o.tenant_id AND d.doc_id = o.doc_id
+                WHERE o.tenant_id = %s AND o.operation_id = %s
+                FOR UPDATE OF o, d
+                """,
+                (tenant_id, operation_id),
+            )
+            document = await document_cursor.fetchone()
+            if document is None:
+                raise KeyError("deletion operation not found")
+            if str(document["status"]) != IngestStatus.DELETING.value:
+                raise ValueError("document must remain DELETING while deletion is retryable")
             cursor = await connection.execute(
                 """
                 UPDATE document_deletion_operations
                 SET state = 'RETRYABLE', last_error = %s, updated_at = now()
-                WHERE tenant_id = %s AND operation_id = %s AND state <> 'DELETED'
+                WHERE tenant_id = %s AND operation_id = %s AND state = 'DELETING'
                 RETURNING operation_id, tenant_id, doc_id, idempotency_key, state,
                           vectors_deleted, csv_dataset_deleted, object_deleted, last_error
                 """,
@@ -1225,7 +1240,6 @@ class PostgresDocumentRepository:
             row = await cursor.fetchone()
             if row is None:
                 raise KeyError("active deletion operation not found")
-            # Keep the document DELETING so authorization remains fail-closed during retry.
             result = self._deletion_progress(row)
             await self._close(connection, transaction)
             return result
