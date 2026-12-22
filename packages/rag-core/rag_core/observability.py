@@ -95,15 +95,18 @@ def _httpx_request_hook(span: Any, request: tuple[Any, ...]) -> None:
             host_text = host.decode("ascii", errors="replace")
             target_text = target.decode("ascii", errors="replace").split("?", 1)[0].split("#", 1)[0]
             authority = host_text + (f":{port}" if port is not None else "")
+            safe_path = target_text
             safe_url = f"{scheme_text}://{authority}{target_text}"
         else:
             parsed = urlsplit(str(raw_url))
             authority = parsed.netloc.rsplit("@", 1)[-1]
+            safe_path = parsed.path
             safe_url = urlunsplit((parsed.scheme, authority, parsed.path, "", ""))
         span.set_attribute("url.full", safe_url)
         span.set_attribute("http.url", safe_url)
         span.set_attribute("url.query", "")
         span.set_attribute("url.fragment", "")
+        span.set_attribute("http.target", safe_path)
         span.update_name(f"HTTP {method_text.upper()}")
     except (IndexError, TypeError, ValueError):
         pass
@@ -388,7 +391,7 @@ class RequestContextMiddleware:
             try:
                 await self.app(scope, receive, send_with_context)
             except Exception as exc:
-                span.record_exception(exc)
+                span.set_attribute("error.type", type(exc).__name__)
                 span.set_status(Status(StatusCode.ERROR))
                 raise
             finally:
