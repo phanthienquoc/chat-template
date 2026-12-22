@@ -81,6 +81,7 @@ class OpenAILlmProvider:
         }
         final_model = self.model
         input_tokens = output_tokens = 0
+        completed = False
         try:
             async with self.client.stream(
                 "POST",
@@ -98,6 +99,7 @@ class OpenAILlmProvider:
                     if not data:
                         continue
                     if data == "[DONE]":
+                        completed = True
                         break
                     try:
                         chunk = json.loads(data)
@@ -117,6 +119,8 @@ class OpenAILlmProvider:
                             yield LlmStreamDelta(text=text)
         except httpx.HTTPError as exc:
             raise map_transport_error(exc) from exc
+        if not completed:
+            raise ProviderError("OpenAI stream ended before its completion marker")
         yield LlmStreamFinal(
             model=final_model,
             input_tokens=input_tokens,
