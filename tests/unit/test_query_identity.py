@@ -197,3 +197,38 @@ def test_service_token_verifier_rejects_non_https_issuer_audience_and_jwks():
     ):
         with pytest.raises(ValueError, match="HTTPS"):
             DualCredentialTenantProvider(**{**common, field: value})
+
+
+@pytest.mark.asyncio
+async def test_service_client_actor_claim_can_be_explicitly_configured_as_client_id():
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    now = int(time.time())
+    token = jwt.encode(
+        {
+            "iss": "https://service-issuer.example",
+            "aud": "https://query.example",
+            "sub": "mcp",
+            "client_id": "mcp-server",
+            "scope": "rag:query",
+            "iat": now,
+            "exp": now + 60,
+        },
+        private,
+        algorithm="RS256",
+    )
+    provider = DualCredentialTenantProvider(
+        service_issuer="https://service-issuer.example",
+        service_audience="https://query.example",
+        service_client_id="mcp-server",
+        service_jwks_url="https://service-issuer.example/jwks",
+        service_client_id_claim="client_id",
+        assertion_verifier=FakeAssertionVerifier(),
+        service_jwks_client=FakeJwks(private.public_key()),
+    )
+    context = await provider(
+        request([
+            (b"authorization", f"Bearer {token}".encode()),
+            (b"x-rag-identity-assertion", b"assertion-good"),
+        ])
+    )
+    assert context.subject == "user-1"
