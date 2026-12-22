@@ -59,7 +59,7 @@ def test_query_endpoint_streams_multiple_provider_deltas_in_order():
     client = TestClient(create_app(service, lambda: tenant()))
     response = client.post("/v1/query", json={"query": "Say hello"})
 
-    events = response.text.split("\n\n")
+    events = response.text.split("\\n\\n")
     deltas = [event for event in events if event.startswith("event: delta")]
     assert len(deltas) == 2
     assert '"text":"Hello "' in deltas[0]
@@ -81,4 +81,27 @@ def test_query_endpoint_emits_error_without_false_done_when_provider_fails():
     assert "event: delta" in response.text
     assert "event: error" in response.text
     assert "provider_unavailable" in response.text
+    assert "event: done" not in response.text
+
+
+def test_query_endpoint_preserves_quota_error_in_sse_stream():
+    from fastapi import HTTPException
+
+    class QuotaRejectedService(RagQueryService):
+        async def stream_query(self, question, *, tenant, top_k=5, filters=None):
+            raise HTTPException(
+                status_code=429,
+                detail="Tenant quota exceeded: requests",
+                headers={"Retry-After": "60"},
+            )
+            yield ("done", {})
+
+    service = QuotaRejectedService(retriever=StubRetriever(), llm=StubLlm())
+    client = TestClient(create_app(service, lambda: tenant()))
+    response = client.post("/v1/query", json={"query": "Say hello"})
+
+    assert response.status_code == 200
+    assert "event: error" in response.text
+    assert '"code":"quota_exceeded"' in response.text
+    assert '"retry_after":60' in response.text
     assert "event: done" not in response.text
