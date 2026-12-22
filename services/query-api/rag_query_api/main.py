@@ -31,7 +31,6 @@ def build_app() -> FastAPI:
     required = {
         "SERVICE_TOKEN_ISSUER": settings.service_token_issuer,
         "SERVICE_TOKEN_JWKS_URL": settings.service_token_jwks_url,
-        "MCP_RESOURCE_URL": settings.mcp_resource_url,
         "PINECONE_API_KEY": settings.pinecone_api_key,
         "PINECONE_INDEX_HOST": settings.pinecone_index_host,
         "INTERNAL_SERVICE_TOKEN": settings.internal_service_token,
