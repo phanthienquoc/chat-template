@@ -940,6 +940,32 @@ class PostgresDocumentRepository:
             if existing is not None:
                 if str(existing["doc_id"]) != doc_id:
                     raise ValueError("deletion idempotency key is already bound to another document")
+                if str(existing["state"]) == "RETRYABLE":
+                    await connection.execute(
+                        """
+                        UPDATE document_deletion_operations
+                        SET state = 'DELETING', last_error = NULL, updated_at = now()
+                        WHERE tenant_id = %s AND operation_id = %s
+                        """,
+                        (tenant_id, existing["operation_id"]),
+                    )
+                    await connection.execute(
+                        """
+                        UPDATE documents SET status = 'DELETING', updated_at = now()
+                        WHERE tenant_id = %s AND doc_id = %s
+                        """,
+                        (tenant_id, doc_id),
+                    )
+                    existing_cursor = await connection.execute(
+                        """
+                        SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
+                               vectors_deleted, csv_dataset_deleted, object_deleted, last_error
+                        FROM document_deletion_operations
+                        WHERE tenant_id = %s AND operation_id = %s
+                        """,
+                        (tenant_id, existing["operation_id"]),
+                    )
+                    existing = await existing_cursor.fetchone()
                 result = self._deletion_progress(existing)
                 await self._close(connection, transaction)
                 return result
@@ -1184,14 +1210,7 @@ class PostgresDocumentRepository:
             row = await cursor.fetchone()
             if row is None:
                 raise KeyError("active deletion operation not found")
-            await connection.execute(
-                """
-                UPDATE documents SET status = 'FAILED', updated_at = now()
-                WHERE tenant_id = %s AND doc_id = %s AND status = 'DELETING'
-                """,
-                (tenant_id, row["doc_id"]),
-            )
-            result = self._deletion_progress(row)
+            # Keep the document DELETING so authorization remains fail-closed during retry.\n            result = self._deletion_progress(row)
             await self._close(connection, transaction)
             return result
         except BaseException as exc:
