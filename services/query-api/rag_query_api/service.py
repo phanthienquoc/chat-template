@@ -259,24 +259,30 @@ class RagQueryService:
         )
         answer_parts: list[str] = []
         final: LlmStreamFinal | None = None
-        async for event in stream_method(
+        provider_stream = stream_method(
             prompt,
             system_prompt=system_prompt,
             temperature=0.0,
             max_tokens=2048,
-        ):
-            if isinstance(event, LlmStreamDelta):
-                if final is not None:
-                    raise ProviderError("LLM provider emitted text after its final event")
-                if event.text:
-                    answer_parts.append(event.text)
-                    yield ("delta", {"text": event.text})
-            elif isinstance(event, LlmStreamFinal):
-                if final is not None:
-                    raise ProviderError("LLM provider emitted multiple final events")
-                final = event
-            else:
-                raise ProviderError("LLM provider emitted an unsupported stream event")
+        )
+        try:
+            async for event in provider_stream:
+                if isinstance(event, LlmStreamDelta):
+                    if final is not None:
+                        raise ProviderError("LLM provider emitted text after its final event")
+                    if event.text:
+                        answer_parts.append(event.text)
+                        yield ("delta", {"text": event.text})
+                elif isinstance(event, LlmStreamFinal):
+                    if final is not None:
+                        raise ProviderError("LLM provider emitted multiple final events")
+                    final = event
+                else:
+                    raise ProviderError("LLM provider emitted an unsupported stream event")
+        finally:
+            close = getattr(provider_stream, "aclose", None)
+            if callable(close):
+                await close()
         if final is None:
             raise ProviderError("LLM provider stream ended without a final usage event")
         result = QueryResult(
