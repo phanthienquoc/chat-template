@@ -305,6 +305,13 @@ async def test_legacy_idempotent_upload_replay_backfills_durable_outbox_identity
                 (tenant_id, job.event_id),
             )
 
+    # A legacy event must not reach the worker with missing immutable identity.
+    assert await repository.claim_outbox(
+        tenant_id=tenant_id,
+        event_type="document.ingest.requested",
+        worker_id=f"worker-before-replay-{uuid4().hex}",
+    ) == []
+
     replay = await repository.complete_upload(
         tenant=TenantContext(
             issuer="https://issuer.example.test",
