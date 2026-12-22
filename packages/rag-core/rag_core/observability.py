@@ -241,6 +241,7 @@ def _emit_document_audit(
     scope: dict[str, Any],
     *,
     status_code: int,
+    target_ids_override: tuple[str, ...] | None = None,
 ) -> None:
     state = scope.get("state")
     tenant = state.get("tenant_context") if isinstance(state, dict) else None
@@ -253,6 +254,8 @@ def _emit_document_audit(
     if spec is None:
         return
     action, target_ids = spec
+    if target_ids_override is not None:
+        target_ids = target_ids_override
     try:
         emit_audit_event(
             tenant_id=tenant.tenant_id,
@@ -307,6 +310,9 @@ class RequestContextMiddleware:
             attributes["server.address"] = str(server[0])
 
         status_code = 500
+        response_body = bytearray()
+        upload_create = method == "POST" and path == "/v1/documents/uploads"
+        upload_body_overflow = False
         context_token = None
         if self.tracer is None:
             raise RuntimeError("OpenTelemetry tracer is not configured")
@@ -335,6 +341,13 @@ class RequestContextMiddleware:
 
             async def send_with_context(message: dict[str, Any]) -> None:
                 nonlocal status_code
+                if message.get("type") == "http.response.body" and upload_create and status_code < 400:
+                    chunk = message.get("body", b"")
+                    if isinstance(chunk, bytes) and len(response_body) + len(chunk) <= 65_536:
+                        response_body.extend(chunk)
+                    else:
+                        upload_body_overflow = True
+                        response_body.clear()
                 if message.get("type") == "http.response.start":
                     status_code = int(message.get("status", 500))
                     span.set_attribute("http.response.status_code", status_code)
@@ -365,7 +378,20 @@ class RequestContextMiddleware:
                 span.set_status(Status(StatusCode.ERROR))
                 raise
             finally:
-                _emit_document_audit(scope, status_code=status_code)
+                upload_target_ids: tuple[str, ...] | None = None
+                if upload_create and status_code < 400 and response_body and not upload_body_overflow:
+                    try:
+                        payload = json.loads(response_body.decode("utf-8"))
+                        document_id = payload.get("document_id") if isinstance(payload, dict) else None
+                        if isinstance(document_id, str) and document_id:
+                            upload_target_ids = (document_id,)
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        upload_target_ids = ()
+                    finally:
+                        response_body.clear()
+                _emit_document_audit(
+                    scope, status_code=status_code, target_ids_override=upload_target_ids
+                )
                 if context_token is not None:
                     _request_context.reset(context_token)
 
