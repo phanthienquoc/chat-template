@@ -38,6 +38,8 @@ def make_job(source_type=SourceType.PDF, tenant_id="tenant-a"):
         s3_uri="s3://rag-bucket/tenant-a/doc-a/source",
         schema_version="v1",
         acl_version=2,
+        doc_version_hash="0123456789abcdef",
+        index_version="v1",
     )
 
 
@@ -75,6 +77,8 @@ async def test_pdf_ingest_extracts_chunks_embeds_and_upserts():
     result = await processor.process(make_job(), context=context())
 
     assert len(result.chunk_ids) == 1
+    assert result.manifest.repository_key == ("tenant-a", "doc-a", "0123456789abcdef", "v1")
+    assert result.manifest.chunk_ids == result.chunk_ids
     stored = await vectors.query("tenant-a", (0.1, 0.2), top_k=1)
     assert stored[0]["metadata"]["page"] == 3
     assert stored[0]["metadata"]["allowed_groups"] == ["finance"]
@@ -213,3 +217,25 @@ async def test_pdf_ocr_fills_only_pages_without_text_layer():
     await processor.process(make_job(), context=context())
     stored = await vectors.query("tenant-a", (0.1, 0.2), top_k=5)
     assert {item["metadata"]["page"] for item in stored} == {1, 2}
+
+
+@pytest.mark.asyncio
+async def test_processor_rejects_legacy_job_without_version_identity():
+    processor = RagIngestProcessor(
+        object_store=InMemoryObjectStore(), embeddings=StubEmbeddings(),
+        vector_store=InMemoryVectorStore(), bucket="rag-bucket",
+    )
+    legacy = make_job().model_copy(update={"doc_version_hash": None, "index_version": None})
+    with pytest.raises(ValueError, match="immutable document and index version"):
+        await processor.process(legacy, context=context())
+
+
+@pytest.mark.asyncio
+async def test_processor_rejects_job_index_version_mismatch():
+    processor = RagIngestProcessor(
+        object_store=InMemoryObjectStore(), embeddings=StubEmbeddings(),
+        vector_store=InMemoryVectorStore(), bucket="rag-bucket",
+    )
+    wrong_index = make_job().model_copy(update={"index_version": "v2"})
+    with pytest.raises(ValueError, match="index version does not match"):
+        await processor.process(wrong_index, context=context())
