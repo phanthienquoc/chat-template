@@ -350,8 +350,10 @@ class PostgresDocumentRepository:
         chunk_ids: Sequence[str],
     ) -> None:
         normalized = tuple(chunk_ids)
-        if not index_version or not normalized:
-            raise ValueError("index_version and a complete non-empty chunk manifest are required")
+        if not all((tenant_id, doc_id, doc_version_hash, index_version)) or not normalized:
+            raise ValueError(
+                "tenant, document, version, index and a complete non-empty manifest are required"
+            )
         if any(not chunk_id for chunk_id in normalized) or len(set(normalized)) != len(normalized):
             raise ValueError("chunk_ids must be non-empty and unique")
         connection, transaction = await self._tenant_connection(tenant_id)
@@ -362,10 +364,27 @@ class PostgresDocumentRepository:
                     tenant_id, doc_id, doc_version_hash, index_version, chunk_ids
                 ) VALUES (%s, %s, %s, %s, %s)
                 ON CONFLICT (tenant_id, doc_id, doc_version_hash, index_version)
-                DO UPDATE SET chunk_ids = EXCLUDED.chunk_ids, updated_at = now()
+                DO NOTHING
                 """,
                 (tenant_id, doc_id, doc_version_hash, index_version, list(normalized)),
             )
+            persisted_cursor = await connection.execute(
+                """
+                SELECT chunk_ids
+                FROM chunk_manifest
+                WHERE tenant_id = %s AND doc_id = %s
+                  AND doc_version_hash = %s AND index_version = %s
+                FOR UPDATE
+                """,
+                (tenant_id, doc_id, doc_version_hash, index_version),
+            )
+            persisted = await persisted_cursor.fetchone()
+            if persisted is None:
+                raise RuntimeError("chunk manifest insert did not produce a persisted record")
+            if tuple(persisted["chunk_ids"] or ()) != normalized:
+                raise ValueError(
+                    "conflicting immutable chunk manifest for the same document/index version"
+                )
             await self._close(connection, transaction)
         except BaseException as exc:
             await self._close(connection, transaction, exc)
