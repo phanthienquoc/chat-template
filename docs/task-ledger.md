@@ -606,3 +606,6 @@ Master after SA docs/comments: `9b7f988c2ac343395e457ff5a31bf9cf3e9929e5`. Exact
 | #50 | I2 F6.3 hardening | 2 / 7 | Independent SQL AST sequence-side-effect guard; may continue separately. |
 
 Seven behind commits are SA documentation updates after the common base; they do not establish source conflicts. Refresh safely and preserve master QA/issue/ledger. No PR was merged or force-pushed.
+
+
+Final compare after the last ISSUE-0005/ISSUE-0010 SA commits: master `58eedd933c5a5adad8b22fe3d1943674454d0bca`; PR #51 = 20/10, #52 = 42/10, #53 = 11/10, #47 = 24/10, #49 = 3/10, #50 = 2/10 (ahead/behind). The ten behind commits are SA documentation-only commits after their common base. Refresh/reapply source-only paths safely; this is not evidence of source conflict. QA-0020 and QA-0021 remain the binding decisions. No PR merged or force-pushed.
