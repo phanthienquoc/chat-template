@@ -68,3 +68,9 @@ Validation remains **NOT RUN / DEFERRED**. No unit tests, CI, static checks or b
 - New integration gaps are recorded in [QA-0005](../qas/QA-0005-current-pr-dependency-review.md): shared deletion-context + atomic CSV cleanup contract; tenant+doc binding for idempotency-key reuse; distributed ACL-sync lease/fencing contract.
 - F2.1 is still contract/schema-only and IN PROGRESS: no PostgreSQL adapter, transactional method bodies, production injection, durable DocumentService replacement or behavioral PostgreSQL coverage. Keep task 2.1/2.3 unchecked.
 - Implementer 1: address QA-0005 contract items before freezing the shared port, then implement adapter/wiring. Implementer 2: consume only the shared port; do not retain a parallel DeletionRepository. Tests and migration remain NOT RUN / DEFERRED.
+
+## QA-0005 shared-contract follow-up — 2026-12-22
+
+Implementer 1 added the missing shared deletion-context/atomic-CSV-cleanup methods and the RLS-protected cross-replica ACL-sync lease/fencing contract in the current F2.1 candidate branch. The deletion idempotency contract explicitly binds a tenant-scoped key to one document and requires conflict on cross-document reuse.
+
+This is contract/schema progress only. PostgreSQL adapter behavior, production injection and behavioral PostgreSQL coverage remain open. Tests/migration execution is NOT RUN / DEFERRED.
