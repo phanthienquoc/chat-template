@@ -9,6 +9,13 @@
     "test:unit:all": "npm run test:unit && npm run test:unit:infra",
     "lint": "uv run --all-packages ruff check .",
     "typecheck": "uv run --all-packages mypy packages services jobs",
-    "validate": "npm run lint && npm run typecheck && npm run test:unit:all"
-  }
+    "validate": "npm run lint && npm run typecheck && npm run test:unit:all",
+    "mobile:start": "npm --workspace @rag/mobile run start",
+    "mobile:ios": "npm --workspace @rag/mobile run ios",
+    "mobile:android": "npm --workspace @rag/mobile run android",
+    "mobile:web": "npm --workspace @rag/mobile run web"
+  },
+  "workspaces": [
+    "apps/*"
+  ]
 }
