@@ -716,3 +716,44 @@ This checkpoint supersedes earlier unresolved escalations for these two topics. 
 - **I2 P1:** #59 F5.4 streaming/cache independently; #58 F4.3 and #57 F6.3 remain isolated and may progress if capacity allows.
 - After #64 Settings handoff, I2 proceeds to F2.4 deletion coordinator using shared repository and durable manifest; F7.2 MCP backend follows I1 auth port and is required before F7.3 is called end-to-end.
 - No tests/build/lint/typecheck/CI/migrations/CDK/Helm/runtime/cloud operations. All validation NOT RUN / DEFERRED. No merge, force-push, workflow or schedule changes.
+
+
+## SA live reconciliation — 2026-12-23 00:01 +07
+
+This section supersedes earlier task snapshots above. Current master was inspected at `bf2dd73a38ef43cd3fdf3b3ad9ae69d46cb101d8`. The open-PR inventory was fetched from GitHub; all candidate PRs below remain Draft/unmerged.
+
+### Verified branch state
+
+| PR | Current head | Base | Current finding |
+|---|---|---|---|
+| #55 shared storage | `754ae7a0c2801d11f9e2cc39c9cc6cdb4fa09401` | master at `7f4941cf862f9695faa8af5090098eb433c50669` | 38 commits, 20 changed paths; includes QA-0026 typed Settings field and QA-0028 role/grant audit, but base is stale (32 behind latest master). |
+| #63 F3.4 worker | `b59051b223fde238ab701e73644d06208ef28847` | #55 at `76eb619f8325fba962e180e522d1e4282d3f9011` | 7 worker-owned paths; based on old #55 head, must refresh after #55. |
+| #64 F2.2 ACL | `5e0ef8599bfab86d67438ed1a2a1dcf25e5cfded` | #63 at `b59051b223fde238ab701e73644d06208ef28847` | 8 ACL/Pinecone paths; logger NameError fixed; stacked on #63 and must refresh after #63. |
+| #59 F5.4 | `4379610fc6733dd5857515c5a6ede702266b28fb` | master at `ceb255bc3de44ade6d85a77ba99525d9992d34f0` | 17 paths; GitHub reports mergeable=false, stale base; independent source stream. |
+| #52 Auth/OTel | `7bac2fa141c3766a68b136ed362947138f2de36a` | master at `5f150d5bc15acf11fab6f8d4fef99bb29befa985` | 32 paths; mergeable=false; still directly edits I2-owned worker.py and test_ingest_worker.py despite QA-0027. |
+| #53 Infra | `390fc04a95bbc14b723cd3eb2456ea8f49f966a0` | master at `5f150d5bc15acf11fab6f8d4fef99bb29befa985` | 12 paths; mergeable=false; contains stale QA/issue snapshots; role source now aligned to `rag`, but needs source-only refresh. |
+| #58 F4.3 | `6e9bf71a3b4163d2fb958ae27c053b950522d6e5` | master at `ceb255bc3de44ade6d85a77ba99525d9992d34f0` | 2 paths; mergeable=false; independent CSV null-semantics hardening. |
+| #57 F6.3 | `175e841ebbd2e87e1e73f53de597e8c21c7163a2` | master at `ceb255bc3de44ade6d85a77ba99525d9992d34f0` | 2 paths; mergeable=false; independent SQL sequence side-effect guard. |
+
+### Decisions and ownership now authoritative
+
+- QA-0026 is implemented on #55: `Settings.acl_sync_tenant_ids` typed list with empty default; I1 comment at 15:55Z confirms. #64 remains stacked pending refresh to this Settings handoff.
+- QA-0027 is DECIDED on master: I2 exclusively owns `services/ingest-worker/rag_ingest_worker/worker.py` and `tests/unit/test_ingest_worker.py`. I1 must extract SQS/OTel propagation into a reusable helper outside those paths, add helper-specific tests, and remove direct edits to both paths from #52. I2 integrates helper while preserving F3.4 ACK-last and F2.2 independent poller behavior.
+- QA-0028 is DECIDED on master: canonical MVP login `rag`; CDK now uses generated secret username `rag`, migrations 001–004 were audited on #55, `rag_readonly` remains NOLOGIN/query-only, FORCE RLS and transaction-local tenant context remain mandatory, no BYPASSRLS. I1 has published both source updates on #53/#55.
+- Do not create duplicate QA records for these decisions. Update only the existing ledger and PR handoffs.
+
+### Rebalanced queue
+
+1. **I1 P0 — #55 refresh/reconciliation:** reapply the 20 owned shared contract/storage/migration/Settings/doc-service paths onto latest master `bf2dd73a`; preserve latest master docs/ledger and all unrelated source. Re-check all 28 repository methods, RLS, event-scoped outbox, legacy replay guard, QA-0025 manifest completion, QA-0026 Settings and QA-0028 grants. Publish exact new head and source-only diff summary. No merge.
+2. **I2 P0 — #63 then #64 refresh:** after #55 publishes a new head, refresh #63's seven ingest-worker paths onto that exact head; then refresh #64's ACL/Pinecone paths on top. I2 retains worker.py/test_ingest_worker.py final ownership and verifies typed Settings integration. Never reapply whole-file snapshots without diff inspection.
+3. **I1 P1 — #52 helper extraction:** do this in parallel with #55 only in non-overlapping helper/auth/MCP/query-api paths. Remove worker.py and test_ingest_worker.py from #52; no I1 edits to I2-owned worker composition. F7.3 remains not end-to-end until I2's concrete F7.2 backend consumes both credentials.
+4. **I2 P1 — #59 refresh:** independently reapply its 17 F5.4 paths onto latest master; preserve additive streaming port, generate() compatibility, SSE terminal semantics, cancellation, quota and tenant/principal/ACL/index cache identity. This is the parallel task while #63 waits on #55.
+5. **I1 P2 — #53 refresh:** reapply only infra source/config/test paths onto latest master, preserve QA-0028 decision without branch-local stale docs. Keep EKS, Cognito provisioning, Route53/ACM and F9.6 out of scope.
+6. **I2 P2 — #58/#57:** may continue independently after #59 source refresh if capacity allows; do not combine their unrelated files.
+7. **I2 next after #64:** F2.4 deletion coordinator consumes shared repository and durable manifest; preserve exact-ID deletion, idempotent step progress and DELETING/DELETED guard. F7.2 concrete MCP backend remains a separate dependency-ready task after auth port contract; it is required for F7.3 end-to-end.
+
+### Acceptance and validation
+
+- Source acceptance is not runtime acceptance. PRs remain Draft until review and explicit merge authorization.
+- No unit/integration tests, lint, type-check, builds, CI, migrations, CDK/Helm validation, deployment, cloud operation or runtime validation were run. All remain **NOT RUN / DEFERRED**.
+- No workflow or automation schedule changes; no force-push, merge or overwrite of concurrent work.
