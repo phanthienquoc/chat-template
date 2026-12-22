@@ -102,3 +102,12 @@ PR #30 (`feat/rag-mvp-implementer-1-f2-1-outbox-acl`, HEAD `82ee291435566d50e924
 **Implementer 1 handoff:** finish deletion adapter semantics and production DocumentService/build_app wiring; add behavioral test source for authorization, idempotency conflict, transaction rollback, RLS, deletion retries and adapter injection. Preserve S3 HEAD/checksum verification outside the DB transaction; persist job+outbox atomically; publish SQS only after commit. Keep F2.1/F2.3 unchecked until implementation is complete; runtime acceptance remains pending.
 
 **Current phase / Giai đoạn hiện tại:** no runnable environment is available. Continue interface/schema/SQL-source/production-code/test-source work. Do NOT run tests, lint, type-check, build, Docker Compose, migrations, CI, Helm/CDK validation, deployment or cloud operations. All validation remains **NOT RUN / DEFERRED**.
+
+
+## SA live allocation — 2026-12-22 / Phân công trực tiếp của SA
+
+Latest master is `2e8ea05da31ddd689642454be1c4a23893aa5952`. PR #30 head `82ee291435566d50e9242fcddcc59d246ce462e9` remains the sole F2.1 implementation candidate and is 15 ahead / 12 behind current master. Keep it draft; do not merge while diverged.
+
+Implementer 1 must finish the seven deletion methods already declared by the shared port and wire `PostgresDocumentRepository` into production `build_app()/DocumentService`. No new repository abstraction or contract redesign is needed unless a concrete missing use case is evidenced. Keep in-memory state only as an explicit test fake. Add source tests for rollback, idempotency collision, authorization, RLS, deletion retry and dependency injection; do not execute them.
+
+Implementer 2 must not edit these doc-service repository/adapter paths. It may consume the PR #30 port from its isolated even-task branch. All runtime validation remains **NOT RUN / DEFERRED**.
