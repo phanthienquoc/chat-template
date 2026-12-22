@@ -131,3 +131,16 @@ PR #33 is now the fresh-master I1 F2.1/F2.3 candidate replacing PR #32 for new i
 PR #33 hiện là candidate F2.1/F2.3 mới từ master, thay PR #32 cho tích hợp mới. PR có shared port, PostgreSQL adapter, deletion lifecycle/CSV cleanup, production DocumentService bền vững và outbox claim theo event type. Review source xác nhận `claim_outbox(event_type)` bắt buộc và lọc tenant + event type trước SKIP LOCKED; doc-service chỉ claim ingest event. PR #33 vẫn draft; test source và mọi runtime validation NOT RUN / DEFERRED.
 
 I1 owns PR #33 and must preserve its odd-task file boundary. I2 consumes the shared port but must not copy its migration, adapter, doc-service or ledger files. Next I1 work: PR #34 F1.3/F7.3 using QA-0012.
+
+## SA escalation resolution — QA-0014 / Giải quyết escalation SA — QA-0014
+
+SA selected option A and issued the exact file-by-file reapplication map in [QA-0015](../qas/QA-0015-f2-1-reconciliation-decision.md). The four overlapping doc-service files were fetched from current master and PR #33 and compared directly:
+
+- `pyproject.toml`: PR adds the required direct psycopg dependency.
+- `app.py`: PR adds async durable service calls, ACL revision response and principal-groups route; current master has no unique route/behavior that must be retained.
+- `main.py`: PR adds required DATABASE_URL and production PostgresDocumentRepository injection while retaining existing OAuth/S3/SQS setup.
+- `service.py`: PR replaces process-local dictionaries/direct publish with the durable repository and outbox flow; current master is the old in-memory implementation.
+
+**I1 next action:** create a new branch from the latest master SHA, reapply the exact nine source/test paths listed in QA-0015, omit stale docs/ledger snapshots, and stop if a new master-only hunk appears. Do not retry blind file copying to the old branch. PR #33 remains a source reference and must not be merged wholesale.
+
+**Acceptance remains pending:** source review only; all tests, migration execution and runtime checks remain NOT RUN / DEFERRED.
