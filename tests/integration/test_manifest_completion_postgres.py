@@ -131,6 +131,36 @@ async def test_complete_ingest_rejects_stale_event_and_does_not_write_manifest()
 
 
 @pytest.mark.asyncio
+async def test_complete_ingest_rejects_event_bound_to_another_document_version():
+    tenant_id, doc_id = f"it-{uuid4().hex}", f"doc-{uuid4().hex}"
+    original_hash, replacement_hash = "f" * 64, "0" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    job = await create_queued_job(repository, tenant_id, doc_id, original_hash)
+
+    async with await AsyncConnection.connect(DATABASE_URL or "", row_factory=dict_row) as connection:
+        async with connection.transaction():
+            await connection.execute("SELECT set_config('app.tenant_id', %s, true)", (tenant_id,))
+            await connection.execute(
+                """
+                INSERT INTO document_versions (
+                    tenant_id, doc_id, doc_version_hash, object_key, size_bytes, status
+                ) VALUES (%s, %s, %s, %s, 128, 'QUEUED')
+                """,
+                (tenant_id, doc_id, replacement_hash, f"{tenant_id}/{doc_id}/replacement.pdf"),
+            )
+
+    with pytest.raises(ValueError, match="not bound"):
+        await repository.complete_ingest(
+            tenant_id, doc_id, job.event_id, replacement_hash, "index-v1", ("chunk-new",)
+        )
+
+    assert await repository.get_chunk_manifest(
+        tenant_id, doc_id, replacement_hash, "index-v1"
+    ) is None
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.QUEUED
+
+
+@pytest.mark.asyncio
 async def test_complete_ingest_rejects_deletion_race_without_partial_writes():
     tenant_id, doc_id, checksum = f"it-{uuid4().hex}", f"doc-{uuid4().hex}", "d" * 64
     repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
