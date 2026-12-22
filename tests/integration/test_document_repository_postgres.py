@@ -1,0 +1,400 @@
+"""Disposable-PostgreSQL integration coverage for the F2.1 adapter slice."""
+
+from __future__ import annotations
+
+import os
+from uuid import uuid4
+
+import pytest
+from psycopg import AsyncConnection
+from psycopg.rows import dict_row
+
+from rag_contracts.auth import TenantContext
+from rag_contracts.events import IngestStatus, SourceType
+from rag_contracts.models import AclUpdate
+from rag_contracts.ports.document_repository import DocumentCreate
+from rag_doc_service.postgres_repository import PostgresDocumentRepository
+
+
+DATABASE_URL = os.getenv("RAG_TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(
+    not DATABASE_URL,
+    reason="set RAG_TEST_DATABASE_URL to a disposable PostgreSQL database with migrations applied",
+)
+
+
+@pytest.mark.asyncio
+async def test_create_document_atomically_persists_document_version_and_owner_acl():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "a" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+
+    created = await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="policy.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/policy.pdf",
+            checksum_sha256=checksum,
+            size_bytes=128,
+        )
+    )
+
+    assert created.tenant_id == tenant_id
+    assert created.doc_id == doc_id
+    assert created.owner_id == "owner-1"
+    assert created.doc_version_hash == checksum
+    assert created.status is IngestStatus.UPLOADED
+    assert created.visibility == "private"
+    assert created.acl_revision == 0
+
+    async with await AsyncConnection.connect(DATABASE_URL or "", row_factory=dict_row) as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            for table in ("documents", "document_versions", "document_acl"):
+                cursor = await connection.execute(
+                    f"SELECT count(*) AS count FROM {table} WHERE tenant_id = %s AND doc_id = %s",
+                    (tenant_id, doc_id),
+                )
+                assert (await cursor.fetchone())["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_repository_reads_are_tenant_scoped_and_status_is_compare_and_set():
+    tenant_id = f"it-{uuid4().hex}"
+    other_tenant = f"other-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.csv",
+            source_type=SourceType.CSV,
+            object_key=f"{tenant_id}/{doc_id}/source.csv",
+            checksum_sha256="b" * 64,
+            size_bytes=32,
+        )
+    )
+
+    assert await repository.get_document(other_tenant, doc_id) is None
+    assert await repository.transition_status(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,),
+        target=IngestStatus.QUEUED,
+    )
+    assert not await repository.transition_status(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,),
+        target=IngestStatus.INDEXED,
+    )
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.QUEUED
+
+
+@pytest.mark.asyncio
+async def test_manifest_writer_rejects_empty_or_duplicate_ids_and_preserves_fk():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="c" * 64,
+            size_bytes=64,
+        )
+    )
+
+    with pytest.raises(ValueError):
+        await repository.put_chunk_manifest(tenant_id, doc_id, "c" * 64, "v1", ())
+    with pytest.raises(ValueError):
+        await repository.put_chunk_manifest(
+            tenant_id, doc_id, "c" * 64, "v1", ("chunk-1", "chunk-1")
+        )
+
+    await repository.put_chunk_manifest(
+        tenant_id, doc_id, "c" * 64, "v1", ("chunk-1", "chunk-2")
+    )
+    assert await repository.get_chunk_manifest(tenant_id, doc_id, "c" * 64, "v1") == (
+        "chunk-1",
+        "chunk-2",
+    )
+    assert await repository.get_chunk_manifest(
+        f"other-{uuid4().hex}", doc_id, "c" * 64, "v1"
+    ) is None
+
+
+def tenant_context(tenant_id: str, subject: str = "owner-1") -> TenantContext:
+    return TenantContext(
+        issuer="https://issuer.example.test",
+        subject=subject,
+        tenant_id=tenant_id,
+        audience="doc-service",
+        scopes=frozenset({"rag:write", "rag:admin"}),
+    )
+
+
+@pytest.mark.asyncio
+async def test_complete_upload_commits_job_and_outbox_once_for_retries():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "d" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=128,
+        )
+    )
+    kwargs = dict(
+        tenant=tenant_context(tenant_id),
+        doc_id=doc_id,
+        schema_version="v1",
+        index_version="v1",
+        s3_uri=f"s3://rag-test/{tenant_id}/{doc_id}/source.pdf",
+        expected_size_bytes=128,
+        expected_checksum_sha256=checksum,
+    )
+    first = await repository.complete_upload(**kwargs)
+    second = await repository.complete_upload(**kwargs)
+    assert first.event_id == second.event_id
+    assert first.idempotency_key == second.idempotency_key
+
+    async with await AsyncConnection.connect(DATABASE_URL or "", row_factory=dict_row) as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            jobs = await connection.execute(
+                "SELECT count(*) AS count FROM ingest_jobs WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+            outbox = await connection.execute(
+                """
+                SELECT count(*) AS count FROM document_outbox
+                WHERE tenant_id = %s AND doc_id = %s
+                  AND event_type = 'document.ingest.requested'
+                """,
+                (tenant_id, doc_id),
+            )
+            assert (await jobs.fetchone())["count"] == 1
+            assert (await outbox.fetchone())["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_acl_update_increments_both_revisions_and_writes_outbox_atomically():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="e" * 64,
+            size_bytes=128,
+        )
+    )
+    acl_revision, acl_version = await repository.update_acl(
+        tenant=tenant_context(tenant_id),
+        doc_id=doc_id,
+        update=AclUpdate(
+            visibility="group",
+            allowed_groups=("finance",),
+            classification="confidential",
+        ),
+    )
+    assert acl_revision == 1
+    assert acl_version == 1
+    assert await repository.set_principal_groups(
+        tenant_id=tenant_id, principal_id="finance-user", groups=("finance",)
+    ) == 2
+    groups, resolved_version = await repository.resolve_acl(tenant_id, "finance-user")
+    assert groups == frozenset({"finance"})
+    assert resolved_version == 2
+    assert await repository.can_access(tenant_id, "finance-user", doc_id)
+
+    async with await AsyncConnection.connect(DATABASE_URL or "", row_factory=dict_row) as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            cursor = await connection.execute(
+                """
+                SELECT count(*) AS count, max((payload->>'acl_revision')::bigint) AS revision
+                FROM document_outbox
+                WHERE tenant_id = %s AND doc_id = %s
+                  AND event_type = 'document.acl.sync.requested'
+                """,
+                (tenant_id, doc_id),
+            )
+            row = await cursor.fetchone()
+            assert row["count"] == 1
+            assert row["revision"] == 1
+
+
+@pytest.mark.asyncio
+async def test_acl_update_rejects_non_owner_without_admin_scope():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="f" * 64,
+            size_bytes=128,
+        )
+    )
+    unauthorized = TenantContext(
+        issuer="https://issuer.example.test",
+        subject="other-user",
+        tenant_id=tenant_id,
+        audience="doc-service",
+        scopes=frozenset({"rag:write"}),
+    )
+    with pytest.raises(PermissionError):
+        await repository.update_acl(
+            tenant=unauthorized,
+            doc_id=doc_id,
+            update=AclUpdate(visibility="org_public"),
+        )
+
+
+@pytest.mark.asyncio
+async def test_outbox_claim_is_tenant_scoped_and_ack_requires_current_worker_lease():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "1" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.complete_upload(
+        tenant=tenant_context(tenant_id),
+        doc_id=doc_id,
+        schema_version="v1",
+        index_version="v1",
+        s3_uri=f"s3://rag-test/{tenant_id}/{doc_id}/source.pdf",
+        expected_size_bytes=64,
+        expected_checksum_sha256=checksum,
+    )
+    first_claim = await repository.claim_outbox(
+        tenant_id=tenant_id, worker_id="worker-a", limit=10, lease_seconds=60
+    )
+    assert len(first_claim) == 1
+    event_id = first_claim[0].event_id
+    assert not await repository.mark_outbox_delivered(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-b"
+    )
+    assert await repository.release_outbox(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-a", error="retry"
+    )
+    second_claim = await repository.claim_outbox(
+        tenant_id=tenant_id, worker_id="worker-b", limit=10, lease_seconds=60
+    )
+    assert [record.event_id for record in second_claim] == [event_id]
+    assert not await repository.mark_outbox_delivered(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-a"
+    )
+    assert await repository.mark_outbox_delivered(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-b"
+    )
+
+
+@pytest.mark.asyncio
+async def test_acl_sync_lease_uses_monotonic_fence_and_owner_validation():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="2" * 64,
+            size_bytes=64,
+        )
+    )
+    first = await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-a", lease_seconds=60
+    )
+    assert first is not None
+    assert await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-b", lease_seconds=60
+    ) is None
+    renewed = await repository.renew_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+        lease_seconds=60,
+    )
+    assert renewed is not None
+    assert renewed.fencing_token == first.fencing_token
+    assert await repository.validate_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+    ) == 0
+    assert not await repository.release_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-b",
+        fencing_token=first.fencing_token,
+    )
+    assert await repository.release_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+    )
+    second = await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-b", lease_seconds=60
+    )
+    assert second is not None
+    assert second.fencing_token > first.fencing_token
+    assert await repository.validate_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+    ) is None

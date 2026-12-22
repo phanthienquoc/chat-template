@@ -6,7 +6,7 @@ This ledger records task-level progress for the parallel implementation. The app
 |---|---|---|---|---|
 | 1.1 — JWT/JWKS middleware and TenantContext | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | RS256/JWKS validation, scope checks and authoritative TenantContext; validation remains deferred. |
 | 1.3 — Internal Client Credentials | Implementer 1 | Provider-neutral token provider on draft PR #22; branch diverged | Unit tests authored; NOT RUN / DEFERRED | PR #22 is 16 ahead / 31 behind master; refresh only F1.3-owned files. Downstream F7.3 wiring and task 0.3 Cognito RFC 8707 verification remain separate; no production issuer/client/secret selected. See ISSUE-0004. |
-| 2.1 — Durable document/version/ACL/job repository | Implementer 1 | Partial PostgreSQL adapter on draft PR #29; not merged; F2.1 IN PROGRESS | NOT RUN / DEFERRED | Atomic document/version/owner-ACL creation, tenant-scoped reads, status CAS, active-index access and manifest read/write exist on PR #29. Missing complete_upload/job+outbox, ACL+revision+outbox, principal-group methods, outbox/lease/deletion adapter methods and production injection. See ISSUE-0002 and QA-0007. |
+| 2.1 — Durable document/version/ACL/job repository | Implementer 1 | Partial PostgreSQL adapter on draft PR #30; F2.1 IN PROGRESS | NOT RUN / DEFERRED | Carries reviewed shared port/core adapter and adds transactional complete_upload job+outbox, ACL mutation with document acl_revision + tenant acl_version + sync outbox, durable principal groups/access checks, tenant-scoped outbox claim/ack/release, and distributed ACL lease/fencing methods. Still missing deletion methods, production wiring and full behavioral coverage. See ISSUE-0002 and QA-0007. |
 | 2.2 — Transactional ACL mutation and vector metadata sync | Implementer 2 | Partial consumer on draft PR #25; not integrated; dependency branch diverged | NOT RUN / DEFERRED | PR #25 is 14 ahead / 19 behind master; diff includes shared F2.1 files. Reapply only F2.2-owned paths onto PR #29 port; F2.1 update_acl/outbox/lease adapter methods remain missing. Follow QA-0006. See ISSUE-0006. |
 | 2.3 — Durable document lifecycle/status and ingest job persistence | Implementer 1 | Partial status/document adapter on draft PR #29; job/outbox lifecycle incomplete | NOT RUN / DEFERRED | PR #29 adds document/version creation, reads and status CAS, but complete_upload, ingest job/outbox transaction and production DocumentService injection remain absent. See ISSUE-0002 and QA-0007. |
 | 2.4 — Document deletion cascade (Pinecone manifest, Postgres, S3) | Implementer 2 | Coordinator draft on PR #23; diverged and not integrated | Unit tests authored; NOT RUN / DEFERRED | PR #23 is 5 ahead / 19 behind master. Reapply only coordinator/tests to PR #29 shared port; F2.1 deletion adapter methods and F3.4 durable manifest integration remain prerequisites. See ISSUE-0011 and QA-0007. |
@@ -358,3 +358,19 @@ The behind counts include the Solution Architect documentation commits. Recheck 
 
 
 - Final comparison refresh was captured against master `6d775685f2872e0dad9c6f235de43cab402b5c3f` immediately before this ledger commit. The ledger commit itself advances master; all implementers must recheck live refs immediately before refreshing. No force-push.
+
+## Implementer 1 scheduled progress — 2026-12-22 / Tiến độ Implementer 1 — 2026-12-22
+
+- Started a fresh feature branch from latest inspected master to avoid editing diverged PR #29; carried forward only F2.1-owned reviewed shared port, migration 003, PostgreSQL core adapter and its integration test source.
+- Added `complete_upload` transaction: validates registered document/version, binds S3 URI to persisted object key, serializes same-key concurrent completion with a transaction advisory lock, and commits idempotent ingest job + `document.ingest.requested` outbox record + QUEUED status together. Queue/SQS publish remains post-commit.
+- Added `update_acl` transaction: authorizes owner/admin, updates document ACL and increments per-document `acl_revision`, increments tenant-wide `acl_version`, and inserts `document.acl.sync.requested` outbox event in the same transaction.
+- Implemented durable `set_principal_groups`, `resolve_acl` and `can_access` against tenant-RLS PostgreSQL rows.
+- Added integration test source for upload idempotency/outbox atomicity, ACL revision+tenant epoch+outbox, principal-group resolution/access and unauthorized ACL mutation.
+- Unit/contract/integration tests **NOT RUN / DEFERRED**. Commands for later: `uv run pytest tests/integration/test_document_repository_postgres.py`; `uv run pytest tests/contracts/test_document_repository_contract.py`; later `uv run pytest`.
+- Static/type/lint/build not run because the connected GitHub interface has no repository command runner. No migration, external/cloud/production operation was performed.
+### PR #30 follow-on implementation slice — 2026-12-22 / Lát cắt implementation tiếp theo PR #30
+
+- Added tenant-scoped outbox `claim_outbox` using `FOR UPDATE SKIP LOCKED`, bounded batch/lease values, lease owner and attempt tracking; ack/release require matching tenant + worker and an unexpired lease.
+- Added PostgreSQL ACL sync lease acquire/renew/validate/release. Acquisition uses durable monotonic fencing tokens; same-owner live renewal preserves the token; a new owner or expired lease advances it. Validation returns the current per-document ACL revision only while owner/token/expiry match.
+- Added integration test source for wrong-worker ack rejection, retry/reclaim ownership, lease exclusion, same-owner renewal, monotonic fencing and stale-owner validation.
+- Tests remain **NOT RUN / DEFERRED**. No migration or database operation was executed.

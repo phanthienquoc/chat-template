@@ -89,3 +89,29 @@ PR #29 (`feat/rag-mvp-implementer-1-f2-1-postgres-adapter`, HEAD `60b76790a64652
 **Remaining / Còn thiếu:** `complete_upload` + job/outbox transaction; ACL mutation + `acl_revision` + tenant `acl_version` + outbox; `set_principal_groups/resolve_acl/can_access`; outbox claim/ack/release; distributed ACL lease; deletion lifecycle/context/CSV cleanup; production injection; behavioral PostgreSQL coverage. Migration có bảng `tenant_principal_groups` nhưng chưa đủ nếu port methods chưa có implementation.
 
 **Handoff:** Implementer 1 tiếp tục PR #29 theo [QA-0007](../qas/QA-0007-pr29-postgres-adapter-review.md). Implementer 2 chỉ consume shared port; không tạo repository khác. F2.1/F2.3 vẫn IN PROGRESS. Validation NOT RUN / DEFERRED; migration không được chạy trong lượt review này.
+
+## PR #30 transactional outbox and ACL progress — 2026-12-22 / Tiến độ transactional outbox và ACL PR #30
+
+**Material implementation / Implementation thực chất**
+- A fresh branch from the latest inspected master carries forward the reviewed F2.1 shared port, migration 003 and prior PostgreSQL core adapter; the old PR #29 branch was not force-pushed or overwritten.
+- `PostgresDocumentRepository.complete_upload()` validates persisted version identity/size/checksum inputs, binds the S3 URI to the stored object key, takes a transaction-scoped advisory lock on the deterministic idempotency key, then inserts/reuses the job and inserts `document.ingest.requested` outbox payload in the same transaction as QUEUED status. The caller must verify S3 HEAD/checksum before calling; queue publish remains post-commit.
+- `update_acl()` locks the document/ACL row, authorizes owner or tenant admin, updates ACL and per-document `acl_revision`, increments tenant-wide `acl_version`, and inserts `document.acl.sync.requested` outbox event atomically.
+- `set_principal_groups()`, `resolve_acl()` and `can_access()` now use durable tenant-RLS rows; group changes increment tenant `acl_version`.
+- Added PostgreSQL integration test source for idempotent completion, job/outbox atomicity, ACL revision/epoch/outbox, group resolution/access and unauthorized mutation.
+
+**Still incomplete / Vẫn chưa hoàn tất**
+- Deletion lifecycle, trusted deletion context and atomic CSV cleanup.
+- Production `build_app()`/`DocumentService` injection and replacement of all in-memory production state.
+- Full rollback, concurrency, RLS and ownership behavioral coverage.
+
+**Validation / Kiểm chứng**
+- Unit/contract/PostgreSQL integration tests: **NOT RUN / DEFERRED**.
+- Exact commands for later: `uv run pytest tests/integration/test_document_repository_postgres.py`; `uv run pytest tests/contracts/test_document_repository_contract.py`; later `uv run pytest`.
+- No migrations, static/type/lint/build, GitHub Actions, deployment, production or cloud operations were executed.
+### PR #30 follow-on: outbox dispatch and ACL lease — 2026-12-22 / Bổ sung outbox dispatch và ACL lease
+
+- Added tenant-RLS `claim_outbox()` with `FOR UPDATE SKIP LOCKED`, bounded limit/lease, owner identity and attempt increment.
+- `mark_outbox_delivered()` and `release_outbox()` require matching tenant + current worker + unexpired lease; stale/wrong workers cannot ack or release another worker's claim.
+- Added `acquire_acl_sync_lease()`, `renew_acl_sync_lease()`, `validate_acl_sync_lease()` and `release_acl_sync_lease()` with monotonic fencing token. Same-owner renewal retains a live token; expired/reassigned ownership advances the token. Validation returns the current document ACL revision only for the current unexpired owner/fence.
+- Added integration test source for outbox reclaim/ownership and ACL lease fencing/stale-owner rejection.
+- Remaining: deletion methods/context/CSV atomic cleanup; production app/service injection; additional rollback/RLS/concurrency coverage. Tests NOT RUN / DEFERRED.
