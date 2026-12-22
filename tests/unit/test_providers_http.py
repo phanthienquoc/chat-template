@@ -292,3 +292,26 @@ async def test_openai_stream_closes_upstream_on_consumer_cancellation():
         await stream.aclose()
 
     assert body.closed is True
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("event", "error_type"),
+    [
+        ({"throttlingException": {"message": "private provider detail"}}, "ProviderRateLimited"),
+        ({"serviceUnavailableException": {"message": "private provider detail"}}, "ProviderUnavailable"),
+        ({"internalServerException": {"message": "private provider detail"}}, "ProviderUnavailable"),
+        ({"guardrailIntervened": {"trace": {}}}, "ContentBlocked"),
+        ({"modelStreamErrorException": {"originalStatusCode": 503}}, "ProviderUnavailable"),
+    ],
+)
+async def test_bedrock_stream_normalizes_stream_error_events(event, error_type):
+    from rag_contracts.ports import errors
+
+    class FakeBedrock:
+        def converse_stream(self, **kwargs):
+            return {"stream": iter([event])}
+
+    provider = BedrockLlmProvider(client=FakeBedrock(), model="bedrock-test")
+    expected = getattr(errors, error_type)
+    with pytest.raises(expected):
+        _ = [item async for item in provider.stream("question")]
