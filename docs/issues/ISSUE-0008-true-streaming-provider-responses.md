@@ -48,3 +48,10 @@ Preserve the approved event sequence/types `status`, `citations`, incremental `d
 ## QA-0010 decision — incremental provider stream / Quyết định QA-0010 — stream provider incremental
 
 Source review confirmed the existing SSE endpoint waits for the full query result and emits the complete answer as one `delta`; the provider port/adapters expose only `generate()`. Implementer 2 owns F5.4 and must add a typed async stream path (`LlmStreamDelta` followed by exactly one `LlmStreamFinal` on success) while preserving `generate()`. Implement OpenAI, Anthropic and Bedrock adapters, normalize existing provider errors, close upstream on cancellation/disconnect, emit ordered SSE deltas as chunks arrive, and never emit `done` on failure. Cache only completed results. Exact contract and ownership are in [QA-0010](../qas/QA-0010-f5-4-active-index-streaming-contract.md).
+
+
+## F5.4 implementation and quota-error follow-up — 2026-12-22
+
+Implementer 2 added typed incremental streaming for OpenAI, Anthropic and Bedrock while preserving `generate()`, ordered SSE events, cancellation cleanup and completed-only caching. Source review found streaming quota exceptions were being collapsed into generic `query_failed` after HTTP 200 was committed. The endpoint now maps quota 429 to a bounded `quota_exceeded` SSE event with numeric `retry_after`; other HTTP exceptions map to generic `request_rejected`. Regression test source was added.
+
+Validation remains **NOT RUN / DEFERRED**. Intended: `uv run pytest tests/unit/test_query_api.py tests/unit/test_query_service.py tests/unit/test_providers_http.py tests/unit/test_quota_aware_query.py tests/unit/test_tenant_config.py`.

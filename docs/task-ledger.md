@@ -500,3 +500,12 @@ PR #35 có thay đổi bản copy cũ của ISSUE-0004 và task-ledger; không m
 - I1: create a new branch from the latest master SHA immediately before work; reapply only the nine QA-0015 source/test paths; omit stale QA/ledger files; stop on any newly introduced master-only hunk. Keep F2.1/F2.3 in progress.
 - I2: continue independent F5.4 on PR #36; do not wait for F2.1 runtime and do not touch I1 doc-service/repository paths. PR #36 source adds provider streaming, SSE sequencing, cancellation, tenant active-index projection and cache isolation. F3.4/F2.2/F2.4 remain next even tasks with shared-port dependencies.
 - Validation remains **NOT RUN / DEFERRED**. No tests, builds, lint, type-check, migrations, CI, Helm/CDK validation, deployments or cloud operations were run.
+
+
+## Implementer 2 — F5.4 latest-master refresh — 2026-12-22
+
+- Re-inspected master task ledger, QA-0010, QA-0013, ISSUE-0007/0008 and the active F5.4 PR before refresh.
+- PR #36 branch was 44 commits ahead / 3 behind master and GitHub reported mergeable=false. Created `feat/rag-mvp-even-f5-4-query-sse-master-refresh` directly from latest master and selectively reapplied only the 14 F5.4-owned source/test paths; omitted stale ledger/issue snapshots and retained current master documentation.
+- Added SSE quota error mapping and regression test: HTTP 429 raised inside the lazy stream now emits bounded `quota_exceeded` SSE data with `retry_after`, rather than generic `query_failed`.
+- Unit tests, type checks, lint, build and runtime checks remain **NOT RUN / DEFERRED**. No migrations, CI, Actions, cloud or deployment operations executed.
+- Previous PR #36 remains an unmerged source reference; fresh branch is the latest-master integration candidate. Do not merge until validation is available and the refreshed PR is reviewed.
