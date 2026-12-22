@@ -105,3 +105,16 @@ PR #35 hiện là candidate F1.3/F7.3-auth của I1, 29 commit ahead / 0 behind 
 
 **Handoff / Bàn giao:** I1 resolves PR #35 review findings on auth-owned paths only. I2 continues F5.4 as primary even task, then F7.2 registry/backend source on its own paths; do not edit I1 signer/verifier/token-provider files or F2.1 repository paths. SA must confirm the approved PDF/CSV downstream interface before concrete adapters are written.
 
+
+
+## Verified MCP backend contract gap — QA-0013 / Khoảng trống backend MCP đã xác minh — QA-0013
+
+The master MCP capability registry already defines four tools (`search_pdf_docs`, `query_csv_semantic`, `query_csv_sql`, `list_accessible_sources`), three resource templates (document metadata, document page, CSV schema) and two prompts. It also defines a typed `McpBackend` port with seven methods. However PR #35 still injects `UnavailableMcpBackend`; the newly created `McpDownstreamAuth` is attached to app state but is not yet consumed by a concrete backend.
+
+Registry MCP trên master đã định nghĩa bốn tools (`search_pdf_docs`, `query_csv_semantic`, `query_csv_sql`, `list_accessible_sources`), ba resource templates (document metadata, document page, CSV schema) và hai prompts. Registry cũng có typed `McpBackend` port gồm bảy methods. Tuy nhiên PR #35 vẫn inject `UnavailableMcpBackend`; `McpDownstreamAuth` mới được gắn vào app state nhưng chưa được backend cụ thể sử dụng.
+
+Current doc-service routes do not cover source listing, document metadata/page or CSV schema. Query-api `POST /v1/query` returns SSE and is not a direct typed replacement for the `McpSearchOutput` methods. I2/F7.2 must add typed downstream DTOs/routes or locate an already approved interface; do not invent route paths or accept tenant IDs from tool input. The downstream adapter must propagate the service bearer plus signed identity assertion from QA-0012, and doc-service must enforce tenant/document ACL independently.
+
+Doc-service routes hiện chưa cover list source, document metadata/page hoặc CSV schema. Query-api `POST /v1/query` trả SSE và không phải typed replacement trực tiếp cho các method `McpSearchOutput`. I2/F7.2 phải bổ sung typed downstream DTO/routes hoặc tìm interface đã duyệt; không tự tạo route path và không nhận tenant ID từ tool input. Downstream adapter phải truyền service bearer cộng signed identity assertion theo QA-0012; doc-service phải tự enforce tenant/document ACL.
+
+See [QA-0013](../qas/QA-0013-f7-3-mcp-backend-source-boundary.md). F7.3 remains incomplete until the concrete backend consumes the auth adapter and all approved capabilities have working, typed downstream mappings.
