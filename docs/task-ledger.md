@@ -691,3 +691,28 @@ This checkpoint supersedes stale ownership and branch snapshots in earlier ledge
 - PR #55 advanced after the #61 base handoff. GitHub compare reports #55 current head vs #61 head as diverged 4/4; changed paths are disjoint (shared package/contract/migration vs seven ingest-worker paths), but I2 must refresh and inspect rather than assume conflict-free.
 - PR #62 escalation is resolved by QA-0026: deployment-provided ACL_SYNC_TENANT_IDS, process-start snapshot, fail closed when empty/invalid, restart/rollout required for tenant changes. No global tenant query.
 - PR #59 is an independent current F5.4 stream and should continue while the F3.4/F2.2 stack is refreshed.
+
+
+## SA live decisions — QA-0027 / QA-0028 (2026-12-22 23:01 +07)
+
+This checkpoint supersedes earlier unresolved escalations for these two topics. Ownership remains workload-based; no odd/even allocation.
+
+### QA-0027 — worker instrumentation boundary
+- **I2 owns final composition** of `services/ingest-worker/rag_ingest_worker/worker.py` and `tests/unit/test_ingest_worker.py` for F3.4/F2.2.
+- **I1 owns F11.1 helper only**, outside those two files. Extract SQS/OpenTelemetry propagation into an isolated reusable helper with its own tests; remove direct worker.py/test_ingest_worker.py edits from #52 after preserving behavior.
+- I2 integrates the helper on #63/#64. Acceptance: trace propagation retained, instrumentation cannot change ack/retry semantics, F3.4 ACK-last and F2.2 independent ACL lifecycle unchanged.
+- QA-0027 and ISSUE-0017 are the authoritative bilingual decision.
+
+### QA-0028 — canonical PostgreSQL role
+- Canonical MVP write-capable application login: `rag` across Compose, CDK generated RDS username and migrations.
+- `rag_readonly` remains NOLOGIN/query-only. FORCE RLS and transaction-local `app.tenant_id` remain mandatory; never grant BYPASSRLS.
+- I1 changes PR #53 CDK generated username `rag_app` → `rag`; I1 audits migration grants in #55 (001–004) and verifies app secret references. Generated RDS credential is the app login in this MVP; separate bootstrap/runtime credentials are future hardening.
+- Acceptance: source-level role names/grants align; no migration execution/CDK synth/runtime validation. QA-0028 and ISSUE-0018 are authoritative.
+
+### Current queue and dependency-aware ownership
+- **I1 P0:** #55 shared storage + QA-0026 typed `acl_sync_tenant_ids` field + QA-0028 migration grant audit. Keep ownership of contracts, storage, migrations, Settings, doc-service.
+- **I1 P1:** #53 CDK role alignment; #52 isolated F11.1 helper/auth work. #52 must remove both I2-owned worker paths after extracting helper.
+- **I2 P0:** #63 F3.4 worker final composition; #64 F2.2 tenant allowlist/ACL consumer stacked on #63. I2 owns ingest-worker worker/tests, ACL worker files and their tests only. #64 remains blocked on the typed Settings field from #55.
+- **I2 P1:** #59 F5.4 streaming/cache independently; #58 F4.3 and #57 F6.3 remain isolated and may progress if capacity allows.
+- After #64 Settings handoff, I2 proceeds to F2.4 deletion coordinator using shared repository and durable manifest; F7.2 MCP backend follows I1 auth port and is required before F7.3 is called end-to-end.
+- No tests/build/lint/typecheck/CI/migrations/CDK/Helm/runtime/cloud operations. All validation NOT RUN / DEFERRED. No merge, force-push, workflow or schedule changes.
