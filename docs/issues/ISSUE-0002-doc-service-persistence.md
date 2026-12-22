@@ -190,3 +190,15 @@ Code commit: `324d8ae30692e5771a0d9ad0bfed70ae01314a18`.
 Test-source commit: `14454135c4a8d25075d8da5110b56bc6930e8b3d`.
 
 Validation remains NOT RUN / DEFERRED.
+
+
+## QA-0016 follow-up — authorized deletion replay and retry-state guard / Bổ sung QA-0016 — kiểm tra quyền replay và trạng thái retry
+
+Source review found that `begin_deletion()` returned an existing operation (and could restart RETRYABLE) before rechecking the current caller's owner/admin authorization. The retry path also unconditionally rewrote the document status to DELETING, potentially reopening an operation after document-state drift.
+
+The adapter now locks and reads the document on every same-key replay, rechecks owner/admin authorization, and enforces state consistency: DELETING/RETRYABLE operations require the document to remain DELETING; DELETED operations require the document to be DELETED. Retry transition is guarded by `state = 'RETRYABLE'` with RETURNING and no longer rewrites document status. Added PostgreSQL integration test source for unauthorized replay and retry-state drift; tests remain NOT RUN / DEFERRED.
+
+Code commit: `d26a7ae35855d4364af108071add373698d79697`.
+Test-source commit: `2e337648a869069a3d919c859ea4c6f7c5fd0f68`.
+
+Không chạy unit/integration tests, migration, lint, type-check, build, CI hoặc runtime validation. F2.1/F2.3 vẫn IN PROGRESS; không có thay đổi production/cloud.
