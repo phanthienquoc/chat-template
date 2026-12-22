@@ -757,3 +757,42 @@ This section supersedes earlier task snapshots above. Current master was inspect
 - Source acceptance is not runtime acceptance. PRs remain Draft until review and explicit merge authorization.
 - No unit/integration tests, lint, type-check, builds, CI, migrations, CDK/Helm validation, deployment, cloud operation or runtime validation were run. All remain **NOT RUN / DEFERRED**.
 - No workflow or automation schedule changes; no force-push, merge or overwrite of concurrent work.
+
+
+## SA live coordination checkpoint — 2026-12-23 01:09 +07
+
+This checkpoint is based on master `9ece3beca300fafc9ece4960657c47f57ae15927` and supersedes the earlier 00:01 snapshot where PR refs or implementation state differ. No task-ID parity rule applies; assignments are workload/dependency based.
+
+### Latest repository and PR evidence
+
+The open PR inventory and latest available PR metadata were re-fetched. The following candidates remain Draft/unmerged:
+
+| PR | Workstream | Latest observed state | Current owner / next action |
+|---|---|---|---|
+| #55 | F2.1/F2.3 shared storage | 38 commits, 20 files; still targets an older master base. Its last source handoff states Settings `acl_sync_tenant_ids` and migrations 001–004 role audit are present on its branch. | I1 P0: source-only refresh to current master `9ece3bec`; preserve all 20 owned paths and current master docs; re-check 28 methods, QA-0025 atomic completion, legacy outbox replay guard, RLS, Settings and grants. |
+| #63 | F3.4 worker | 7 files; stacked on an earlier #55 head. | I2 P0 after #55 refresh: reapply only seven worker paths onto exact refreshed #55 head; keep sole ownership of worker.py/test_ingest_worker.py; integrate I1 tracing helper only after its API handoff. |
+| #64 | F2.2 ACL consumer | 8 files; stacked on #63. | I2 P0 after #63 refresh: reapply ACL/Pinecone paths only, retain logger initialization fix, typed Settings integration, fail-closed allowlist and independent poller. |
+| #59 | F5.4 streaming/cache | 17 files; independent, still based on older master. | I2 P1: refresh source-only to current master while waiting on #55; preserve generate() compatibility, provider streaming, ordered SSE terminal semantics, cancellation, quota and tenant/principal/ACL/index cache identity. No ingest-worker/shared-storage edits. |
+| #52 | Auth/OTel | 32 files; mergeable=false; still contains I2-owned worker.py and test_ingest_worker.py. | I1 P1: extract SQS/OTel propagation into a reusable helper outside those two paths, add helper-specific tests, remove both overlapping paths, then refresh owned source against current master. Do not change worker scheduling/ACK/retry behavior. |
+| #53 | F9.1/F9.2 CDK | 12 files; mergeable=false; source includes QA-0028 username alignment but base/docs are stale. | I1 P2: refresh only infra source/config/test paths against current master, preserving canonical `rag` login; omit stale branch-local QA/issue docs. Keep EKS, Cognito provisioning, Route53/ACM and F9.6 out of scope. |
+| #58 | F4.3 CSV null semantics | 2 files; independent. | I2 P2: may continue narrow source refresh after #59, no overlap with #63/#64. |
+| #57 | F6.3 SQL sequence guard | 2 files; independent. | I2 P2: may continue narrow source refresh after #59, no overlap with #63/#64. |
+
+### Authoritative decisions and dependency state
+
+- QA-0026 is decided. I1's #55 branch source handoff says `Settings.acl_sync_tenant_ids: list[str]` with empty default exists. Master itself still does not contain that field; #64 must consume the #55 branch through the stacked #55 → #63 → #64 chain, not copy the setting into worker code.
+- QA-0027 is decided: I2 exclusively owns `services/ingest-worker/rag_ingest_worker/worker.py` and `tests/unit/test_ingest_worker.py`. I1 must extract reusable SQS/OTel instrumentation elsewhere and remove those two paths from #52. Latest PR #52 file inventory still includes both paths, so this ownership conflict is not yet resolved in source.
+- QA-0028 is decided: canonical write-capable MVP login is `rag`; `rag_readonly` remains NOLOGIN/query-only; FORCE RLS and transaction-local `app.tenant_id` remain mandatory; no BYPASSRLS. I1 reported CDK username and assertion aligned on #53 and migrations 001–004 audited on #55. These source changes remain on Draft branches and are not runtime validated.
+- F2.2 typed Settings dependency is resolved on the #55 branch source, but not integrated into master; the dependency chain still requires refresh/review.
+- F7.3 is not end-to-end complete until I2 implements the concrete F7.2 MCP backend and consumes both service bearer and signed identity assertion. Keep this as a later dependency-ready I2 task after the P0/P1 work above.
+
+### Explicit handoffs and acceptance
+
+1. I1 publishes a new #55 head based on current master and a source-path/diff summary. No merge or force-push.
+2. I2 refreshes #63 onto that exact #55 head; after #63 publishes, refresh #64 onto the exact #63 head. Never reapply whole-file snapshots without comparing current refs and changed paths.
+3. I1 publishes the helper path/API and test path on #52; I2 integrates it into final worker composition. Tracing must preserve W3C context but must not alter scheduling, retries, ACK or business ordering.
+4. I2 refreshes #59 independently while the #55 dependency chain is in progress.
+5. I1 refreshes #53 source-only after #55/#52 P0/P1 work, preserving QA-0028 role alignment and excluding unrelated infrastructure scope.
+6. I2 proceeds to F2.4 deletion coordinator after #64 source refresh, consuming the shared repository and durable manifests; preserve exact-ID cleanup, idempotent step progress and DELETING/DELETED guards. F7.2 concrete MCP backend follows when auth port contract is available.
+
+Source implementation and authored tests continue without a runnable environment. All tests, lint, type-check, builds, CI, migrations, CDK/Helm validation, deployments, cloud operations and runtime checks remain **NOT RUN / DEFERRED**. No merge, force-push, workflow or automation schedule changes are authorized.
