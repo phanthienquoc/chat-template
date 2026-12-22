@@ -12,7 +12,6 @@ from rag_clients.sql_store.postgres import PostgresSqlStore
 from rag_clients.vector_store.pinecone import PineconeVectorStore
 from rag_contracts.settings import get_settings
 from rag_core.auth.acl_resolver import DocServiceAclResolver
-from rag_core.auth.fastapi import tenant_dependency
 from rag_query_api.identity import (
     DualCredentialTenantProvider,
     IdentityAssertionVerifier,
