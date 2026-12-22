@@ -71,3 +71,8 @@ CREATE POLICY document_acl_sync_leases_tenant_isolation ON document_acl_sync_lea
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON document_outbox,
     document_deletion_operations, document_acl_sync_leases TO rag;
+
+-- The doc-service connects with the constrained write-capable application role.
+-- FORCE RLS remains enabled; every repository transaction sets app.tenant_id locally.
+GRANT SELECT, INSERT, UPDATE, DELETE ON tenants, documents, document_versions,
+    document_acl, chunk_manifest, ingest_jobs TO rag;
