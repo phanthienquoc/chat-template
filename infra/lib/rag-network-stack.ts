@@ -22,6 +22,7 @@ export class RagNetworkStack extends cdk.Stack {
       natGateways: 1,
       enableDnsSupport: true,
       enableDnsHostnames: true,
+      restrictDefaultSecurityGroup: true,
       subnetConfiguration: [
         {
           name: "Public",
