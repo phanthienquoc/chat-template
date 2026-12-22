@@ -559,7 +559,7 @@ async def test_csv_deletion_drops_only_server_generated_view_and_table_atomicall
     doc_id = f"doc-{uuid4().hex}"
     checksum = "7" * 64
     dataset_id = doc_id
-    digest = hashlib.sha256(f"{tenant_id}\\0{dataset_id}".encode()).hexdigest()[:24]
+    digest = hashlib.sha256(f"{tenant_id}\0{dataset_id}".encode()).hexdigest()[:24]
     base_name = f"csv_data_{digest}"
     view_name = f"csv_dataset_{digest}"
     repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
