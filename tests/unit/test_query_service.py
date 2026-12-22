@@ -229,3 +229,50 @@ async def test_stream_query_fails_closed_when_tenant_has_no_active_index():
         _ = [event async for event in service.stream_query(
             "What is the refund policy?", tenant=tenant()
         )]
+
+
+@pytest.mark.asyncio
+async def test_query_cache_isolated_when_tenant_active_index_changes():
+    from rag_contracts.ports.interfaces import AclSnapshot
+    from rag_core.testing.in_memory import InMemoryAclResolver, InMemoryCache
+
+    class MutableIndexStore:
+        active_index = "index-a"
+
+        async def get_active_index(self, tenant_id):
+            return self.active_index
+
+    class CountingRetriever:
+        def __init__(self):
+            self.calls = 0
+            self.acl_resolver = InMemoryAclResolver()
+            self.acl_resolver.snapshots[("tenant-1", "user-1")] = AclSnapshot(
+                frozenset(), 1
+            )
+
+        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None, active_index=None):
+            self.calls += 1
+            return [
+                RetrievedItem(
+                    citation=Citation(doc_id="doc-1", file="policy.pdf", page=1),
+                    score=0.8,
+                    content=f"Evidence from {active_index}.",
+                )
+            ]
+
+    index_store = MutableIndexStore()
+    retriever = CountingRetriever()
+    service = RagQueryService(
+        retriever=retriever,
+        llm=StubLlm(),
+        cache=InMemoryCache(),
+        tenant_config_store=index_store,
+    )
+
+    first = await service.query("What is the policy?", tenant=tenant())
+    index_store.active_index = "index-b"
+    second = await service.query("What is the policy?", tenant=tenant())
+
+    assert first.index_version == "index-a"
+    assert second.index_version == "index-b"
+    assert retriever.calls == 2
