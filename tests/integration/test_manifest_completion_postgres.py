@@ -9,6 +9,7 @@ import pytest
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
+from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestStatus, SourceType
 from rag_contracts.ports.document_repository import DocumentCreate
 from rag_storage import PostgresDocumentRepository
@@ -34,7 +35,7 @@ async def create_queued_job(repository, tenant_id: str, doc_id: str, checksum: s
         )
     )
     return await repository.complete_upload(
-        tenant=__import__("rag_contracts.auth", fromlist=["TenantContext"]).TenantContext(
+        tenant=TenantContext(
             issuer="https://issuer.example.test",
             subject="owner-1",
             tenant_id=tenant_id,
@@ -162,22 +163,23 @@ async def test_complete_ingest_rolls_back_manifest_and_lifecycle_when_job_update
     trigger_name = f"reject_indexed_{suffix}"
 
     async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
-        await connection.execute(
-            f"""
-            CREATE FUNCTION {function_name}() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN
-                IF NEW.state = 'INDEXED' THEN
-                    RAISE EXCEPTION 'forced ingest completion failure';
-                END IF;
-                RETURN NEW;
-            END;
-            $$
-            """
-        )
-        await connection.execute(
-            f"CREATE TRIGGER {trigger_name} BEFORE UPDATE ON ingest_jobs "
-            f"FOR EACH ROW EXECUTE FUNCTION {function_name}()"
-        )
+        async with connection.transaction():
+            await connection.execute(
+                f"""
+                CREATE FUNCTION {function_name}() RETURNS trigger LANGUAGE plpgsql AS $
+                BEGIN
+                    IF NEW.state = 'INDEXED' THEN
+                        RAISE EXCEPTION 'forced ingest completion failure';
+                    END IF;
+                    RETURN NEW;
+                END;
+                $
+                """
+            )
+            await connection.execute(
+                f"CREATE TRIGGER {trigger_name} BEFORE UPDATE ON ingest_jobs "
+                f"FOR EACH ROW EXECUTE FUNCTION {function_name}()"
+            )
 
     try:
         with pytest.raises(Exception, match="forced ingest completion failure"):
@@ -186,8 +188,9 @@ async def test_complete_ingest_rolls_back_manifest_and_lifecycle_when_job_update
             )
     finally:
         async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
-            await connection.execute(f"DROP TRIGGER IF EXISTS {trigger_name} ON ingest_jobs")
-            await connection.execute(f"DROP FUNCTION IF EXISTS {function_name}()")
+            async with connection.transaction():
+                await connection.execute(f"DROP TRIGGER IF EXISTS {trigger_name} ON ingest_jobs")
+                await connection.execute(f"DROP FUNCTION IF EXISTS {function_name}()")
 
     assert await repository.get_chunk_manifest(tenant_id, doc_id, checksum, "index-v1") is None
     assert await repository.get_status(tenant_id, doc_id) is IngestStatus.QUEUED
@@ -210,12 +213,14 @@ async def test_list_chunk_manifests_is_tenant_and_document_scoped():
         DocumentCreate(other_tenant, doc_id, "owner-2", "three.pdf", SourceType.PDF,
                        f"{other_tenant}/{doc_id}/three.pdf", "3" * 64, 64)
     )
-    await repository.put_chunk_manifest(tenant_id, doc_id, "1" * 64, "index-v1", ("own",))
+    await repository.put_chunk_manifest(tenant_id, doc_id, "1" * 64, "index-v1", ("own-v1",))
+    await repository.put_chunk_manifest(tenant_id, doc_id, "1" * 64, "index-v2", ("own-v2",))
     await repository.put_chunk_manifest(tenant_id, other_doc, "2" * 64, "index-v1", ("other-doc",))
     await repository.put_chunk_manifest(other_tenant, doc_id, "3" * 64, "index-v1", ("other-tenant",))
 
     manifests = await repository.list_chunk_manifests(tenant_id, doc_id)
-    assert len(manifests) == 1
-    assert manifests[0].tenant_id == tenant_id
-    assert manifests[0].doc_id == doc_id
-    assert manifests[0].chunk_ids == ("own",)
+    assert len(manifests) == 2
+    assert {manifest.index_version for manifest in manifests} == {"index-v1", "index-v2"}
+    assert all(manifest.tenant_id == tenant_id for manifest in manifests)
+    assert all(manifest.doc_id == doc_id for manifest in manifests)
+    assert {manifest.chunk_ids for manifest in manifests} == {("own-v1",), ("own-v2",)}
