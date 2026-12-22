@@ -1433,7 +1433,9 @@ class PostgresDocumentRepository:
         """
         normalized = tuple(chunk_ids)
         if not all((tenant_id, doc_id, event_id, doc_version_hash, index_version)):
-            raise ValueError("tenant, document, event, version and index identities are required")
+            raise ValueError(
+                "tenant, document, event, version and index identities are required"
+            )
         if not normalized or any(not chunk_id for chunk_id in normalized):
             raise ValueError("chunk_ids must be non-empty")
         if len(set(normalized)) != len(normalized):
@@ -1480,8 +1482,10 @@ class PostgresDocumentRepository:
                 str(row["version_status"]),
                 str(row["job_status"]),
             )
-            if any(status in {IngestStatus.DELETING.value, IngestStatus.DELETED.value}
-                   for status in statuses):
+            if any(
+                status in {IngestStatus.DELETING.value, IngestStatus.DELETED.value}
+                for status in statuses
+            ):
                 raise ValueError("cannot complete ingest while document/version is deleting")
             if any(status not in eligible for status in statuses):
                 raise ValueError("document, version or job is not eligible for INDEXED completion")
@@ -1497,7 +1501,10 @@ class PostgresDocumentRepository:
                 (tenant_id, doc_id, doc_version_hash, index_version),
             )
             existing = await manifest_cursor.fetchone()
-            if existing is not None and tuple(existing["chunk_ids"] or ()) != normalized:
+            if (
+                existing is not None
+                and tuple(existing["chunk_ids"] or ()) != normalized
+            ):
                 raise ValueError("conflicting manifest replay for the same document/index version")
 
             all_indexed = all(status == IngestStatus.INDEXED.value for status in statuses)
