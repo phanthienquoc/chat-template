@@ -368,3 +368,40 @@ async def test_document_upload_audit_extracts_only_created_document_id(caplog):
     assert payload["target_ids"] == ["doc-created"]
     assert payload["status_code"] == 201
     assert "signed?secret" not in record.audit
+
+
+@pytest.mark.asyncio
+async def test_authenticated_query_failure_is_audited(caplog):
+    tenant = TenantContext(
+        issuer="https://issuer.example",
+        subject="user-1",
+        tenant_id="tenant-1",
+        audience="https://query.example",
+        scopes=frozenset({"rag:read"}),
+    )
+
+    async def app(scope, receive, send):
+        scope.setdefault("state", {})["tenant_context"] = tenant
+        await send({"type": "http.response.start", "status": 503, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def send(message):
+        return None
+
+    with caplog.at_level("INFO", logger="rag.audit"):
+        await RequestContextMiddleware(app)(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/v1/query",
+                "headers": [],
+            },
+            lambda: None,
+            send,
+        )
+
+    record = next(item for item in caplog.records if item.name == "rag.audit")
+    payload = json.loads(record.audit)
+    assert payload["action"] == "query.execute"
+    assert payload["status"] == "error"
+    assert payload["status_code"] == 503
