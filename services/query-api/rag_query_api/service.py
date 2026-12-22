@@ -228,12 +228,9 @@ class RagQueryService:
             yield ("done", {"index_version": result.index_version, "cached": False})
             return
 
-        items = await self.retriever.retrieve(
-            question,
-            tenant=tenant,
-            top_k=top_k,
-            metadata_filters=normalized_filters,
-            active_index=active_index,
+        items = await self._retrieve(
+            question, tenant=tenant, top_k=top_k,
+            filters=normalized_filters, active_index=active_index,
         )
         citations = tuple(item.citation for item in items)
         yield ("status", {"status": "retrieved", "intent": intent.value})
