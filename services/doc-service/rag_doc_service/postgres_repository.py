@@ -18,8 +18,10 @@ from psycopg.rows import dict_row
 from rag_contracts.events import IngestJob, IngestStatus, SourceType
 from rag_contracts.models import AclUpdate
 from rag_contracts.ports.document_repository import (
+    AclSyncLease,
     DocumentCreate,
     DocumentSnapshot,
+    OutboxRecord,
 )
 
 
@@ -648,6 +650,226 @@ class PostgresDocumentRepository:
             allowed = bool((await cursor.fetchone())["allowed"])
             await self._close(connection, transaction)
             return allowed
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+
+    async def claim_outbox(
+        self, *, tenant_id: str, worker_id: str, limit: int = 100,
+        lease_seconds: int = 60,
+    ) -> list[OutboxRecord]:
+        if not worker_id or not 1 <= limit <= 500 or not 1 <= lease_seconds <= 3600:
+            raise ValueError("worker_id, bounded limit and bounded lease are required")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                WITH candidates AS (
+                    SELECT event_id
+                    FROM document_outbox
+                    WHERE tenant_id = %s AND delivered_at IS NULL
+                      AND (lease_until IS NULL OR lease_until <= now())
+                    ORDER BY created_at, event_id
+                    FOR UPDATE SKIP LOCKED
+                    LIMIT %s
+                )
+                UPDATE document_outbox o
+                   SET lease_owner = %s,
+                       lease_until = now() + (%s * interval '1 second'),
+                       attempts = attempts + 1,
+                       last_error = NULL
+                  FROM candidates c
+                 WHERE o.tenant_id = %s AND o.event_id = c.event_id
+                RETURNING o.event_id, o.tenant_id, o.event_type, o.payload,
+                          o.created_at, o.attempts, o.lease_owner, o.lease_until
+                """,
+                (tenant_id, limit, worker_id, lease_seconds, tenant_id),
+            )
+            rows = await cursor.fetchall()
+            records = [
+                OutboxRecord(
+                    event_id=str(row["event_id"]),
+                    tenant_id=str(row["tenant_id"]),
+                    event_type=str(row["event_type"]),
+                    payload=dict(row["payload"]),
+                    created_at=row["created_at"].isoformat(),
+                    attempts=int(row["attempts"]),
+                    lease_owner=str(row["lease_owner"]),
+                    lease_until=row["lease_until"].isoformat(),
+                )
+                for row in rows
+            ]
+            await self._close(connection, transaction)
+            return records
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def mark_outbox_delivered(
+        self, *, tenant_id: str, event_id: str, worker_id: str
+    ) -> bool:
+        if not worker_id:
+            raise ValueError("worker_id is required")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                UPDATE document_outbox
+                   SET delivered_at = now(), lease_owner = NULL, lease_until = NULL
+                 WHERE tenant_id = %s AND event_id = %s AND delivered_at IS NULL
+                   AND lease_owner = %s AND lease_until > now()
+                """,
+                (tenant_id, event_id, worker_id),
+            )
+            changed = cursor.rowcount == 1
+            await self._close(connection, transaction)
+            return changed
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def release_outbox(
+        self, *, tenant_id: str, event_id: str, worker_id: str, error: str
+    ) -> bool:
+        if not worker_id:
+            raise ValueError("worker_id is required")
+        safe_error = error[:2000]
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                UPDATE document_outbox
+                   SET lease_owner = NULL, lease_until = NULL, last_error = %s
+                 WHERE tenant_id = %s AND event_id = %s AND delivered_at IS NULL
+                   AND lease_owner = %s AND lease_until > now()
+                """,
+                (safe_error, tenant_id, event_id, worker_id),
+            )
+            changed = cursor.rowcount == 1
+            await self._close(connection, transaction)
+            return changed
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def acquire_acl_sync_lease(
+        self, *, tenant_id: str, doc_id: str, owner_id: str,
+        lease_seconds: int = 60,
+    ) -> AclSyncLease | None:
+        if not owner_id or not 1 <= lease_seconds <= 3600:
+            raise ValueError("owner_id and bounded lease_seconds are required")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                INSERT INTO document_acl_sync_leases (
+                    tenant_id, doc_id, owner_id, fencing_token, lease_until
+                ) VALUES (%s, %s, %s, 1, now() + (%s * interval '1 second'))
+                ON CONFLICT (tenant_id, doc_id) DO UPDATE
+                   SET owner_id = EXCLUDED.owner_id,
+                       fencing_token = CASE
+                           WHEN document_acl_sync_leases.owner_id = EXCLUDED.owner_id
+                            AND document_acl_sync_leases.lease_until > now()
+                           THEN document_acl_sync_leases.fencing_token
+                           ELSE document_acl_sync_leases.fencing_token + 1
+                       END,
+                       lease_until = EXCLUDED.lease_until,
+                       updated_at = now()
+                 WHERE document_acl_sync_leases.lease_until <= now()
+                    OR document_acl_sync_leases.owner_id = EXCLUDED.owner_id
+                RETURNING tenant_id, doc_id, owner_id, fencing_token, lease_until
+                """,
+                (tenant_id, doc_id, owner_id, lease_seconds),
+            )
+            row = await cursor.fetchone()
+            lease = AclSyncLease(
+                tenant_id=str(row["tenant_id"]),
+                doc_id=str(row["doc_id"]),
+                owner_id=str(row["owner_id"]),
+                fencing_token=int(row["fencing_token"]),
+                lease_until=row["lease_until"].isoformat(),
+            ) if row else None
+            await self._close(connection, transaction)
+            return lease
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def renew_acl_sync_lease(
+        self, *, tenant_id: str, doc_id: str, owner_id: str,
+        fencing_token: int, lease_seconds: int = 60,
+    ) -> AclSyncLease | None:
+        if not owner_id or fencing_token <= 0 or not 1 <= lease_seconds <= 3600:
+            raise ValueError("owner_id, positive fencing token and bounded lease are required")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                UPDATE document_acl_sync_leases
+                   SET lease_until = now() + (%s * interval '1 second'), updated_at = now()
+                 WHERE tenant_id = %s AND doc_id = %s AND owner_id = %s
+                   AND fencing_token = %s AND lease_until > now()
+                RETURNING tenant_id, doc_id, owner_id, fencing_token, lease_until
+                """,
+                (lease_seconds, tenant_id, doc_id, owner_id, fencing_token),
+            )
+            row = await cursor.fetchone()
+            lease = AclSyncLease(
+                tenant_id=str(row["tenant_id"]),
+                doc_id=str(row["doc_id"]),
+                owner_id=str(row["owner_id"]),
+                fencing_token=int(row["fencing_token"]),
+                lease_until=row["lease_until"].isoformat(),
+            ) if row else None
+            await self._close(connection, transaction)
+            return lease
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def validate_acl_sync_lease(
+        self, *, tenant_id: str, doc_id: str, owner_id: str,
+        fencing_token: int,
+    ) -> int | None:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT a.acl_revision
+                FROM document_acl_sync_leases l
+                JOIN document_acl a
+                  ON a.tenant_id = l.tenant_id AND a.doc_id = l.doc_id
+                WHERE l.tenant_id = %s AND l.doc_id = %s AND l.owner_id = %s
+                  AND l.fencing_token = %s AND l.lease_until > now()
+                """,
+                (tenant_id, doc_id, owner_id, fencing_token),
+            )
+            row = await cursor.fetchone()
+            revision = int(row["acl_revision"]) if row else None
+            await self._close(connection, transaction)
+            return revision
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def release_acl_sync_lease(
+        self, *, tenant_id: str, doc_id: str, owner_id: str,
+        fencing_token: int,
+    ) -> bool:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                DELETE FROM document_acl_sync_leases
+                WHERE tenant_id = %s AND doc_id = %s AND owner_id = %s
+                  AND fencing_token = %s
+                """,
+                (tenant_id, doc_id, owner_id, fencing_token),
+            )
+            released = cursor.rowcount == 1
+            await self._close(connection, transaction)
+            return released
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
