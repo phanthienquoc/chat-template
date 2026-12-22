@@ -24,6 +24,7 @@ test("RagData provisions encrypted private PostgreSQL with generated credentials
   template.resourceCountIs("AWS::RDS::DBInstance", 1);
   template.hasResourceProperties("AWS::RDS::DBInstance", {
     Engine: "postgres",
+    MasterUsername: "rag",
     DBInstanceClass: "db.t4g.small",
     PubliclyAccessible: false,
     StorageEncrypted: true,
