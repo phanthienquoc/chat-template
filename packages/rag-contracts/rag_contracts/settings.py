@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     pinecone_index_host: str | None = None
     oauth_issuer: str | None = None
     oauth_jwks_url: str | None = None
+    # Downstream MCP-to-query-api service-token issuer; distinct from inbound user OAuth.
+    service_token_issuer: str | None = None
+    service_token_jwks_url: str | None = None
     query_api_audience: str | None = None
     query_api_resource_url: str | None = None
     oauth_token_endpoint: str | None = None
