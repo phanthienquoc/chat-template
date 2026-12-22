@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 def _sse(event: str, payload: Any) -> str:
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    return f"event: {event}\ndata: {data}\n\n"
+    return f"event: {event}\\ndata: {data}\\n\\n"
 
 
 def create_app(
@@ -77,6 +77,23 @@ def create_app(
                         )
                     except Exception as exc:
                         logger.error("Query audit emission failed (%s)", type(exc).__name__)
+            except HTTPException as exc:
+                # Once StreamingResponse starts, the HTTP status is already
+                # committed. Preserve a typed SSE error instead of collapsing
+                # quota/authorization rejections into the generic query_failed.
+                is_quota = exc.status_code == 429
+                payload: dict[str, Any] = {
+                    "code": "quota_exceeded" if is_quota else "request_rejected",
+                    "message": (
+                        "The tenant request quota has been exceeded"
+                        if is_quota
+                        else "The query request was rejected"
+                    ),
+                }
+                retry_after = (exc.headers or {}).get("Retry-After")
+                if is_quota and retry_after and retry_after.isdigit():
+                    payload["retry_after"] = int(retry_after)
+                yield _sse("error", payload)
             except ProviderRateLimited:
                 yield _sse("error", {
                     "code": "provider_rate_limited",
