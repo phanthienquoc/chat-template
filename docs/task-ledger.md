@@ -5,7 +5,7 @@ This ledger records task-level progress for the parallel implementation. The app
 | Task | Owner | Implementation status | Validation status | Notes |
 |---|---|---|---|---|
 | 1.1 — JWT/JWKS middleware and TenantContext | Implementer 1 | Implementation present | Unit tests authored; NOT RUN / DEFERRED | RS256/JWKS validation, scope checks and authoritative TenantContext; validation remains deferred. |
-| 1.3 — Internal Client Credentials | Implementer 1 | Provider-neutral port/client on draft PR #22; downstream wiring pending F7.3 and issuer verification | Unit tests authored; NOT RUN / DEFERRED | PR #22 is 1 commit behind master and currently reports mergeable=false; no production client/secret provisioned. See ISSUE-0004. |
+| 1.3 — Internal Client Credentials | Implementer 1 | Provider-neutral token provider on draft PR #22; branch diverged | Unit tests authored; NOT RUN / DEFERRED | PR #22 is 16 ahead / 31 behind master; refresh only F1.3-owned files. Downstream F7.3 wiring and task 0.3 Cognito RFC 8707 verification remain separate; no production issuer/client/secret selected. See ISSUE-0004. |
 | 2.1 — Durable document/version/ACL/job repository | Implementer 1 | Partial PostgreSQL adapter on draft PR #29; not merged; F2.1 IN PROGRESS | NOT RUN / DEFERRED | Atomic document/version/owner-ACL creation, tenant-scoped reads, status CAS, active-index access and manifest read/write exist on PR #29. Missing complete_upload/job+outbox, ACL+revision+outbox, principal-group methods, outbox/lease/deletion adapter methods and production injection. See ISSUE-0002 and QA-0007. |
 | 2.2 — Transactional ACL mutation and vector metadata sync | Implementer 2 | Partial consumer on draft PR #25; not integrated; dependency branch diverged | NOT RUN / DEFERRED | PR #25 is 14 ahead / 19 behind master; diff includes shared F2.1 files. Reapply only F2.2-owned paths onto PR #29 port; F2.1 update_acl/outbox/lease adapter methods remain missing. Follow QA-0006. See ISSUE-0006. |
 | 2.3 — Durable document lifecycle/status and ingest job persistence | Implementer 1 | Partial status/document adapter on draft PR #29; job/outbox lifecycle incomplete | NOT RUN / DEFERRED | PR #29 adds document/version creation, reads and status CAS, but complete_upload, ingest job/outbox transaction and production DocumentService injection remain absent. See ISSUE-0002 and QA-0007. |
@@ -340,3 +340,18 @@ PR #20 vẫn stacked trên PR #18, không còn là candidate F2.4 đã refresh; 
 - PR #18 F3.4: 16 ahead / 32 behind master, diverged; reapply manifest worker files only, preserve document-version FK and old-version cleanup.
 - PR #27 is contract-only and superseded as current F2.1 integration candidate by PR #29; do not merge both independently.
 - QA-0007 records the review. Unit/contract/integration tests, migrations, static checks, builds, CI, infrastructure validation and deployment remain NOT RUN / DEFERRED.
+
+
+## Latest branch comparison refresh — 2026-12-22
+
+After the documentation commits, current master is `ba677eaa214cdb18c63461208fbcf4849fa8b975`. Current compare results:
+
+| PR | Task | Ahead / Behind master | State |
+|---|---|---:|---|
+| #29 | F2.1 adapter | 14 / 5 | diverged |
+| #25 | F2.2 ACL sync | 14 / 24 | diverged |
+| #23 | F2.4 deletion | 5 / 24 | diverged |
+| #18 | F3.4 manifest | 16 / 37 | diverged |
+| #22 | F1.3 OAuth | 16 / 31 | diverged |
+
+The behind counts include the Solution Architect documentation commits. Recheck live refs before any branch refresh; do not force-push. PR #29's earlier 14 ahead / 0 behind was true at the moment of source review, before these documentation commits. All validation remains NOT RUN / DEFERRED.
