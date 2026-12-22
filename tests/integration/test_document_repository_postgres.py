@@ -1,0 +1,960 @@
+"""Disposable-PostgreSQL integration coverage for the F2.1 adapter slice."""
+
+from __future__ import annotations
+
+import os
+from uuid import uuid4
+
+import pytest
+from psycopg import AsyncConnection
+from psycopg.errors import NotNullViolation
+from psycopg.rows import dict_row
+
+from rag_contracts.auth import TenantContext
+from rag_contracts.events import IngestStatus, SourceType
+from rag_contracts.models import AclUpdate
+from rag_contracts.ports.document_repository import DocumentCreate
+from rag_doc_service.postgres_repository import PostgresDocumentRepository
+
+
+DATABASE_URL = os.getenv("RAG_TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(
+    not DATABASE_URL,
+    reason="set RAG_TEST_DATABASE_URL to a disposable PostgreSQL database with migrations applied",
+)
+
+
+@pytest.mark.asyncio
+async def test_create_document_atomically_persists_document_version_and_owner_acl():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "a" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+
+    created = await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="policy.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/policy.pdf",
+            checksum_sha256=checksum,
+            size_bytes=128,
+        )
+    )
+
+    assert created.tenant_id == tenant_id
+    assert created.doc_id == doc_id
+    assert created.owner_id == "owner-1"
+    assert created.doc_version_hash == checksum
+    assert created.status is IngestStatus.UPLOADED
+    assert created.visibility == "private"
+    assert created.acl_revision == 0
+
+    async with await AsyncConnection.connect(DATABASE_URL or "", row_factory=dict_row) as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            for table in ("documents", "document_versions", "document_acl"):
+                cursor = await connection.execute(
+                    f"SELECT count(*) AS count FROM {table} WHERE tenant_id = %s AND doc_id = %s",
+                    (tenant_id, doc_id),
+                )
+                assert (await cursor.fetchone())["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_repository_reads_are_tenant_scoped_and_status_is_compare_and_set():
+    tenant_id = f"it-{uuid4().hex}"
+    other_tenant = f"other-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.csv",
+            source_type=SourceType.CSV,
+            object_key=f"{tenant_id}/{doc_id}/source.csv",
+            checksum_sha256="b" * 64,
+            size_bytes=32,
+        )
+    )
+
+    assert await repository.get_document(other_tenant, doc_id) is None
+    assert await repository.transition_status(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,),
+        target=IngestStatus.QUEUED,
+    )
+    assert not await repository.transition_status(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,),
+        target=IngestStatus.INDEXED,
+    )
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.QUEUED
+
+
+@pytest.mark.asyncio
+async def test_manifest_writer_rejects_empty_or_duplicate_ids_and_preserves_fk():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="c" * 64,
+            size_bytes=64,
+        )
+    )
+
+    with pytest.raises(ValueError):
+        await repository.put_chunk_manifest(tenant_id, doc_id, "c" * 64, "v1", ())
+    with pytest.raises(ValueError):
+        await repository.put_chunk_manifest(
+            tenant_id, doc_id, "c" * 64, "v1", ("chunk-1", "chunk-1")
+        )
+
+    await repository.put_chunk_manifest(
+        tenant_id, doc_id, "c" * 64, "v1", ("chunk-1", "chunk-2")
+    )
+    assert await repository.get_chunk_manifest(tenant_id, doc_id, "c" * 64, "v1") == (
+        "chunk-1",
+        "chunk-2",
+    )
+    assert await repository.get_chunk_manifest(
+        f"other-{uuid4().hex}", doc_id, "c" * 64, "v1"
+    ) is None
+
+
+def tenant_context(tenant_id: str, subject: str = "owner-1") -> TenantContext:
+    return TenantContext(
+        issuer="https://issuer.example.test",
+        subject=subject,
+        tenant_id=tenant_id,
+        audience="doc-service",
+        scopes=frozenset({"rag:write", "rag:admin"}),
+    )
+
+
+@pytest.mark.asyncio
+async def test_complete_upload_commits_job_and_outbox_once_for_retries():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "d" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=128,
+        )
+    )
+    kwargs = dict(
+        tenant=tenant_context(tenant_id),
+        doc_id=doc_id,
+        schema_version="v1",
+        index_version="v1",
+        s3_uri=f"s3://rag-test/{tenant_id}/{doc_id}/source.pdf",
+        expected_size_bytes=128,
+        expected_checksum_sha256=checksum,
+    )
+    first = await repository.complete_upload(**kwargs)
+    second = await repository.complete_upload(**kwargs)
+    assert first.event_id == second.event_id
+    assert first.idempotency_key == second.idempotency_key
+
+    async with await AsyncConnection.connect(DATABASE_URL or "", row_factory=dict_row) as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            jobs = await connection.execute(
+                "SELECT count(*) AS count FROM ingest_jobs WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+            outbox = await connection.execute(
+                """
+                SELECT count(*) AS count FROM document_outbox
+                WHERE tenant_id = %s AND doc_id = %s
+                  AND event_type = 'document.ingest.requested'
+                """,
+                (tenant_id, doc_id),
+            )
+            assert (await jobs.fetchone())["count"] == 1
+            assert (await outbox.fetchone())["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_acl_update_increments_both_revisions_and_writes_outbox_atomically():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="e" * 64,
+            size_bytes=128,
+        )
+    )
+    acl_revision, acl_version = await repository.update_acl(
+        tenant=tenant_context(tenant_id),
+        doc_id=doc_id,
+        update=AclUpdate(
+            visibility="group",
+            allowed_groups=("finance",),
+            classification="confidential",
+        ),
+    )
+    assert acl_revision == 1
+    assert acl_version == 1
+    assert await repository.set_principal_groups(
+        tenant_id=tenant_id, principal_id="finance-user", groups=("finance",)
+    ) == 2
+    groups, resolved_version = await repository.resolve_acl(tenant_id, "finance-user")
+    assert groups == frozenset({"finance"})
+    assert resolved_version == 2
+    assert await repository.can_access(tenant_id, "finance-user", doc_id)
+
+    async with await AsyncConnection.connect(DATABASE_URL or "", row_factory=dict_row) as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            cursor = await connection.execute(
+                """
+                SELECT count(*) AS count, max((payload->>'acl_revision')::bigint) AS revision
+                FROM document_outbox
+                WHERE tenant_id = %s AND doc_id = %s
+                  AND event_type = 'document.acl.sync.requested'
+                """,
+                (tenant_id, doc_id),
+            )
+            row = await cursor.fetchone()
+            assert row["count"] == 1
+            assert row["revision"] == 1
+
+
+@pytest.mark.asyncio
+async def test_acl_update_rejects_non_owner_without_admin_scope():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="f" * 64,
+            size_bytes=128,
+        )
+    )
+    unauthorized = TenantContext(
+        issuer="https://issuer.example.test",
+        subject="other-user",
+        tenant_id=tenant_id,
+        audience="doc-service",
+        scopes=frozenset({"rag:write"}),
+    )
+    with pytest.raises(PermissionError):
+        await repository.update_acl(
+            tenant=unauthorized,
+            doc_id=doc_id,
+            update=AclUpdate(visibility="org_public"),
+        )
+
+
+@pytest.mark.asyncio
+async def test_outbox_claim_is_tenant_scoped_and_ack_requires_current_worker_lease():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "1" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.complete_upload(
+        tenant=tenant_context(tenant_id),
+        doc_id=doc_id,
+        schema_version="v1",
+        index_version="v1",
+        s3_uri=f"s3://rag-test/{tenant_id}/{doc_id}/source.pdf",
+        expected_size_bytes=64,
+        expected_checksum_sha256=checksum,
+    )
+
+    # An ACL event for the same tenant must remain invisible to the ingest dispatcher.
+    acl_event_id = f"evt-acl-{uuid4().hex}"
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            await connection.execute(
+                """
+                INSERT INTO document_outbox (
+                    event_id, tenant_id, doc_id, event_type, payload
+                ) VALUES (%s, %s, %s, %s, '{}'::jsonb)
+                """,
+                (acl_event_id, tenant_id, doc_id, "document.acl.sync.requested"),
+            )
+
+    first_claim = await repository.claim_outbox(
+        tenant_id=tenant_id, event_type="document.ingest.requested", worker_id="worker-a", limit=10, lease_seconds=60
+    )
+    assert len(first_claim) == 1
+    event_id = first_claim[0].event_id
+    assert not await repository.mark_outbox_delivered(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-b"
+    )
+    assert await repository.release_outbox(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-a", error="retry"
+    )
+    second_claim = await repository.claim_outbox(
+        tenant_id=tenant_id, event_type="document.ingest.requested", worker_id="worker-b", limit=10, lease_seconds=60
+    )
+    assert [record.event_id for record in second_claim] == [event_id]
+    assert not await repository.mark_outbox_delivered(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-a"
+    )
+    assert await repository.mark_outbox_delivered(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-b"
+    )
+
+    acl_claim = await repository.claim_outbox(
+        tenant_id=tenant_id, event_type="document.acl.sync.requested",
+        worker_id="acl-worker", limit=10, lease_seconds=60,
+    )
+    assert [record.event_id for record in acl_claim] == [acl_event_id]
+
+
+@pytest.mark.asyncio
+async def test_claim_outbox_rejects_empty_event_type():
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    with pytest.raises(ValueError, match="event_type"):
+        await repository.claim_outbox(
+            tenant_id="tenant-unused", event_type="  ", worker_id="worker",
+        )
+
+
+@pytest.mark.asyncio
+async def test_acl_sync_lease_uses_monotonic_fence_and_owner_validation():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="2" * 64,
+            size_bytes=64,
+        )
+    )
+    first = await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-a", lease_seconds=60
+    )
+    assert first is not None
+    assert await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-b", lease_seconds=60
+    ) is None
+    renewed = await repository.renew_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+        lease_seconds=60,
+    )
+    assert renewed is not None
+    assert renewed.fencing_token == first.fencing_token
+    assert await repository.validate_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+    ) == 0
+    assert not await repository.release_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-b",
+        fencing_token=first.fencing_token,
+    )
+    assert await repository.release_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+    )
+    second = await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-b", lease_seconds=60
+    )
+    assert second is not None
+    assert second.fencing_token > first.fencing_token
+    assert await repository.validate_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+    ) is None
+
+
+@pytest.mark.asyncio
+async def test_deletion_is_idempotent_bound_to_tenant_and_document():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "3" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.put_chunk_manifest(
+        tenant_id, doc_id, checksum, "v1", ("chunk-a", "chunk-b")
+    )
+    first = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-once"
+    )
+    replay = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-once"
+    )
+    assert first.operation_id == replay.operation_id
+    with pytest.raises(ValueError, match="already bound"):
+        await repository.begin_deletion(
+            tenant=tenant_context(tenant_id),
+            doc_id=f"other-{doc_id}",
+            idempotency_key="delete-once",
+        )
+
+
+@pytest.mark.asyncio
+async def test_deletion_context_and_completion_require_all_source_steps():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "4" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.put_chunk_manifest(
+        tenant_id, doc_id, checksum, "v1", ("chunk-exact-1", "chunk-exact-2")
+    )
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-complete"
+    )
+    context = await repository.load_deletion_context(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert context.chunk_ids == ("chunk-exact-1", "chunk-exact-2")
+    assert context.object_key == f"{tenant_id}/{doc_id}/source.pdf"
+    with pytest.raises(ValueError, match="vector and object"):
+        await repository.complete_deletion(
+            tenant_id=tenant_id, operation_id=operation.operation_id
+        )
+    await repository.record_deletion_step(
+        tenant_id=tenant_id, operation_id=operation.operation_id, step="vectors"
+    )
+    await repository.record_deletion_step(
+        tenant_id=tenant_id, operation_id=operation.operation_id, step="object"
+    )
+    completed = await repository.complete_deletion(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert completed.state == "DELETED"
+    assert completed.vectors_deleted and completed.object_deleted
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.DELETED
+
+
+@pytest.mark.asyncio
+async def test_retryable_deletion_reuses_operation_and_keeps_document_fail_closed():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "5" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("chunk-a",))
+    first = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-retry"
+    )
+    failed = await repository.fail_deletion(
+        tenant_id=tenant_id, operation_id=first.operation_id, error="vector store timeout"
+    )
+    assert failed.state == "RETRYABLE"
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.DELETING
+    retry = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-retry"
+    )
+    assert retry.operation_id == first.operation_id
+    assert retry.state == "DELETING"
+
+
+@pytest.mark.asyncio
+async def test_deletion_idempotent_replay_still_requires_owner_or_admin():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "a" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("chunk-a",))
+    first = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-auth-replay"
+    )
+    unauthorized = TenantContext(
+        issuer="https://issuer.example.test",
+        subject="intruder",
+        tenant_id=tenant_id,
+        audience="doc-service",
+        scopes=frozenset({"rag:write"}),
+    )
+
+    with pytest.raises(PermissionError, match="owner or tenant admin"):
+        await repository.begin_deletion(
+            tenant=unauthorized, doc_id=doc_id, idempotency_key="delete-auth-replay"
+        )
+
+    progress = await repository.get_deletion_progress(
+        tenant_id=tenant_id, doc_id=doc_id, idempotency_key="delete-auth-replay"
+    )
+    assert progress is not None
+    assert progress.operation_id == first.operation_id
+    assert progress.state == "DELETING"
+
+
+@pytest.mark.asyncio
+async def test_retryable_deletion_rejects_document_status_drift_without_reopening_it():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "b" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.transition_status(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,),
+        target=IngestStatus.INDEXED,
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("chunk-a",))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-retry-drift"
+    )
+    await repository.fail_deletion(
+        tenant_id=tenant_id, operation_id=operation.operation_id, error="temporary failure"
+    )
+
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            await connection.execute(
+                "UPDATE documents SET status = 'UPLOADED' WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+
+    with pytest.raises(ValueError, match="document must remain DELETING"):
+        await repository.begin_deletion(
+            tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-retry-drift"
+        )
+
+    progress = await repository.get_deletion_progress(
+        tenant_id=tenant_id, doc_id=doc_id, idempotency_key="delete-retry-drift"
+    )
+    assert progress is not None
+    assert progress.state == "RETRYABLE"
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.UPLOADED
+
+
+@pytest.mark.asyncio
+async def test_deletion_authorization_failure_does_not_change_document_or_tenant_epoch():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "6" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    unauthorized = TenantContext(
+        issuer="https://issuer.example.test",
+        subject="not-owner",
+        tenant_id=tenant_id,
+        audience="doc-service",
+        scopes=frozenset({"rag:write"}),
+    )
+    with pytest.raises(PermissionError):
+        await repository.begin_deletion(
+            tenant=unauthorized, doc_id=doc_id, idempotency_key="unauthorized-delete"
+        )
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.UPLOADED
+
+
+@pytest.mark.asyncio
+async def test_csv_deletion_drops_only_server_generated_view_and_table_atomically():
+    import hashlib
+
+    from psycopg import sql
+
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "7" * 64
+    dataset_id = doc_id
+    digest = hashlib.sha256(f"{tenant_id}\0{dataset_id}".encode()).hexdigest()[:24]
+    base_name = f"csv_data_{digest}"
+    view_name = f"csv_dataset_{digest}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="sales.csv",
+            source_type=SourceType.CSV,
+            object_key=f"{tenant_id}/{doc_id}/sales.csv",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.transition_status(
+        tenant_id=tenant_id, doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,), target=IngestStatus.INDEXED,
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("csv-chunk",))
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            await connection.execute(
+                sql.SQL("CREATE TABLE {} (id integer)").format(sql.Identifier("public", base_name))
+            )
+            await connection.execute(
+                sql.SQL("CREATE VIEW {} AS SELECT * FROM {}").format(
+                    sql.Identifier("public", view_name),
+                    sql.Identifier("public", base_name),
+                )
+            )
+            await connection.execute(
+                """
+                INSERT INTO csv_datasets (
+                    tenant_id, dataset_id, doc_id, owner_id, visibility,
+                    schema_version, table_name
+                ) VALUES (%s, %s, %s, %s, 'private', 'v1', %s)
+                """,
+                (tenant_id, dataset_id, doc_id, "owner-1", view_name),
+            )
+
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="csv-delete"
+    )
+    result = await repository.delete_csv_dataset_atomic(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert result.csv_dataset_deleted
+
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            registry = await connection.execute(
+                "SELECT count(*) FROM csv_datasets WHERE tenant_id = %s AND dataset_id = %s",
+                (tenant_id, dataset_id),
+            )
+            assert (await registry.fetchone())[0] == 0
+            view = await connection.execute(
+                "SELECT to_regclass(%s)", (f"public.{view_name}",)
+            )
+            assert (await view.fetchone())[0] is None
+            table = await connection.execute(
+                "SELECT to_regclass(%s)", (f"public.{base_name}",)
+            )
+            assert (await table.fetchone())[0] is None
+
+
+@pytest.mark.asyncio
+async def test_create_document_rolls_back_parent_when_version_insert_fails():
+    tenant_id = f"rollback-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+
+    with pytest.raises(NotNullViolation):
+        await repository.create_document(
+            DocumentCreate(
+                tenant_id=tenant_id,
+                doc_id=doc_id,
+                owner_id="owner-1",
+                filename="rollback.pdf",
+                source_type=SourceType.PDF,
+                object_key=None,  # type: ignore[arg-type] -- force NOT NULL failure after document insert
+                checksum_sha256="f" * 64,
+                size_bytes=64,
+            )
+        )
+
+    async with await AsyncConnection.connect(
+        DATABASE_URL or "", row_factory=dict_row
+    ) as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            documents = await connection.execute(
+                "SELECT count(*) AS count FROM documents WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+            tenants = await connection.execute(
+                "SELECT count(*) AS count FROM tenants WHERE tenant_id = %s",
+                (tenant_id,),
+            )
+            assert (await documents.fetchone())["count"] == 0
+            assert (await tenants.fetchone())["count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_force_rls_hides_rows_and_blocks_updates_without_tenant_context():
+    tenant_id = f"rls-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="e" * 64,
+            size_bytes=64,
+        )
+    )
+
+    async with await AsyncConnection.connect(
+        DATABASE_URL or "", row_factory=dict_row
+    ) as connection:
+        async with connection.transaction():
+            visible = await connection.execute(
+                "SELECT count(*) AS count FROM documents WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+            assert (await visible.fetchone())["count"] == 0
+            updated = await connection.execute(
+                "UPDATE documents SET filename = 'tampered.pdf' "
+                "WHERE tenant_id = %s AND doc_id = %s RETURNING doc_id",
+                (tenant_id, doc_id),
+            )
+            assert await updated.fetchone() is None
+
+    stored = await repository.get_document(tenant_id, doc_id)
+    assert stored is not None
+    assert stored.filename == "source.pdf"
+
+
+@pytest.mark.asyncio
+async def test_complete_deletion_rolls_back_operation_when_document_is_not_deleting():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "8" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.transition_status(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,),
+        target=IngestStatus.INDEXED,
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("chunk-a",))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id),
+        doc_id=doc_id,
+        idempotency_key="delete-state-conflict",
+    )
+    await repository.record_deletion_step(
+        tenant_id=tenant_id, operation_id=operation.operation_id, step="vectors"
+    )
+    await repository.record_deletion_step(
+        tenant_id=tenant_id, operation_id=operation.operation_id, step="object"
+    )
+
+    # Simulate a concurrent or out-of-band status transition before finalization.
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            await connection.execute(
+                "UPDATE documents SET status = 'UPLOADED' WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+
+    with pytest.raises(ValueError, match="document must remain DELETING"):
+        await repository.complete_deletion(
+            tenant_id=tenant_id, operation_id=operation.operation_id
+        )
+
+    progress = await repository.get_deletion_progress(
+        tenant_id=tenant_id, doc_id=doc_id, idempotency_key="delete-state-conflict"
+    )
+    assert progress is not None
+    assert progress.state == "DELETING"
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.UPLOADED
+
+
+@pytest.mark.asyncio
+async def test_fail_deletion_rejects_document_status_drift_without_mutating_operation():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "9" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.transition_status(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,),
+        target=IngestStatus.INDEXED,
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("chunk-a",))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id),
+        doc_id=doc_id,
+        idempotency_key="delete-failure-state-conflict",
+    )
+
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            await connection.execute(
+                "UPDATE documents SET status = 'UPLOADED' WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+
+    with pytest.raises(ValueError, match="document must remain DELETING"):
+        await repository.fail_deletion(
+            tenant_id=tenant_id,
+            operation_id=operation.operation_id,
+            error="simulated deletion failure",
+        )
+
+    progress = await repository.get_deletion_progress(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        idempotency_key="delete-failure-state-conflict",
+    )
+    assert progress is not None
+    assert progress.state == "DELETING"
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.UPLOADED

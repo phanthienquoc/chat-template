@@ -155,3 +155,50 @@ PR #39 hiện là candidate tích hợp F2.1/F2.3 của I1, dựa trên master �
 I1 handoff: review complete DocumentRepository method coverage and transaction/RLS behavior; preserve event-type-filtered outbox, owner/lease-scoped ack/release, atomic deletion/CSV cleanup and production repository injection. Add source tests for rollback, RLS, idempotency collision, event isolation and deletion retry. Keep draft; F2.1/F2.3 remain IN PROGRESS until later runtime acceptance. PR #33 is a source reference only.
 
 Bàn giao I1: review đầy đủ method coverage và transaction/RLS; giữ outbox filter event type, ack/release có owner/lease, deletion/CSV atomic và production injection. Bổ sung test source cho rollback, RLS, idempotency, event isolation và deletion retry. Giữ draft; PR #33 chỉ là source reference.
+
+
+## Fresh-master QA-0016 candidate — PR #42 / Candidate fresh-master QA-0016 — PR #42
+
+PR #42 replaces PR #39 as the active I1 F2.1/F2.3 review candidate. It is based on latest inspected master \`d71aa0f854b0ba046a4e26db745131145c1e4406\`, contains the exact nine QA-0015 source/test paths plus a production build_app injection test, and adds source tests for:
+- transaction rollback after the document row has been inserted but version insertion fails;
+- FORCE RLS read/update isolation when \`app.tenant_id\` is unset;
+- production \`build_app()\` PostgreSQL repository injection and DATABASE_URL fail-fast;
+- existing idempotency collision, event-type isolation and deletion retry coverage remains in the integration source.
+
+All tests/migrations/static/build/runtime validation remain NOT RUN / DEFERRED. F2.1/F2.3 remain IN PROGRESS; PR #42 must remain draft/unmerged until review and runtime acceptance. PR #39 is superseded; PR #33 remains a source reference only.
+
+
+## QA-0016 source hardening — deletion finalization consistency / Gia cố source QA-0016 — tính nhất quán khi hoàn tất deletion
+
+PR #42 source review found that `complete_deletion()` updated the operation row to DELETED, then updated the document row with a status predicate but did not verify that the document update matched a row. In a concurrent/out-of-band status conflict, the transaction could commit a DELETED operation while the document remained in another state.
+
+The adapter now uses `UPDATE ... RETURNING doc_id` and raises before commit when no DELETING document row matches. The exception rolls back the preceding operation-state update in the same transaction. Added PostgreSQL integration test source `test_complete_deletion_rolls_back_operation_when_document_is_not_deleting`.
+
+Code commit: `e2ece0ad57060b88fced551307067de9d06ca4f2`.
+Test-source commit: `116558b45165487fd94c1d028c5939281b484e53`.
+
+Validation remains NOT RUN / DEFERRED. No migration, database, test, build, CI, deployment or cloud operation was executed.
+
+
+## QA-0016 follow-up — retry-state consistency / Bổ sung QA-0016 — tính nhất quán trạng thái retry
+
+A second deletion-state gap was found in `fail_deletion()`: it could mark the operation RETRYABLE without locking and confirming that the associated document remained DELETING. The method now locks both operation and document rows, verifies the document state, and updates only a DELETING operation in the same transaction. A mismatch raises and leaves the operation unchanged.
+
+Added PostgreSQL integration test source `test_fail_deletion_rejects_document_status_drift_without_mutating_operation`.
+
+Code commit: `324d8ae30692e5771a0d9ad0bfed70ae01314a18`.
+Test-source commit: `14454135c4a8d25075d8da5110b56bc6930e8b3d`.
+
+Validation remains NOT RUN / DEFERRED.
+
+
+## QA-0016 follow-up — authorized deletion replay and retry-state guard / Bổ sung QA-0016 — kiểm tra quyền replay và trạng thái retry
+
+Source review found that `begin_deletion()` returned an existing operation (and could restart RETRYABLE) before rechecking the current caller's owner/admin authorization. The retry path also unconditionally rewrote the document status to DELETING, potentially reopening an operation after document-state drift.
+
+The adapter now locks and reads the document on every same-key replay, rechecks owner/admin authorization, and enforces state consistency: DELETING/RETRYABLE operations require the document to remain DELETING; DELETED operations require the document to be DELETED. Retry transition is guarded by `state = 'RETRYABLE'` with RETURNING and no longer rewrites document status. Added PostgreSQL integration test source for unauthorized replay and retry-state drift; tests remain NOT RUN / DEFERRED.
+
+Code commit: `d26a7ae35855d4364af108071add373698d79697`.
+Test-source commit: `2e337648a869069a3d919c859ea4c6f7c5fd0f68`.
+
+Không chạy unit/integration tests, migration, lint, type-check, build, CI hoặc runtime validation. F2.1/F2.3 vẫn IN PROGRESS; không có thay đổi production/cloud.

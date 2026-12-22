@@ -519,3 +519,18 @@ Không có môi trường chạy. Không chạy tests, build, lint, type-check, 
 ## Final branch freshness after QA-0016 updates / Độ mới branch cuối sau QA-0016
 
 Master ref after QA-0016 and its freshness note: 640624b19044a91ffaa55e00b5b9c2280226c267. Latest compare immediately before this ledger update: PR #39 = 9 ahead / 5 behind; PR #38 = 17 ahead / 5 behind; PR #40 = 37 ahead / 5 behind. The behind commits are the SA documentation commits on master. Implementers must refresh safely and preserve the latest master docs. No PR was merged or force-pushed.
+
+
+## Implementer 1 F2.1 source hardening — 2026-12-22
+
+Active F2.1/F2.3 candidate: PR #42 on `feat/rag-mvp-implementer-1-f2-1-review-tests-latest-master`. Source review identified a deletion-finalization race: the operation row could be marked DELETED even if the guarded document status update affected no row. The adapter now requires `UPDATE documents ... RETURNING doc_id` to return a row; otherwise it raises and rolls back the operation update. Added PostgreSQL integration test source for this mismatch/rollback path.
+
+Commits: `e2ece0ad57060b88fced551307067de9d06ca4f2` (adapter); `116558b45165487fd94c1d028c5939281b484e53` (test). Unit/contract/integration tests, migrations, lint, type-check, build, runtime and CI remain NOT RUN / DEFERRED. No production/cloud changes; PR remains draft/unmerged.
+
+
+Additional F2.1 source hardening: `fail_deletion()` now locks the operation and document rows, verifies the document remains DELETING, and only then transitions the operation to RETRYABLE. A status mismatch raises within the transaction and leaves the operation unchanged. Added PostgreSQL integration test source `test_fail_deletion_rejects_document_status_drift_without_mutating_operation`. Commits: `324d8ae30692e5771a0d9ad0bfed70ae01314a18` and `14454135c4a8d25075d8da5110b56bc6930e8b3d`. Execution validation remains NOT RUN / DEFERRED.
+
+
+## Implementer 1 F2.1 deletion replay hardening — 2026-12-22
+
+On PR #42, `begin_deletion()` now rechecks owner/admin authorization for idempotent replays and retry attempts, validates operation/document state consistency, and guards RETRYABLE -> DELETING with UPDATE ... RETURNING. The retry path no longer rewrites the document status. Added PostgreSQL integration test source for unauthorized replay and document-state drift. Commits: `d26a7ae35855d4364af108071add373698d79697`, `2e337648a869069a3d919c859ea4c6f7c5fd0f68`. All tests and execution-dependent validation remain NOT RUN / DEFERRED. F2.1/F2.3 remain IN PROGRESS.
