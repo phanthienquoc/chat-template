@@ -340,7 +340,7 @@ class RequestContextMiddleware:
             context_token = _request_context.set(context)
 
             async def send_with_context(message: dict[str, Any]) -> None:
-                nonlocal status_code
+                nonlocal status_code, upload_body_overflow
                 if message.get("type") == "http.response.body" and upload_create and status_code < 400:
                     chunk = message.get("body", b"")
                     if isinstance(chunk, bytes) and len(response_body) + len(chunk) <= 65_536:
