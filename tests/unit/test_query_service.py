@@ -276,3 +276,63 @@ async def test_query_cache_isolated_when_tenant_active_index_changes():
     assert first.index_version == "index-a"
     assert second.index_version == "index-b"
     assert retriever.calls == 2
+
+@pytest.mark.asyncio
+async def test_analytical_stream_query_emits_incremental_answer_deltas():
+    class Prepared:
+        citations = (Citation(doc_id="dataset-1", file="sales.csv", dataset="dataset-1", row_id="A-1"),)
+        answer_prompt = "Summarize these authorized rows"
+        direct_answer = None
+
+    class Analytics:
+        async def prepare(self, question, *, tenant, filters):
+            assert question == "What is total revenue?"
+            assert tenant.tenant_id == "tenant-1"
+            return Prepared()
+
+    class StreamingLlm(StubLlm):
+        async def generate(self, *args, **kwargs):
+            raise AssertionError("final analytical answer must use stream(), not generate()")
+
+    service = RagQueryService(
+        retriever=StubRetriever(),
+        llm=StreamingLlm(),
+        analytical_handler=Analytics(),
+    )
+    events = [event async for event in service.stream_query(
+        "What is total revenue?", tenant=tenant()
+    )]
+
+    assert [name for name, _ in events] == ["status", "citations", "delta", "delta", "done"]
+    assert events[0][1]["status"] == "analyzing"
+    assert events[2][1]["text"] == "Refunds are accepted "
+    assert events[3][1]["text"] == "within 30 days."
+    assert events[-1][1]["output_tokens"] == 7
+
+
+@pytest.mark.asyncio
+async def test_analytical_stream_query_handles_prepared_static_answer_without_fake_final():
+    class Prepared:
+        citations = ()
+        answer_prompt = None
+        direct_answer = "No accessible CSV datasets are available for this tenant."
+
+    class Analytics:
+        async def prepare(self, question, *, tenant, filters):
+            return Prepared()
+
+    class NoStreamLlm(StubLlm):
+        async def stream(self, *args, **kwargs):
+            raise AssertionError("static analytical response must not call the provider")
+
+    service = RagQueryService(
+        retriever=StubRetriever(),
+        llm=NoStreamLlm(),
+        analytical_handler=Analytics(),
+    )
+    events = [event async for event in service.stream_query(
+        "What is total revenue?", tenant=tenant()
+    )]
+
+    assert [name for name, _ in events] == ["status", "citations", "delta", "done"]
+    assert events[2][1]["text"].startswith("No accessible CSV datasets")
