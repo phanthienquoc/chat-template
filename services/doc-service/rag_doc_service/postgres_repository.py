@@ -1125,7 +1125,6 @@ class PostgresDocumentRepository:
                 ).hexdigest()[:24]
                 expected_base = f"csv_data_{expected_digest}"
                 expected_view = f"csv_dataset_{expected_digest}"
-                expected_policy = f"csv_policy_{expected_digest}"
                 if str(registry["table_name"]) != expected_view:
                     raise ValueError("CSV registry contains unexpected generated table identity")
                 await connection.execute(
@@ -1211,7 +1210,8 @@ class PostgresDocumentRepository:
             row = await cursor.fetchone()
             if row is None:
                 raise KeyError("active deletion operation not found")
-            # Keep the document DELETING so authorization remains fail-closed during retry.\n            result = self._deletion_progress(row)
+            # Keep the document DELETING so authorization remains fail-closed during retry.
+            result = self._deletion_progress(row)
             await self._close(connection, transaction)
             return result
         except BaseException as exc:
