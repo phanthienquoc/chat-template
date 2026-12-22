@@ -32,3 +32,12 @@ See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §§2–4.
 - Keep the authoritative doc-service access post-check mandatory. Revocation is fail-closed immediately; grants may remain unavailable until metadata sync completes. Do not weaken pre/post-filter rules to hide this delay.
 - F2.2's durable write depends on the F2.1 repository foundation (Implementer 1); Implementer 2 can define the handler/worker against the agreed port but must not duplicate persistence.
 - No blocker to independent even tasks; this issue remains open until the outbox and vector metadata update path exist.
+
+
+## PR #25 implementation and distributed ordering blocker — 2026-12-22 / Implementation PR #25 và blocker thứ tự liên replica — 2026-12-22
+
+- Implementer 2 has a partial processor on draft PR #25 / branch `feat/rag-mvp-even-f2-2-acl-sync`. It reloads authoritative document ACL, reads exact manifest IDs, updates Pinecone in bounded batches (<=100) and concurrency (<=4), and rechecks revision.
+- PR #25 is stacked on the superseded PR #24 branch, not the refreshed PR #26 contract. Rebase/apply only F2.2-owned paths onto PR #26 after its contract is agreed; never merge the stale parent branch.
+- The current `asyncio.Lock` serializes only within one process. It does not prevent two replicas processing distinct events for the same tenant/document. Before multi-replica rollout, add a tenant/document-scoped distributed lease/serialization guard with owner + fencing token (or an equivalent reviewed mechanism); validate ownership/fence before each vector batch and ack only after stable latest-revision completion. See QA-0005.
+- F2.2 remains IN PROGRESS / not accepted: durable ACL mutation + tenant epoch + outbox transaction, production dispatcher/consumer wiring, F3.4 manifest integration and cross-replica ordering are outstanding. Authoritative ACL post-check remains mandatory; revocations fail closed while grants may lag.
+- Tests remain NOT RUN / DEFERRED.
