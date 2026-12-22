@@ -98,3 +98,10 @@ PR #27 now exposes `DeletionContext` loaded from trusted tenant-scoped durable r
 F2.4 can continue orchestration/fake-adapter work, but end-to-end remains blocked on F2.1's real PostgreSQL adapter/production wiring and F3.4's durable document-version + chunk manifest. Keep vector deletion restricted to exact manifest IDs; CSV cleanup is transactional; object deletion is last; missing/incomplete manifest fails closed. PR #23 currently compares 5 ahead / 12 behind master and GitHub reports mergeable=false, so refresh only F2.4-owned paths; never force-push.
 
 PR #27 đã cung cấp DeletionContext đọc từ dữ liệu durable theo tenant và method cleanup CSV nguyên tử. Implementer 2 chuyển coordinator PR #23 sang đúng port, bỏ repository riêng. F2.4 vẫn chưa thể nghiệm thu end-to-end khi adapter F2.1 và manifest/version F3.4 chưa tích hợp.
+
+
+## PR #29 adapter dependency refresh — 2026-12-22 / Cập nhật dependency adapter PR #29 — 2026-12-22
+
+PR #29 carries the shared `DeletionContext` and `delete_csv_dataset_atomic` port contract, but the PostgreSQL adapter slice does not yet implement deletion lifecycle/progress/context/CSV cleanup. PR #23 is 5 ahead / 19 behind master and diverged. Implementer 2 must reapply only `deletion.py` and its tests against the current shared port; remove any parallel `DeletionRepository`. End-to-end acceptance remains blocked until F2.1 adapter methods and F3.4 durable manifest integration are available and wired. Keep vector deletion by exact manifest IDs, CSV cleanup before object deletion, and DELETED only after all required stores confirm completion.
+
+PR #29 đã mang contract `DeletionContext` và `delete_csv_dataset_atomic`, nhưng adapter chưa implement deletion lifecycle/progress/context/CSV cleanup. PR #23 đang diverged 5 ahead / 19 behind. Implementer 2 chỉ reapply coordinator và tests lên shared port hiện tại, bỏ repository riêng. F2.4 end-to-end vẫn blocked cho tới khi F2.1 adapter và F3.4 manifest tích hợp. Giữ thứ tự xóa vector theo manifest → CSV → object; chỉ DELETED khi mọi store xác nhận.
