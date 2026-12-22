@@ -199,3 +199,47 @@ async def test_worker_leaves_processor_failure_for_sqs_redrive():
     assert result.failed == 1
     assert queue.acked == []
     assert repository.manifests == []
+
+
+
+@pytest.mark.asyncio
+async def test_worker_does_not_ack_if_document_enters_deleting_during_index_cas():
+    class RacingRepository(StubRepository):
+        async def transition_status(self, *, tenant_id, doc_id, expected, target):
+            self.events.append("index")
+            self.status = IngestStatus.DELETING
+            return False
+
+    events = []
+    queue = StubQueue()
+    processor = SuccessProcessor(events)
+    repository = RacingRepository(events)
+    worker = IngestWorker(queue=queue, processor=processor, repository=repository)
+
+    result = await worker.run_once()
+
+    assert result.failed == 1
+    assert repository.manifests
+    assert repository.status is IngestStatus.DELETING
+    assert queue.acked == []
+
+
+@pytest.mark.asyncio
+async def test_worker_keeps_prior_manifest_when_exact_stale_vector_delete_fails():
+    class FailingDeleteVectorStore(StubVectorStore):
+        async def delete(self, namespace, ids):
+            self.events.append("delete")
+            raise RuntimeError("vector store unavailable")
+
+    events = []
+    queue = StubQueue()
+    processor = SuccessProcessor(events)
+    processor.vector_store = FailingDeleteVectorStore(events)
+    repository = StubRepository(events, previous=("one", "old-stale"))
+    worker = IngestWorker(queue=queue, processor=processor, repository=repository)
+
+    result = await worker.run_once()
+
+    assert result.failed == 1
+    assert repository.manifests == []
+    assert queue.acked == []
