@@ -141,3 +141,6 @@ Các thay đổi tài liệu làm master tiến tới `30ba348436443358d5f2aeaaf
 - Added service-level principal-group mutation and an authenticated internal group-sync endpoint backed by `DocumentRepository.set_principal_groups()`, plus unit-test source.
 - Updated handoff comments on PR #30 and PR #32. PR #30 remains open only to preserve the existing I2 stacked ancestry; PR #32 is the fresh F2.1 candidate.
 - All execution-dependent validation remains **NOT RUN / DEFERRED**. No schedule or workflow changes.
+
+
+- Final PR #32 HEAD after the principal-group endpoint and QA handoff update: `773cd530834d6d60ef17d84900f8aab615459d25`; live compare 31 ahead / 0 behind master. GitHub reports mergeable=true on the latest fetch, but the PR remains draft/unmerged and validation is still deferred.
