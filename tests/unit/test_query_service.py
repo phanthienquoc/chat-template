@@ -2,13 +2,13 @@ import pytest
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.models import Citation, RetrievedItem
-from rag_contracts.ports.interfaces import LlmResult
+from rag_contracts.ports.interfaces import LlmResult, LlmStreamDelta, LlmStreamFinal
 from rag_core.retrieval.router import QueryIntent
 from rag_query_api.service import RagQueryService
 
 
 class StubRetriever:
-    async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None):
+    async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None, active_index=None):
         return [
             RetrievedItem(
                 citation=Citation(doc_id="doc-1", file="policy.pdf", page=2),
@@ -27,6 +27,13 @@ class StubLlm:
         self.prompt = prompt
         self.system_prompt = system_prompt or ""
         return LlmResult(text="Refunds are accepted within 30 days. [policy.pdf, page 2]", model="stub")
+
+    async def stream(self, prompt, *, system_prompt=None, temperature=0.0, max_tokens=2048):
+        self.prompt = prompt
+        self.system_prompt = system_prompt or ""
+        yield LlmStreamDelta(text="Refunds are accepted ")
+        yield LlmStreamDelta(text="within 30 days.")
+        yield LlmStreamFinal(model="stub", input_tokens=3, output_tokens=7)
 
 
 def tenant():
@@ -171,3 +178,57 @@ async def test_query_cache_isolated_between_principals_in_same_tenant():
     assert first.answer != second.answer
     assert retriever.calls == 2
     assert llm.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_stream_query_emits_incremental_deltas_and_uses_tenant_active_index():
+    class ActiveIndexStore:
+        async def get_active_index(self, tenant_id):
+            assert tenant_id == "tenant-1"
+            return "tenant-index-7"
+
+    class CapturingRetriever(StubRetriever):
+        def __init__(self):
+            self.active_index = None
+
+        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None, active_index=None):
+            self.active_index = active_index
+            return await super().retrieve(
+                query, tenant=tenant, top_k=top_k, metadata_filters=metadata_filters
+            )
+
+    retriever = CapturingRetriever()
+    service = RagQueryService(
+        retriever=retriever,
+        llm=StubLlm(),
+        tenant_config_store=ActiveIndexStore(),
+    )
+    events = [event async for event in service.stream_query(
+        "What is the refund policy?", tenant=tenant()
+    )]
+
+    assert retriever.active_index == "tenant-index-7"
+    assert [name for name, _ in events] == [
+        "status", "citations", "delta", "delta", "done"
+    ]
+    assert events[2][1]["text"] == "Refunds are accepted "
+    assert events[3][1]["text"] == "within 30 days."
+    assert events[-1][1]["index_version"] == "tenant-index-7"
+    assert events[-1][1]["output_tokens"] == 7
+
+
+@pytest.mark.asyncio
+async def test_stream_query_fails_closed_when_tenant_has_no_active_index():
+    class MissingActiveIndexStore:
+        async def get_active_index(self, tenant_id):
+            return None
+
+    service = RagQueryService(
+        retriever=StubRetriever(),
+        llm=StubLlm(),
+        tenant_config_store=MissingActiveIndexStore(),
+    )
+    with pytest.raises(PermissionError):
+        _ = [event async for event in service.stream_query(
+            "What is the refund policy?", tenant=tenant()
+        )]
