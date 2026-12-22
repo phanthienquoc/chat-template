@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "RAG Mobile",
+    "slug": "rag-mobile",
+    "scheme": "ragmobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": [
+      ["expo-router", { "root": "src/app" }]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.phanthienquoc.ragmobile"
+    },
+    "android": {
+      "package": "com.phanthienquoc.ragmobile"
+    }
+  }
+}
