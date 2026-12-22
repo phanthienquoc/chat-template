@@ -223,7 +223,7 @@ class RagQueryService:
             answer = "I could not find accessible sources that answer this question."
             yield ("delta", {"text": answer})
             result = QueryResult(
-                answer=answer, citations=(), intent=intent, index_version=self.active_index
+                answer=answer, citations=(), intent=intent, index_version=active_index
             )
             await self._cache_result(cache_key, result)
             yield ("done", {"index_version": result.index_version, "cached": False})
@@ -265,7 +265,7 @@ class RagQueryService:
             answer="".join(answer_parts),
             citations=citations,
             intent=intent,
-            index_version=self.active_index,
+            index_version=active_index,
         )
         await self._cache_result(cache_key, result)
         yield ("done", {
