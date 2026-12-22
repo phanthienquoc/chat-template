@@ -1,3 +1,5 @@
+import pytest
+
 from rag_contracts.auth import TenantContext
 from rag_contracts.models import Citation
 from rag_contracts.ports.interfaces import LlmResult
@@ -55,6 +57,7 @@ def dataset():
     )
 
 
+@pytest.mark.asyncio
 async def test_analytics_prepare_returns_authorized_citations_and_answer_prompt():
     handler = CsvAnalyticsHandler(
         llm=FakeLlm(),
@@ -72,6 +75,7 @@ async def test_analytics_prepare_returns_authorized_citations_and_answer_prompt(
     )
 
 
+@pytest.mark.asyncio
 async def test_analytics_prepare_returns_static_answer_when_no_dataset_is_accessible():
     class NoCallLlm:
         async def generate(self, *args, **kwargs):
