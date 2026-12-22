@@ -3,6 +3,7 @@ import pytest
 
 from rag_contracts.ports.errors import ProviderRateLimited
 from rag_clients.providers.anthropic import AnthropicLlmProvider
+from rag_clients.providers.bedrock import BedrockLlmProvider
 from rag_clients.providers.cohere import CohereRerankProvider
 from rag_clients.providers.openai import OpenAIEmbeddingProvider, OpenAILlmProvider
 from rag_clients.providers.pinecone_inference import (
@@ -238,3 +239,56 @@ async def test_anthropic_stream_yields_text_and_usage():
     assert events[0].text == "hello"
     assert events[-1].input_tokens == 6
     assert events[-1].output_tokens == 2
+
+
+@pytest.mark.asyncio
+async def test_bedrock_stream_maps_deltas_and_final_usage():
+    class FakeBedrock:
+        def converse_stream(self, **kwargs):
+            assert kwargs["modelId"] == "bedrock-test"
+            return {
+                "stream": iter([
+                    {"contentBlockDelta": {"delta": {"text": "one "}}},
+                    {"contentBlockDelta": {"delta": {"text": "two"}}},
+                    {"metadata": {"usage": {"inputTokens": 9, "outputTokens": 4}}},
+                    {"messageStop": {"stopReason": "end_turn"}},
+                ])
+            }
+
+    provider = BedrockLlmProvider(client=FakeBedrock(), model="bedrock-test")
+    events = [event async for event in provider.stream("question")]
+
+    assert [event.text for event in events[:-1]] == ["one ", "two"]
+    assert events[-1].input_tokens == 9
+    assert events[-1].output_tokens == 4
+
+
+@pytest.mark.asyncio
+async def test_openai_stream_closes_upstream_on_consumer_cancellation():
+    import asyncio
+
+    class BlockingSseBody(httpx.AsyncByteStream):
+        def __init__(self):
+            self.closed = False
+            self.first = True
+
+        async def __aiter__(self):
+            yield b'data: {"model":"gpt-test","choices":[{"delta":{"content":"first"}}]}\\n\\n'
+            await asyncio.Event().wait()
+
+        async def aclose(self):
+            self.closed = True
+
+    body = BlockingSseBody()
+
+    def handler(request):
+        return httpx.Response(200, stream=body)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAILlmProvider(api_key="secret", model="gpt-test", client=client)
+        stream = provider.stream("question")
+        first = await anext(stream)
+        assert first.text == "first"
+        await stream.aclose()
+
+    assert body.closed is True
