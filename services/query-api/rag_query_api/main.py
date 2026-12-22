@@ -37,7 +37,7 @@ def build_app() -> FastAPI:
         "INTERNAL_SERVICE_TOKEN": settings.internal_service_token,
         "DATABASE_URL": settings.database_url,
         "QUERY_API_RESOURCE_URL": settings.query_api_resource_url,
-        "QUERY_API_SERVICE_CLIENT_ID": settings.query_api_service_client_id,
+        "SERVICE_TOKEN_CLIENT_ID": settings.service_token_client_id,
         "IDENTITY_ASSERTION_ISSUER": settings.identity_assertion_issuer,
         "IDENTITY_ASSERTION_JWKS_URL": settings.identity_assertion_jwks_url,
         "IDENTITY_ASSERTION_ACTOR": settings.identity_assertion_actor,
@@ -121,7 +121,7 @@ def build_app() -> FastAPI:
     tenant_provider = DualCredentialTenantProvider(
         service_issuer=settings.service_token_issuer or "",
         service_audience=settings.query_api_resource_url or "",
-        service_client_id=settings.query_api_service_client_id or "",
+        service_client_id=settings.service_token_client_id or "",
         service_jwks_url=settings.service_token_jwks_url or "",
         assertion_verifier=assertion_verifier,
     )
