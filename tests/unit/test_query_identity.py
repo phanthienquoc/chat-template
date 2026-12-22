@@ -66,7 +66,7 @@ async def test_invalid_machine_client_or_missing_assertion_is_rejected():
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     token = jwt.encode({
         "iss":"https://issuer.example","aud":"https://query.example","sub":"mcp",
-        "client_id":"other-client","scope":"rag:query","iat":2000000000,"exp":2000000060,
+        "client_id":"other-client","scope":"rag:query","iat":int(time.time()),"exp":int(time.time()) + 60,
     }, private, algorithm="RS256")
     provider = DualCredentialTenantProvider(
         service_issuer="https://issuer.example", service_audience="https://query.example",
