@@ -1275,13 +1275,18 @@ class PostgresDocumentRepository:
                 """,
                 (tenant_id, operation_id),
             )
-            await connection.execute(
+            document_update = await connection.execute(
                 """
                 UPDATE documents SET status = 'DELETED', updated_at = now()
                 WHERE tenant_id = %s AND doc_id = %s AND status = 'DELETING'
+                RETURNING doc_id
                 """,
                 (tenant_id, row["doc_id"]),
             )
+            if await document_update.fetchone() is None:
+                # Roll back the operation-state update too: an operation must never
+                # report DELETED while its document row remains in another state.
+                raise ValueError("document must remain DELETING until deletion completes")
             final_cursor = await connection.execute(
                 """
                 SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
