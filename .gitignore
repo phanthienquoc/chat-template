@@ -30,3 +30,7 @@ coverage/
 .DS_Store
 .idea/
 .vscode/
+
+# Expo
+.expo/
+.expo-shared/
