@@ -36,3 +36,10 @@ Implementer 2 must preserve the existing non-streaming `generate()` API and add 
 Implementer 2 giữ API `generate()` hiện có và bổ sung đường stream incremental tương thích cho provider dùng trong F5.4. Giữ grounded prompt, ranh giới untrusted data và citation. SSE phải có status, citation metadata, các delta đúng thứ tự, rồi đúng một done khi thành công; nếu upstream lỗi/cancel thì dùng error path, không phát done giả. Cache key gồm principal_hash, tenant acl_version và active_index theo tenant. Chỉ viết test source, không chạy test.
 
 No runnable environment is currently available; all tests and validation remain **NOT RUN / DEFERRED**. See [QA-0008](../qas/QA-0008-code-only-implementation-coordination.md).
+
+
+## SA task allocation — F5.4 / Phân công SA — F5.4
+
+Incremental provider streaming and SSE `/v1/query` are owned by Implementer 2 under F5.4, not Implementer 1/F5.3. I2's isolated work branch is `feat/rag-mvp-even-f5-4-query-sse`, based on PR #30 head `82ee291435566d50e9242fcddcc59d246ce462e9`. Keep changes to query-api orchestration/streaming and its tests; do not edit F2.1 repository adapter paths.
+
+Preserve the approved event sequence/types `status`, `citations`, incremental `delta`, `done`; propagate cancellation and provider errors; do not buffer a completed response and label it streaming. Keep existing non-streaming `generate()` compatibility. Author tests only; validation **NOT RUN / DEFERRED**.
