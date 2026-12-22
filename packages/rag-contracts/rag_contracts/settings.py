@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     tenant_ocr_pages_monthly_limit: int = Field(default=5000, ge=1, le=1000000)
     active_index_ttl_seconds: int = Field(default=10, ge=1, le=60)
     active_index: str = "v1"
+    # Operator-managed tenant allowlist for the ACL metadata sync worker.
+    # Empty by default: consumers must fail closed and snapshot this at startup.
+    acl_sync_tenant_ids: list[str] = Field(default_factory=list)
     otel_exporter_otlp_endpoint: str | None = None
 
 
