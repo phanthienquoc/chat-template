@@ -59,3 +59,12 @@ F2.1 chưa được implement trên master. Các bảng SQL trong migration `001
 **Current PR state / Trạng thái PR:** PR #18 (F3.4) and PR #20 (F2.4) remain draft/stacked and are not merged. The durable F2.1 foundation is the critical path. Implementer 1 must publish the shared port + adapter first; Implementer 2 should keep coordinator/manifest work isolated against that contract and rebase/apply onto latest master without force-push.
 
 Validation remains **NOT RUN / DEFERRED**. No unit tests, CI, static checks or builds were run.
+
+
+## PR #26 refreshed contract status — 2026-12-22 / Trạng thái contract được refresh tại PR #26 — 2026-12-22
+
+- PR #24 was closed unmerged and superseded. Current F2.1 contract work is PR #26, branch `feat/rag-mvp-implementer-1-f2-1-repository-v2`, based on master `e1dd08d`.
+- PR #26 addresses QA-0004 by adding atomic deletion lifecycle methods and tenant-scoped outbox polling with transaction-local RLS context, SKIP LOCKED, bounded lease, worker-scoped ack/release.
+- New integration gaps are recorded in [QA-0005](../qas/QA-0005-current-pr-dependency-review.md): shared deletion-context + atomic CSV cleanup contract; tenant+doc binding for idempotency-key reuse; distributed ACL-sync lease/fencing contract.
+- F2.1 is still contract/schema-only and IN PROGRESS: no PostgreSQL adapter, transactional method bodies, production injection, durable DocumentService replacement or behavioral PostgreSQL coverage. Keep task 2.1/2.3 unchecked.
+- Implementer 1: address QA-0005 contract items before freezing the shared port, then implement adapter/wiring. Implementer 2: consume only the shared port; do not retain a parallel DeletionRepository. Tests and migration remain NOT RUN / DEFERRED.
