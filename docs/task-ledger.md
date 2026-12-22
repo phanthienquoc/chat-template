@@ -534,3 +534,7 @@ Additional F2.1 source hardening: `fail_deletion()` now locks the operation and 
 ## Implementer 1 F2.1 deletion replay hardening — 2026-12-22
 
 On PR #42, `begin_deletion()` now rechecks owner/admin authorization for idempotent replays and retry attempts, validates operation/document state consistency, and guards RETRYABLE -> DELETING with UPDATE ... RETURNING. The retry path no longer rewrites the document status. Added PostgreSQL integration test source for unauthorized replay and document-state drift. Commits: `d26a7ae35855d4364af108071add373698d79697`, `2e337648a869069a3d919c859ea4c6f7c5fd0f68`. All tests and execution-dependent validation remain NOT RUN / DEFERRED. F2.1/F2.3 remain IN PROGRESS.
+
+
+## F2.1 source review correction — monotonic ACL fencing / Sửa fencing token ACL đơn điệu
+On the active F2.1 PR #42 branch, source review found that deleting a released ACL lease row could reset the next acquisition to fencing token 1. Implementer 1 changed release to expire the matching row in place, preserving the counter; a new PostgreSQL integration-test source asserts the next owner's token is strictly greater and the stale owner cannot release it. Commits: `1c1388e57b5eb504c5af5b188e58ddaf1eaf6731`, `9643ae43c45aa2d5fc7fbe68a4228b72a3fe2063`. Tests remain NOT RUN / DEFERRED.
