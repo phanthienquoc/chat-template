@@ -48,3 +48,14 @@ Theo QA-0006: acquire lease tenant/document; validate và đọc ACL revision m�
 - Retry/reconcile phải idempotent; event cũ không bao giờ thành nguồn authoritative.
 - Test source phải bao phủ lease loss, revision đổi giữa batch, lỗi Pinecone một phần, retry và quyền ack.
 - Tests và validation: **CHƯA CHẠY / HOÃN** cho tới khi người dùng cung cấp môi trường thực thi.
+
+
+## Live source review and handoff — 2026-12-22 / Review source trực tiếp và bàn giao
+
+PR #25's `AclMetadataSyncProcessor` has bounded manifest-scoped updates and post-update ACL revision refresh, but currently serializes only with process-local `asyncio.Lock`. Implementer 2 must replace this with the shared `acquire_acl_sync_lease / validate_acl_sync_lease / release_acl_sync_lease` contract. Validate owner/fencing token and current ACL revision before every batch and after every batch; stop without ack and reconcile if either changes. Keep the authoritative doc-service post-check.
+
+The consumer must call `claim_outbox(event_type="document.acl.sync.requested")` after I1 adds the required event-type filter in PR #32. Do not copy stale F2.1 port/migration files from PR #25. Exact sequence and ownership are in [QA-0011](../qas/QA-0011-outbox-routing-and-task-allocation.md).
+
+Processor `AclMetadataSyncProcessor` của PR #25 đã có batch theo manifest và refresh ACL revision sau update, nhưng hiện chỉ serialize bằng `asyncio.Lock` trong process. Implementer 2 phải thay bằng shared contract `acquire_acl_sync_lease / validate_acl_sync_lease / release_acl_sync_lease`. Validate owner/fencing token và ACL revision hiện tại trước/sau từng batch; dừng, không ack và reconcile nếu có thay đổi. Giữ authoritative post-check của doc-service.
+
+Consumer phải gọi `claim_outbox(event_type="document.acl.sync.requested")` sau khi I1 thêm filter bắt buộc trong PR #32. Không copy port/migration F2.1 cũ từ PR #25. Thứ tự và ownership nằm trong [QA-0011](../qas/QA-0011-outbox-routing-and-task-allocation.md).
