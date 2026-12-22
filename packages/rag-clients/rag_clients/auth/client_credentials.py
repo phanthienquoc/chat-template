@@ -54,7 +54,7 @@ class ClientCredentialsTokenProvider:
         self.config = config
         self._client = client or httpx.AsyncClient(timeout=config.timeout_seconds)
         self._owns_client = client is None
-        self._cache: dict[tuple[str, tuple[str, ...]], tuple[AccessToken, float]] = {}
+        self._cache: dict[tuple[str, str, str, tuple[str, ...]], tuple[AccessToken, float]] = {}
         self._lock = asyncio.Lock()
 
     async def aclose(self) -> None:
@@ -68,7 +68,12 @@ class ClientCredentialsTokenProvider:
         normalized_scopes = tuple(sorted(set(scope.strip() for scope in scopes if scope.strip())))
         if not normalized_scopes:
             raise ValueError("at least one non-empty scope is required")
-        key = (resource.rstrip("/"), normalized_scopes)
+        key = (
+            self.config.token_endpoint,
+            self.config.client_id,
+            resource.rstrip("/"),
+            normalized_scopes,
+        )
         now = time.monotonic()
         cached = self._cache.get(key)
         if cached is not None and cached[1] > now:
@@ -79,7 +84,7 @@ class ClientCredentialsTokenProvider:
             cached = self._cache.get(key)
             if cached is not None and cached[1] > now:
                 return cached[0]
-            token = await self._request_token(key[0], normalized_scopes)
+            token = await self._request_token(key[2], normalized_scopes)
             usable_lifetime = max(0, token.expires_in - self.config.safety_skew_seconds)
             if usable_lifetime > 0:
                 self._cache[key] = (token, time.monotonic() + usable_lifetime)
