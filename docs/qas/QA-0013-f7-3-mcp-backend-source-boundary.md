@@ -74,3 +74,26 @@ Tách thành các phần có thể review độc lập:
 All tests, builds, lint, type checks, migrations, CI, deployments and cloud operations remain **NOT RUN / DEFERRED**. This is a source/contract coordination decision only.
 
 Tất cả tests, build, lint, type-check, migration, CI, deployment và cloud operations vẫn **NOT RUN / DEFERRED**. Đây chỉ là quyết định điều phối source/contract.
+
+
+## Source-level contract inventory / Kiểm kê contract ở cấp source
+
+The existing master `services/mcp-server/rag_mcp_server/capabilities.py` already defines the backend port and approved capability surface:
+- Tools: `search_pdf_docs`, `query_csv_semantic`, `query_csv_sql`, `list_accessible_sources`.
+- Resource templates: `rag://docs/{doc_id}/metadata`, `rag://docs/{doc_id}/page/{page_number}`, `rag://csv/{dataset_id}/schema`.
+- Prompts: `analyze_with_citations`, `reconcile_pdf_vs_csv`.
+- Backend methods: `search_pdf_docs`, `query_csv_semantic`, `query_csv_sql`, `list_accessible_sources`, `get_document_metadata`, `get_document_page`, `get_csv_schema`.
+
+Current `services/doc-service/rag_doc_service/app.py` exposes upload create/complete/status, ACL update, and internal ACL/access/ingest-context routes only. It does not expose source listing, document metadata/page, or CSV schema routes. Current query-api `POST /v1/query` accepts `QueryRequest(query, top_k, filters)` and returns SSE for a completed query; it is not a typed `McpSearchOutput` adapter contract. Therefore a concrete HTTP backend cannot be safely inferred from these routes alone.
+
+Master hiện tại trong `services/mcp-server/rag_mcp_server/capabilities.py` đã định nghĩa backend port và capability surface được duyệt:
+- Tools: `search_pdf_docs`, `query_csv_semantic`, `query_csv_sql`, `list_accessible_sources`.
+- Resource templates: `rag://docs/{doc_id}/metadata`, `rag://docs/{doc_id}/page/{page_number}`, `rag://csv/{dataset_id}/schema`.
+- Prompts: `analyze_with_citations`, `reconcile_pdf_vs_csv`.
+- Backend methods gồm bảy method tương ứng được liệt kê ở trên.
+
+`services/doc-service/rag_doc_service/app.py` hiện chỉ expose upload create/complete/status, ACL update và internal ACL/access/ingest-context. Chưa có route list source, document metadata/page hoặc CSV schema. Query-api `POST /v1/query` nhận `QueryRequest(query, top_k, filters)` và trả SSE cho query hoàn tất; đây không phải typed `McpSearchOutput` adapter contract. Vì vậy không thể suy ra an toàn một HTTP backend cụ thể chỉ từ các route hiện có.
+
+**Binding implementation path / Đường triển khai bắt buộc:** I2 should implement a concrete backend only by adding/using explicitly typed downstream contracts that preserve the existing `McpBackend` method semantics. Keep tenant identity from verified assertion context, never accept tenant_id from MCP tool arguments. Doc-service metadata/page/list/schema routes must enforce the service credential and independently enforce tenant/document ACL; query operations must preserve the authoritative ACL post-check and return typed citations/items. If route DTOs are added, define them in shared rag-contracts first and keep request/response schemas versioned and bounded. Do not tunnel arbitrary method names through one generic untyped endpoint.
+
+**Đường triển khai ràng buộc:** I2 chỉ implement backend cụ thể bằng downstream contract typed được bổ sung/sử dụng rõ ràng, giữ semantics của `McpBackend`. Tenant identity phải lấy từ assertion đã verify, không nhận tenant_id từ tool arguments. Doc-service routes metadata/page/list/schema phải enforce service credential và tự kiểm tra tenant/document ACL; query operations giữ authoritative ACL post-check và trả typed citations/items. Nếu bổ sung route DTO, định nghĩa trong shared rag-contracts trước, schema request/response có version và giới hạn kích thước. Không tunnel method name tùy ý qua một generic endpoint không typed.
