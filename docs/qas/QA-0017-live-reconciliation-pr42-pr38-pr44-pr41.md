@@ -106,3 +106,17 @@ Directly fetched the PR #42 shared port and PostgreSQL adapter. The current prot
 After the QA/issue/ledger commits, compare against current master (tip `4735debe3ec6271a18c0a3a6ae7305b26af98b96`) reports: PR #42 = 26 ahead / 7 behind; PR #38 = 17 / 14; PR #44 = 57 / 14; PR #43 = 15 / 7; PR #41 = 12 / 7. The behind counts include SA documentation commits after the common base; they are not proof of source conflicts. Refresh/reapply only owned source/test paths from latest master and preserve current docs. Stop if new source hunks cannot be reconciled. No force-push.
 
 Sau commit QA/issue/ledger, compare với master mới nhất: #42 = 26/7; #38 = 17/14; #44 = 57/14; #43 = 15/7; #41 = 12/7. Các commit behind gồm tài liệu SA mới, không tự động đồng nghĩa source conflict. Refresh/reapply riêng source/test thuộc quyền sở hữu trên master mới nhất, giữ nguyên docs hiện hành và dừng nếu có hunk source mới chưa giải quyết được.
+
+
+## Superseding reconciliation — PR #42/#44/#45/#46 (2026-12-22 17:01 +07:00) / Đối chiếu thay thế — PR #42/#44/#45/#46
+
+This section supersedes the earlier PR #38/#43/#41 integration targets and stale base references where newer PR descriptions identify the latest master `50ac0cf7323244612daddb29f892f177d4e8aa58`:
+
+- I1 F2.1/F2.3: PR #42 remains candidate, but its recorded base is `d71aa0f...`; refresh/compare against `50ac0cf...` before integration. Its latest description says **28** protocol methods and matching adapter methods; this supersedes the earlier 27-method statement. Source review and runtime acceptance remain incomplete.
+- I1 F1.3/F7.3 + F11.1: PR #44 is the current integrated source candidate. QA-0018 resolves its scope question with an explicit Cognito-only provider mapper while retaining canonical internal/assertion scopes. F7.3 remains incomplete until the I2 concrete backend consumes downstream auth.
+- I1 F9.1/F9.2: PR #46 is the combined network/data source candidate based on `50ac0cf...`; PR #41 is a source predecessor. Keep EKS gated by task 0.5, Cognito app-client/resource-server provisioning gated by task 0.3, Route53/ACM/domain user-owned, and observability separate.
+- I2 F5.4: PR #45 is the latest fresh-master reapplication; PR #38 is source/history reference only. I2 continues #45 and does not maintain two parallel F5.4 integration branches.
+
+Earlier statements in this QA that PR #42 had 27 methods or that #38/#43/#41 were the newest integration targets are superseded by this section and QA-0018. All validation remains NOT RUN / DEFERRED.
+
+Phần này thay thế target PR #38/#43/#41 và các base cũ khi mô tả PR mới xác định master `50ac0cf...`: #42 cần refresh và hiện có 28 method; #44 là tích hợp auth/audit và áp dụng QA-0018; #46 là network/data; #45 là F5.4 target duy nhất. #38/#41/#43 giữ làm source reference. Các gate 0.3/0.5 và validation NOT RUN / DEFERRED vẫn giữ nguyên.
