@@ -380,3 +380,15 @@ The behind counts include the Solution Architect documentation commits. Recheck 
 - PR #30's last PR metadata fetch reports mergeable=false after master advanced. Keep draft and unmerged. The branch is still the active F2.1 candidate; its code progress is described in QA-0008.
 - Implementer 1 schedule is active. Implementer 2 schedule is paused; a resume attempt was rejected because the account currently allows only 3 scheduled tasks. No schedule cadence or other automation was changed. SA has posted explicit task handoffs on PR #30/#25/#23/#18/#22 and published QA-0008. Resume Implementer 2 only when a scheduled-task slot is available; do not pause another user schedule to make room.
 - No runtime environment: continue code/interface/test-source work only. All execution/validation remains **NOT RUN / DEFERRED**.
+
+
+## Solution Architect live reconciliation and task allocation — 2026-12-22 / Đối chiếu trực tiếp và phân công task của Solution Architect
+
+- Latest master reviewed: `2e8ea05da31ddd689642454be1c4a23893aa5952`; QA-0009 added in `9697605987d3acd38fa92ef9c8b1200ca9277cc1`.
+- Current compares: PR #30 F2.1 = 15 ahead / 12 behind; PR #25 F2.2 = 14 / 39; PR #23 F2.4 = 5 / 39; PR #18 F3.4 = 16 / 52; PR #22 F1.3 = 16 / 46. All feature branches diverged; reapply owned paths only, never force-push.
+- `feat/rag-mvp-code-first` is 72 ahead / 79 behind and mixes historical docs and multiple implementation paths. It is not a safe integration base; do not merge wholesale.
+- Implementer 1 (odd): primary queue F2.1/F2.3 on PR #30 — implement seven existing deletion adapter methods and production `build_app()/DocumentService` injection; then F1.3/F7.3, F5.3, F11.1/F9. Do not redesign the shared port without evidence of a concrete gap.
+- Implementer 2 (even): next safe task F5.4 on fresh branch `feat/rag-mvp-even-f5-4-query-sse`, created from PR #30 HEAD `82ee291435566d50e9242fcddcc59d246ce462e9`. Owned paths: query-api SSE/orchestration/tests and ISSUE-0007/0008 only. No doc-service repository paths.
+- I2 follow-on queue: F3.4 manifest worker integration; F2.4 deletion coordinator; F2.2 ACL worker after F3.4 and F2.1 outbox/lease integration. Reapply only owned paths from old PRs #18/#23/#25; never copy stale shared port/migration/ledger files.
+- I2 automation remains paused; no schedule was modified. Keep handoff durable in QA-0009 and PR comments until an existing scheduled run is available.
+- No environment exists. Tests, migrations, static checks, build, CI, Helm/CDK, deployment/cloud are **NOT RUN / DEFERRED**. No PR merged.
