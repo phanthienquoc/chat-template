@@ -99,3 +99,10 @@ Directly fetched the PR #42 shared port and PostgreSQL adapter. The current prot
 Đã fetch trực tiếp shared port và adapter PR #42. Port hiện khai báo **28 public async methods** (không phải 27 như mô tả PR); adapter có đủ tên method tương ứng. Hai method `get_ingest_context()` và `get_status()` gọi các method đọc đã có transaction tenant-scoped; các method còn lại gọi helper transaction tenant-local. Đây chỉ là kiểm kê method/source, không chứng minh behavior hoặc runtime.
 
 **Required PR description correction / Yêu cầu sửa mô tả PR:** update the count from 27 to 28, or explain explicitly if one method is intentionally excluded from the claimed count. Keep this correction source-only; no validation command is needed.
+
+
+## Final freshness after SA documentation commits / Độ mới cuối sau commit tài liệu SA
+
+After the QA/issue/ledger commits, compare against current master (tip `4735debe3ec6271a18c0a3a6ae7305b26af98b96`) reports: PR #42 = 26 ahead / 7 behind; PR #38 = 17 / 14; PR #44 = 57 / 14; PR #43 = 15 / 7; PR #41 = 12 / 7. The behind counts include SA documentation commits after the common base; they are not proof of source conflicts. Refresh/reapply only owned source/test paths from latest master and preserve current docs. Stop if new source hunks cannot be reconciled. No force-push.
+
+Sau commit QA/issue/ledger, compare với master mới nhất: #42 = 26/7; #38 = 17/14; #44 = 57/14; #43 = 15/7; #41 = 12/7. Các commit behind gồm tài liệu SA mới, không tự động đồng nghĩa source conflict. Refresh/reapply riêng source/test thuộc quyền sở hữu trên master mới nhất, giữ nguyên docs hiện hành và dừng nếu có hunk source mới chưa giải quyết được.
