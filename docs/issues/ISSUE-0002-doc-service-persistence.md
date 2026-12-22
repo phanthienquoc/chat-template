@@ -155,3 +155,10 @@ PR #39 hiện là candidate tích hợp F2.1/F2.3 của I1, dựa trên master �
 I1 handoff: review complete DocumentRepository method coverage and transaction/RLS behavior; preserve event-type-filtered outbox, owner/lease-scoped ack/release, atomic deletion/CSV cleanup and production repository injection. Add source tests for rollback, RLS, idempotency collision, event isolation and deletion retry. Keep draft; F2.1/F2.3 remain IN PROGRESS until later runtime acceptance. PR #33 is a source reference only.
 
 Bàn giao I1: review đầy đủ method coverage và transaction/RLS; giữ outbox filter event type, ack/release có owner/lease, deletion/CSV atomic và production injection. Bổ sung test source cho rollback, RLS, idempotency, event isolation và deletion retry. Giữ draft; PR #33 chỉ là source reference.
+
+
+## Fresh-master review — PR #42 (2026-12-22) / Review fresh-master — PR #42 (2026-12-22)
+
+PR #42 replaces PR #39 as the current F2.1/F2.3 candidate. Compare against master `d71aa0f854b0ba046a4e26db745131145c1e4406`: 26 ahead / 0 behind. Its source description reports all 27 shared repository methods implemented, transaction-local RLS, event-type-filtered outbox claim, durable deletion lifecycle, production build_app injection and source tests for rollback/RLS/replay/state drift. SA requires a method-by-method source review before source acceptance; no runtime acceptance is claimed. See QA-0017.
+
+PR #42 thay PR #39 làm candidate F2.1/F2.3 hiện tại. Đã có 27 method, adapter, deletion guards và production wiring theo mô tả PR. Cần review source từng method, RLS, transaction, idempotency và retry trước khi chấp nhận ở cấp source. Runtime vẫn NOT RUN / DEFERRED.
