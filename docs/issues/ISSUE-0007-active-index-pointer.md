@@ -23,3 +23,12 @@ See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §6.
 - **Implementer 1 owns the doc-service/ingest context integration** with F2.1: ingestion must receive the same tenant-specific index pointer. Do not use one process-wide ACTIVE_INDEX for multi-tenant runtime.
 - Environment ACTIVE_INDEX is permitted only as an isolated test fallback. This is an implementation task, not an external dependency; proceed using the existing tenants.active_index column.
 - Keep open until runtime query and ingest paths use the same durable tenant pointer.
+
+
+## Task ownership correction — F5.4 / Đính chính phân công task — F5.4
+
+The approved plan §2.2 defines task 5.4 as SSE `/v1/query` plus cache key `principal_hash`, `acl_version`, `active_index`; task 5.4 is even and belongs to **Implementer 2**, not Implementer 1. Implementer 1 owns the F2.1 repository methods that persist/read tenant active_index (already present on PR #30). Implementer 2 owns query-side tenant active-index resolution, cache-key integration and consistency with the ingestion index version.
+
+Plan §2.2 quy định task 5.4 là SSE `/v1/query` và cache key gồm `principal_hash`, `acl_version`, `active_index`; task 5.4 là task chẵn, thuộc **Implementer 2**, không phải Implementer 1. Implementer 1 chỉ sở hữu repository F2.1 để lưu/đọc active_index theo tenant (đã có trên PR #30). Implementer 2 sở hữu query-side resolution, cache key và consistency với index version khi ingestion.
+
+No environment is available. Continue source/interface and test-source implementation only; do not execute validation or runtime commands. See [QA-0008](../qas/QA-0008-code-only-implementation-coordination.md).
