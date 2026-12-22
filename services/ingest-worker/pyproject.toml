@@ -6,6 +6,7 @@ dependencies = [
   "rag-contracts",
   "rag-core",
   "rag-clients",
+  "rag-storage",
   "boto3>=1.35,<2",
   "PyYAML>=6,<7",
   "psycopg[binary]>=3.2,<4",
@@ -15,6 +16,7 @@ dependencies = [
 rag-contracts = { workspace = true }
 rag-core = { workspace = true }
 rag-clients = { workspace = true }
+rag-storage = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
