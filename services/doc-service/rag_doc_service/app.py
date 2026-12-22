@@ -115,8 +115,8 @@ def create_app(
     async def set_principal_groups(
         tenant_id: str,
         principal_id: str,
+        request: Request,
         groups: list[str] = Body(...),
-        request: Request = None,
     ) -> dict[str, int]:
         require_internal(request)
         try:
