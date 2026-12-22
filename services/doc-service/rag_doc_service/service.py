@@ -113,17 +113,10 @@ class DocumentService:
 
     async def _publish_pending_ingest_events(self, tenant_id: str) -> None:
         records = await self.repository.claim_outbox(
-            tenant_id=tenant_id, worker_id=self._outbox_worker_id,
-            limit=100, lease_seconds=60,
+            tenant_id=tenant_id, event_type="document.ingest.requested",
+            worker_id=self._outbox_worker_id, limit=100, lease_seconds=60,
         )
         for record in records:
-            if record.event_type != "document.ingest.requested":
-                await self.repository.release_outbox(
-                    tenant_id=tenant_id, event_id=record.event_id,
-                    worker_id=self._outbox_worker_id,
-                    error="event type is handled by a different dispatcher",
-                )
-                continue
             try:
                 job = IngestJob.model_validate(record.payload)
                 await self.job_queue.publish(job)
