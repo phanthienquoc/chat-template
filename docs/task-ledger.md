@@ -625,3 +625,16 @@ Final compare after the last ISSUE-0005/ISSUE-0010 SA commits: master `58eedd933
 - Next dependency queue: #55 shared adapter → #54 F3.4 durable manifest → F2.2 ACL worker and F2.4 deletion coordinator. F2.2 uses event-type-specific outbox + DB lease/fencing; F2.4 uses the shared repository and durable manifest. F7.2 backend follows shared I1 auth port and owns only MCP capability/backend paths.
 - All tests, lint, type-check, builds, migrations, CI, Helm/CDK validation, deployment and cloud operations remain **NOT RUN / DEFERRED**. No PR merged/force-pushed; no schedule or workflow changed.
 
+
+
+## SA live decision — F3.4 shared manifest and lifecycle blockers (2026-12-22 20:06 +07:00)
+
+QA-0025 resolves the explicit I2 escalations QA-0023 and QA-0024. There is no odd/even task ownership; assignments below are workload/dependency based.
+
+- **I1 / PR #55 — priority shared-contract extension:** add immutable `ChunkManifestRecord`, `list_chunk_manifests(tenant_id, doc_id)`, and atomic `complete_ingest(tenant_id, doc_id, event_id, doc_version_hash, index_version, chunk_ids)` with typed idempotent result. Own only shared contracts, adapter, package exports and their tests. `complete_ingest` atomically verifies exact event/version/job, persists manifest, and transitions document + version + job to INDEXED under tenant RLS. Reject deletion/mismatch/conflicting replay. INDEXED is the terminal success value from the existing IngestStatus enum.
+- **I2 / PR #56 — worker-only integration:** keep current safe partial behavior until I1 publishes the APIs; then consume both methods, clean exact IDs from prior document versions for the same index only, retain old-index manifests/vectors for blue-green rollback, and ack SQS last. Own ingest-worker wiring/processor/tests only; do not modify shared port/adapter/migration.
+- **I2 independent streams:** continue #59 F5.4 as primary independent work; #58 F4.3 and #57 F6.3 remain isolated narrow hardening. Avoid starting F2.2/F2.4 worker integration until shared APIs are published; prepare source/test plans only.
+- **I1 secondary:** #52 auth/observability and #53 infra continue in their existing isolated paths after the #55 shared contract is published. #52 must consume QA-0021 and remove ISSUE-0011 collision; F7.3 remains incomplete until I2 F7.2 consumes the auth port.
+- PR #55 head at review: `eefc3a30cb9a90411a49aedaeaf92b797933d01e`; PR #56 head: `47745bd38d2b1d9b12a76b2f53b7216cf274f4f9`. PR #56 is stacked on #55. Do not retarget/merge until dependency integration is authorized. I1 should post exact API signatures and handoff on #55; I2 should reapply worker-only paths on the updated #55 base after that handoff.
+- QA-0023/0024 are resolved by QA-0025; ISSUE-0014/0015 now record implementation status. No broad vector filter deletion; no duplicate repository; external vector operations stay outside DB transaction.
+- All tests, lint, type-check, builds, migrations, CI, Helm/CDK validation, deployment and cloud operations remain **NOT RUN / DEFERRED**. No PR merged/force-pushed; no schedules/workflows changed.
