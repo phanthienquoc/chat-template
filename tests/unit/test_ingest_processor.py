@@ -75,6 +75,10 @@ async def test_pdf_ingest_extracts_chunks_embeds_and_upserts():
     result = await processor.process(make_job(), context=context())
 
     assert len(result.chunk_ids) == 1
+    assert result.manifest.repository_key == (
+        "tenant-a", "doc-a", "0123456789abcdef", "v1"
+    )
+    assert result.manifest.chunk_ids == result.chunk_ids
     stored = await vectors.query("tenant-a", (0.1, 0.2), top_k=1)
     assert stored[0]["metadata"]["page"] == 3
     assert stored[0]["metadata"]["allowed_groups"] == ["finance"]
