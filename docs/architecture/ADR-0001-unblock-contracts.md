@@ -185,3 +185,29 @@ Consumers must validate lease ownership and load latest ACL revision before each
 Lease PostgreSQL theo tenant/document, owner và fencing token tăng đơn điệu là cơ chế tuần tự hóa worker hợp tác đã duyệt, không phải fence nguyên tử tại Pinecone vì API metadata update không nhận token repository làm điều kiện ghi. Request cũ đã gửi có thể hoàn tất sau khi lease hết hạn/cấp lại.
 
 Consumer phải validate lease và đọc ACL revision mới nhất trước từng batch, sau đó đọc lại cả hai sau từng batch. Nếu lease/fence hoặc revision thay đổi, dừng xử lý, không ack outbox cũ và kích hoạt retry/reconcile từ ACL chuẩn mới nhất. Chỉ ack khi đã cập nhật đủ manifest ID và revision sau batch vẫn ổn định. Authoritative doc-service ACL post-check luôn bắt buộc và là ranh giới bảo mật cho revocation trong thời gian vector metadata hội tụ. Không tuyên bố Pinecone CAS hoặc không có cửa sổ stale-write.
+
+
+## 13. Code-only coordination and F5 task ownership correction — 2026-12-22
+## 13. Điều phối code-only và đính chính phân công F5 — 2026-12-22
+
+The user confirmed that no runnable environment is currently available. This does not block implementation. Implementers must continue interface, contract, schema/migration-source, production code, adapter, fake and test-source work. Do not run tests, lint, type checks, builds, Docker Compose, migrations, CI, Helm/CDK validation, deployment or cloud operations until the user provides an environment. All validation remains **NOT RUN / DEFERRED**. This supersedes any earlier wording that could be interpreted as waiting for runtime validation before continuing code.
+
+Người dùng xác nhận hiện chưa có môi trường thực thi. Điều này không chặn implementation. Implementer tiếp tục interface, contract, schema/source migration, production code, adapter, fake và test source. Không chạy test, lint, type-check, build, Docker Compose, migration, CI, Helm/CDK validation, deployment hoặc cloud operations cho tới khi người dùng cung cấp môi trường. Validation luôn **NOT RUN / DEFERRED**. Quyết định này thay thế mọi câu chữ trước đây có thể bị hiểu là phải chờ runtime validation mới được tiếp tục code.
+
+The approved plan §2.2 is authoritative for task IDs: odd final component belongs to Implementer 1; even final component belongs to Implementer 2. Correct F5 mapping:
+- F5.3 = rerank + grounded prompt + generate + citations; Implementer 1.
+- F5.4 = SSE `/v1/query` + cache key (`principal_hash`, tenant `acl_version`, tenant `active_index`); Implementer 2.
+- Incremental provider streaming is part of F5.4's SSE implementation when required; it is not F5.3 and not an Implementer 1 task.
+- Implementer 1 owns persistence/read methods for tenant `active_index` in F2.1; Implementer 2 owns query-side active-index resolution and F5.4 cache/SSE integration.
+
+Plan §2.2 là nguồn chuẩn cho task ID: chữ số cuối lẻ thuộc Implementer 1, chẵn thuộc Implementer 2. Phân công F5 đúng:
+- F5.3 = rerank + grounded prompt + generate + citation; Implementer 1.
+- F5.4 = SSE `/v1/query` + cache key (`principal_hash`, tenant `acl_version`, tenant `active_index`); Implementer 2.
+- Incremental provider streaming thuộc phần SSE F5.4 khi cần; không thuộc F5.3 hoặc Implementer 1.
+- Implementer 1 sở hữu persistence/read tenant `active_index` trong F2.1; Implementer 2 sở hữu query-side resolution và tích hợp SSE/cache F5.4.
+
+Current F2.1 implementation candidate is PR #30. Its shared port declares deletion lifecycle/context/CSV cleanup methods, but the PostgreSQL adapter still lacks those seven method implementations. Production `build_app()` does not inject the adapter and `DocumentService` still has in-memory state. Implementer 1 completes those adapter methods and production wiring in PR #30; Implementer 2 consumes the same port for F2.2/F2.4/F3.4. Do not create a second repository.
+
+Candidate implementation F2.1 hiện tại là PR #30. Shared port đã khai báo các method deletion lifecycle/context/CSV cleanup, nhưng PostgreSQL adapter còn thiếu bảy method. Production `build_app()` chưa inject adapter và `DocumentService` vẫn có in-memory state. Implementer 1 hoàn thiện adapter và production wiring trong PR #30; Implementer 2 dùng cùng port cho F2.2/F2.4/F3.4. Không tạo repository thứ hai.
+
+See [QA-0008](../qas/QA-0008-code-only-implementation-coordination.md) for exact branch refresh rules, file ownership, acceptance steps and no-environment guardrails. The three approved diagrams remain unchanged because this coordination decision does not change service topology or data-flow boundaries.
