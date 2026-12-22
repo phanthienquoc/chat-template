@@ -176,3 +176,24 @@ async def test_cognito_wire_scope_is_not_accepted_for_downstream_service_token()
             ])
         )
     assert error.value.status_code == 401
+
+
+def test_service_token_verifier_rejects_non_https_issuer_audience_and_jwks():
+    class AssertionVerifier:
+        async def verify(self, token: str):
+            raise AssertionError("not reached")
+
+    common = {
+        "service_issuer": "https://service-issuer.example",
+        "service_audience": "https://query.example",
+        "service_client_id": "mcp-server",
+        "service_jwks_url": "https://service-issuer.example/jwks",
+        "assertion_verifier": AssertionVerifier(),
+    }
+    for field, value in (
+        ("service_issuer", "http://service-issuer.example"),
+        ("service_audience", "http://query.example"),
+        ("service_jwks_url", "http://service-issuer.example/jwks"),
+    ):
+        with pytest.raises(ValueError, match="HTTPS"):
+            DualCredentialTenantProvider(**{**common, field: value})
