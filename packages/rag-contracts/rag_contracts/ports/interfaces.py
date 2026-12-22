@@ -144,3 +144,8 @@ class AclResolver(Protocol):
     async def can_access(
         self, tenant_id: str, principal_id: str, doc_id: str
     ) -> bool: ...
+
+class TenantConfigStore(Protocol):
+    """Read-only query-side projection of the tenant's authoritative active index."""
+
+    async def get_active_index(self, tenant_id: str) -> str | None: ...
