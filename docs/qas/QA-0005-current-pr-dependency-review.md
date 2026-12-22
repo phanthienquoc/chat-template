@@ -50,3 +50,17 @@ PR #25's `asyncio.Lock` only serializes one process. Distinct outbox events for 
 - **F3.4:** giữ FK document-version; chỉ INDEXED sau khi persist đủ manifest ID. Old-version cleanup vẫn là acceptance item.
 - **F1.3/F7.3:** cập nhật PR #22 theo master mới; triển khai downstream credential wiring riêng; operator phải trả lời task 0.3 về Cognito RFC 8707/resource/audience hoặc chọn Keycloak fallback đã ghi.
 - Không chạy tests, migration, static checks, build, GitHub Actions hoặc deployment. Validation vẫn NOT RUN / DEFERRED.
+
+
+## Branch freshness after review updates — 2026-12-22 / Độ mới của branch sau cập nhật review
+
+Latest master at recheck: `812d81947cf41dfef7f88c781e809d4ce2292387`.
+
+- PR #26 vs master: **6 ahead / 6 behind**, GitHub reports mergeable=false. Implementer 1 must refresh without force-push, preserving the F2.1-owned files and resolving docs/task-ledger overlap.
+- PR #23 vs master: **5 ahead / 9 behind**, mergeable=false. Implementer 2 must refresh only F2.4 coordinator/tests after the shared contract changes.
+- PR #18 vs master: **16 ahead / 22 behind**. Keep draft; preserve F2.1 document-version FK.
+- PR #22 vs master: **16 ahead / 16 behind**, mergeable=false. Refresh only F1.3-owned files; do not overwrite master task ledger.
+- PR #25 is **14 ahead / 9 behind PR #26** and still based on superseded PR #24. Reapply only F2.2-owned files on the updated F2.1 contract.
+- PR #20 is still the older F2.4 stack on PR #18; PR #23 is the refreshed candidate. No rebase, force-push, merge, test or CI run was performed by Solution Architect.
+
+Master mới nhất tại lần kiểm tra lại: `812d81947cf41dfef7f88c781e809d4ce2292387`. PR #26 đang ahead 6/behind 6 và mergeable=false; PR #23 ahead 5/behind 9 và mergeable=false; PR #18 ahead 16/behind 22; PR #22 ahead 16/behind 16 và mergeable=false; PR #25 ahead 14/behind 9 so với PR #26 và vẫn dựa trên PR #24 đã superseded. PR #20 vẫn là stack F2.4 cũ; PR #23 là candidate đã refresh. Solution Architect không rebase, force-push, merge hoặc chạy test/CI.
