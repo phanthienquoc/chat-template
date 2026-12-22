@@ -30,6 +30,8 @@ from rag_ingest_worker.tenant_source import ConfiguredTenantIdSource
 from rag_ingest_worker.worker import IngestWorker
 from rag_storage import PostgresDocumentRepository
 
+logger = logging.getLogger(__name__)
+
 
 def load_csv_schemas(directory: Path) -> dict[str, CsvSchema]:
     schemas: dict[str, CsvSchema] = {}
