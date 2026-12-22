@@ -9,7 +9,9 @@ import pytest
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
+from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestStatus, SourceType
+from rag_contracts.models import AclUpdate
 from rag_contracts.ports.document_repository import DocumentCreate
 from rag_doc_service.postgres_repository import PostgresDocumentRepository
 
@@ -132,10 +134,6 @@ async def test_manifest_writer_rejects_empty_or_duplicate_ids_and_preserves_fk()
     assert await repository.get_chunk_manifest(
         f"other-{uuid4().hex}", doc_id, "c" * 64, "v1"
     ) is None
-
-
-from rag_contracts.auth import TenantContext
-from rag_contracts.models import AclUpdate
 
 
 def tenant_context(tenant_id: str, subject: str = "owner-1") -> TenantContext:
