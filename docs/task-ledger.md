@@ -589,3 +589,20 @@ Danh sách candidate hiện tại (22/12/2026 17:01 +07:00): I1 tiếp tục #42
 - PR #52 reports auth/audit source and Cognito scope mapper but explicitly notes the Cognito M2M audience incompatibility. Apply QA-0021 before considering auth source ready. F7.3 remains end-to-end incomplete until I2 F7.2 consumes the downstream auth port.
 - PR #53 reports isolated VPC/data CDK resources and authored assertion tests. EKS, Cognito app-client, Route53/ACM/domain and observability remain excluded/gated.
 - All tests, migrations, lint/type/build, CI, CDK/Helm validation, deployments and cloud operations remain **NOT RUN / DEFERRED**. No PR merged, no force-push, no workflow or schedule changed.
+
+
+## Final branch freshness after QA-0020/QA-0021 — 2026-12-22 18:07 +07:00
+
+Master after SA docs/comments: `9b7f988c2ac343395e457ff5a31bf9cf3e9929e5`. Exact GitHub compare against master:
+
+| PR | Workstream | Ahead / Behind | Current decision |
+|---|---|---:|---|
+| #51 | I1 F2.1/F2.3 | 20 / 7 | Sole fresh-master F2.1 candidate; I1 adds QA-0020 `rag-storage` extraction and refreshes safely after SA docs. |
+| #52 | I1 F1.3/F7.3/F11.1 | 42 / 7 | Sole auth/audit candidate; apply QA-0021, separate Cognito inbound user issuer from resource-capable service M2M issuer. PR body currently adds a file named ISSUE-0011 for Cognito M2M, colliding with master ISSUE-0011 deletion cascade; replace with ISSUE-0013 and do not import stale issue number. |
+| #53 | I1 F9.1/F9.2 | 11 / 7 | Current infra candidate; rebase/reapply only infra-owned paths as needed; EKS/task 0.5, Cognito provisioning, DNS/ACM and F9.6 remain excluded. |
+| #47 | I2 F5.4 | 24 / 7 | Sole F5.4 candidate; #45 superseded. Continue source review and keep all provider/query/cache/test paths isolated from I1. |
+| #48 | I2 F3.4 QA escalation | 4 / 7 | Resolved by QA-0020 option A; documentation-only branch is not an integration target. |
+| #49 | I2 F4.3 hardening | 3 / 7 | Independent CSV string/null semantics fix; may continue as a separate narrow PR. |
+| #50 | I2 F6.3 hardening | 2 / 7 | Independent SQL AST sequence-side-effect guard; may continue separately. |
+
+Seven behind commits are SA documentation updates after the common base; they do not establish source conflicts. Refresh safely and preserve master QA/issue/ledger. No PR was merged or force-pushed.
