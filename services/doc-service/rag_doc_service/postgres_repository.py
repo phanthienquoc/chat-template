@@ -411,6 +411,10 @@ class PostgresDocumentRepository:
                 f"{tenant_id}:{doc_id}:{expected_checksum_sha256.lower()}:"
                 f"{schema_version}:{index_version}"
             )
+            await connection.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (idempotency_key,),
+            )
             existing = await connection.execute(
                 """
                 SELECT j.event_id, j.idempotency_key, j.tenant_id, j.doc_id,
