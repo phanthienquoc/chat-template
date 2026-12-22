@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import test from "node:test";
 import * as cdk from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
@@ -21,6 +20,10 @@ test("RagNetwork provisions a two-AZ VPC with one NAT gateway", () => {
   template.resourceCountIs("AWS::EC2::Subnet", 4);
   template.resourceCountIs("AWS::EC2::NatGateway", 1);
   template.resourceCountIs("AWS::EC2::InternetGateway", 1);
+  template.hasResourceProperties("AWS::EC2::SecurityGroup", {
+    SecurityGroupIngress: [],
+    SecurityGroupEgress: [],
+  });
   template.hasResourceProperties("AWS::EC2::Subnet", {
     MapPublicIpOnLaunch: true,
   });
