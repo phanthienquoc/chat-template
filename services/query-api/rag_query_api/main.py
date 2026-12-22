@@ -121,6 +121,7 @@ def build_app() -> FastAPI:
         service_issuer=settings.service_token_issuer or "",
         service_audience=settings.query_api_resource_url or "",
         service_client_id=settings.service_token_client_id or "",
+        service_client_id_claim=settings.service_token_client_id_claim,
         service_jwks_url=settings.service_token_jwks_url or "",
         assertion_verifier=assertion_verifier,
     )
