@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from opentelemetry import trace
 
 from rag_contracts.auth import TenantContext
+from rag_core.auth.fastapi import tenant_dependency
 
 from rag_core.observability import (
     AuditEvent,
@@ -300,7 +301,7 @@ def test_tenant_dependency_exposes_only_verified_context_to_scope():
     @app.get("/whoami")
     async def whoami(
         request: Request,
-        verified=Depends(__import__("rag_core.auth.fastapi", fromlist=["tenant_dependency"]).tenant_dependency(Verifier())),
+        verified=Depends(tenant_dependency(Verifier())),
     ):
         return {
             "tenant_id": verified.tenant_id,
