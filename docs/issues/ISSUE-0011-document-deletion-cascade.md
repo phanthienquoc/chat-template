@@ -116,3 +116,10 @@ PR #23 (`feat/rag-mvp-even-f2-4-coordinator-refresh`) is 5 ahead / 27 behind cur
 PR #30 shared port đã khai báo các method deletion nhưng PostgreSQL adapter chưa implement; phần adapter thuộc Implementer 1. PR #23 đang diverged 5 ahead / 27 behind. Implementer 2 tạo branch mới từ PR #30, chỉ apply lại `deletion.py` và unit-test source, thay protocol `DeletionRepository` riêng bằng shared `DocumentRepository`. Coordinator chỉ dùng fake theo đúng method; không viết SQL hoặc tạo repository thứ hai.
 
 Required sequence remains: atomic begin (authorize + DELETING + tenant acl_version bump + idempotent operation); delete vectors by exact manifest IDs; transactional CSV cleanup; delete exact object last; persist every step; complete only when all required steps succeed. Missing/incomplete manifest fails closed. No environment is available, so implement coordinator/adapter code and test source only; validation **NOT RUN / DEFERRED**.
+
+
+## SA live branch reconciliation — 2026-12-22 / Đối chiếu nhánh trực tiếp của SA
+
+PR #23 is 5 ahead / 39 behind current master `2e8ea05da31ddd689642454be1c4a23893aa5952`. Keep it draft and do not merge as-is. Implementer 2 must reapply only `deletion.py` and its unit-test source onto a fresh branch based on the shared F2.1 integration candidate, replacing its private repository protocol with the shared `DocumentRepository` port.
+
+Implementer 1 owns the seven PostgreSQL deletion methods and production injection in PR #30. Implementer 2 owns orchestration only. Preserve atomic begin (authorization + DELETING + tenant ACL epoch + idempotent operation), exact persisted manifest-ID vector deletion, transactional CSV cleanup, exact object deletion last, durable step progress, retry/idempotency and fail-closed missing manifest. Runtime validation remains **NOT RUN / DEFERRED**.
