@@ -56,3 +56,18 @@ PR #27 bổ sung lease theo tenant/document, owner và fencing token tăng đơn
 PR #29 now carries the shared F2.1 port and a partial PostgreSQL adapter, but it does not yet implement `update_acl`, outbox claim/ack/release or distributed lease methods. PR #25 remains 14 ahead / 19 behind master and diverged; its diff includes shared F2.1 port, migration and contract-test paths. Implementer 2 must reapply only F2.2-owned Pinecone adapter/consumer/worker/tests/ISSUE-0012 files onto the latest shared port from PR #29. Do not merge stale shared-port or migration copies. Follow QA-0006 for lease ownership, per-batch validation, post-batch revision check, reconciliation and mandatory authoritative post-check.
 
 PR #29 đã có shared port và adapter PostgreSQL một phần nhưng chưa implement `update_acl`, outbox claim/ack/release hoặc distributed lease. PR #25 đang diverged 14 ahead / 19 behind và chứa cả file shared F2.1. Implementer 2 chỉ reapply file F2.2 sở hữu lên shared port mới; không mang bản sao port/migration cũ. Áp dụng QA-0006 và giữ authoritative post-check.
+
+
+## Current F2.2 handoff — PR #30 shared repository / Bàn giao F2.2 hiện tại — shared repository PR #30
+
+PR #30 now implements the shared F2.1 ACL mutation/outbox and distributed lease methods on its branch. PR #25 is still stacked on the superseded port-only branch `feat/rag-mvp-implementer-1-f2-1-repository-port`, and its comparison to current master is 14 ahead / 27 behind. It must not be merged as-is.
+
+Implementer 2 must create a fresh branch from PR #30 HEAD and reapply only F2.2-owned files (Pinecone metadata updater, ACL worker, F2.2 tests and ISSUE-0012). Do not copy PR #25's stale repository port, migration 003, F2.1 tests or ledger. Use PR #30's `update_acl`, `claim_outbox`, ack/release and ACL lease/fencing methods.
+
+Implementer 2 tạo branch mới từ head PR #30 và chỉ apply file F2.2 sở hữu (Pinecone metadata updater, ACL worker, test F2.2 và ISSUE-0012). Không copy repository port, migration 003, test F2.1 hoặc ledger cũ trong PR #25. Dùng các method `update_acl`, `claim_outbox`, ack/release và ACL lease/fencing của PR #30.
+
+Follow QA-0006 exactly: validate lease owner/token/expiry and reload latest ACL revision before every batch; after every batch re-read both; if lease/revision changes, stop and do not ack the stale event; reconcile from current DB ACL. The lease is not Pinecone CAS. Keep authoritative retrieval ACL post-check mandatory.
+
+Áp dụng đúng QA-0006: validate lease và đọc ACL revision mới nhất trước mỗi batch; sau mỗi batch đọc lại cả hai; nếu lease/revision đổi thì dừng, không ack event cũ và reconcile từ ACL DB mới nhất. Lease không phải Pinecone CAS. Luôn giữ authoritative ACL post-check ở retrieval.
+
+No environment is currently available. Implement the worker/dispatcher interfaces, production code and test source only; all tests/CI/static/build/runtime validation remain **NOT RUN / DEFERRED**.
