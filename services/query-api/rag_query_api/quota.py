@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextvars import ContextVar
 from typing import Any
 
 from fastapi import HTTPException
 
 from rag_contracts.auth import TenantContext
-from rag_contracts.ports.interfaces import LlmProvider, LlmResult
+from rag_contracts.ports.interfaces import LlmProvider, LlmResult, LlmStreamEvent
 from rag_core.quotas import TenantQuotaExceeded, TenantQuotaManager
 from rag_query_api.service import QueryResult, RagQueryService
 
@@ -60,6 +61,38 @@ class QuotaAwareLlmProvider:
             max_tokens=max_tokens,
         )
 
+    async def stream(
+        self,
+        prompt: str,
+        *,
+        system_prompt: str | None = None,
+        temperature: float = 0.0,
+        max_tokens: int = 2048,
+    ) -> AsyncIterator[LlmStreamEvent]:
+        tenant_id = _current_tenant_id.get()
+        if not tenant_id:
+            raise PermissionError("tenant quota context is required for LLM streaming")
+        estimated_tokens = max(
+            1, (len(prompt) + len(system_prompt or "") + 3) // 4
+        ) + max_tokens
+        try:
+            await self.quota_manager.consume_tokens(tenant_id, estimated_tokens)
+        except TenantQuotaExceeded as exc:
+            raise _quota_http_error(exc) from exc
+        provider_stream = self.delegate.stream(
+            prompt,
+            system_prompt=system_prompt,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        try:
+            async for event in provider_stream:
+                yield event
+        finally:
+            close = getattr(provider_stream, "aclose", None)
+            if callable(close):
+                await close()
+
 
 class QuotaAwareRagQueryService(RagQueryService):
     """Count one RPM unit per authenticated request, including cache hits."""
@@ -77,6 +110,7 @@ class QuotaAwareRagQueryService(RagQueryService):
             analytical_handler=delegate.analytical_handler,
             cache=delegate.cache,
             cache_ttl_seconds=delegate.cache_ttl_seconds,
+            tenant_config_store=getattr(delegate, "tenant_config_store", None),
         )
         self.delegate = delegate
         self.quota_manager = quota_manager
@@ -101,5 +135,30 @@ class QuotaAwareRagQueryService(RagQueryService):
                 top_k=top_k,
                 filters=filters,
             )
+        finally:
+            _current_tenant_id.reset(token)
+
+
+    async def stream_query(
+        self,
+        question: str,
+        *,
+        tenant: TenantContext,
+        top_k: int = 5,
+        filters: dict[str, Any] | None = None,
+    ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
+        try:
+            await self.quota_manager.consume_request(tenant.tenant_id)
+        except TenantQuotaExceeded as exc:
+            raise _quota_http_error(exc) from exc
+        token = _current_tenant_id.set(tenant.tenant_id)
+        try:
+            async for event in self.delegate.stream_query(
+                question,
+                tenant=tenant,
+                top_k=top_k,
+                filters=filters,
+            ):
+                yield event
         finally:
             _current_tenant_id.reset(token)
