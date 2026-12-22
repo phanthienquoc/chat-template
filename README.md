@@ -66,3 +66,7 @@ Run commands from the repository root. The services use the workspace packages t
 ## Open implementation issues
 
 See `docs/issues/` for known remaining work, including durable PostgreSQL document persistence, relational CSV dataset loading and wiring, MCP OAuth integration, CDK/Helm infrastructure, and vector ACL metadata synchronization.
+
+## Expo mobile client
+
+A separate Expo React Native client is maintained in `apps/mobile`. It uses Expo Router and is isolated from the Python `uv` workspace. See [apps/mobile/README.md](apps/mobile/README.md) for setup commands and the API integration gates. The current screens are non-connected foundation placeholders; native OAuth, query streaming and document upload remain disabled until their backend contracts are approved.
