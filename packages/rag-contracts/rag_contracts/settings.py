@@ -52,6 +52,9 @@ class Settings(BaseSettings):
         "client_secret_basic", "client_secret_post"
     ] = "client_secret_basic"
     oauth_client_scopes: tuple[str, ...] = ("rag:query",)
+    oauth_scope_provider: Literal["generic", "cognito"] = "generic"
+    cognito_resource_server_identifier: str | None = None
+    cognito_scope_mappings: tuple[str, ...] = ()
     oauth_token_safety_skew_seconds: int = Field(default=30, ge=0, le=300)
     query_api_service_client_id: str | None = None
     identity_assertion_issuer: str | None = None
