@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlparse
 
 import jwt
 from fastapi import HTTPException, Request
@@ -41,6 +42,14 @@ class DualCredentialTenantProvider:
     ) -> None:
         if not all((service_issuer, service_audience, service_client_id, service_jwks_url)):
             raise ValueError("service token verifier configuration is incomplete")
+        for name, value in (
+            ("service_issuer", service_issuer),
+            ("service_audience", service_audience),
+            ("service_jwks_url", service_jwks_url),
+        ):
+            parsed = urlparse(value)
+            if parsed.scheme != "https" or not parsed.netloc:
+                raise ValueError(f"{name} must be an absolute HTTPS URL")
         self.service_issuer = service_issuer
         self.service_audience = service_audience
         self.service_client_id = service_client_id
