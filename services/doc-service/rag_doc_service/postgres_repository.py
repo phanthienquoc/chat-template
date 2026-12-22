@@ -13,9 +13,7 @@ from uuid import uuid4
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 
-from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestStatus, SourceType
-from rag_contracts.models import AclUpdate, DocumentIngestContext
 from rag_contracts.ports.document_repository import (
     DocumentCreate,
     DocumentSnapshot,
@@ -54,8 +52,6 @@ class PostgresDocumentRepository:
         return connection, transaction
 
     async def _close(self, connection, transaction, error=None) -> None:
-        import sys
-
         if error is None:
             await transaction.__aexit__(None, None, None)
         else:
