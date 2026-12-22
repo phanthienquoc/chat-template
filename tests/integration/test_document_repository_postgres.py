@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from psycopg import AsyncConnection
+from psycopg.errors import NotNullViolation
 from psycopg.rows import dict_row
 
 from rag_contracts.auth import TenantContext
@@ -662,3 +663,81 @@ async def test_csv_deletion_drops_only_server_generated_view_and_table_atomicall
                 "SELECT to_regclass(%s)", (f"public.{base_name}",)
             )
             assert (await table.fetchone())[0] is None
+
+
+@pytest.mark.asyncio
+async def test_create_document_rolls_back_parent_when_version_insert_fails():
+    tenant_id = f"rollback-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+
+    with pytest.raises(NotNullViolation):
+        await repository.create_document(
+            DocumentCreate(
+                tenant_id=tenant_id,
+                doc_id=doc_id,
+                owner_id="owner-1",
+                filename="rollback.pdf",
+                source_type=SourceType.PDF,
+                object_key=None,  # type: ignore[arg-type] -- force NOT NULL failure after document insert
+                checksum_sha256="f" * 64,
+                size_bytes=64,
+            )
+        )
+
+    async with await AsyncConnection.connect(
+        DATABASE_URL or "", row_factory=dict_row
+    ) as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            documents = await connection.execute(
+                "SELECT count(*) AS count FROM documents WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+            tenants = await connection.execute(
+                "SELECT count(*) AS count FROM tenants WHERE tenant_id = %s",
+                (tenant_id,),
+            )
+            assert (await documents.fetchone())["count"] == 0
+            assert (await tenants.fetchone())["count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_force_rls_hides_rows_and_blocks_updates_without_tenant_context():
+    tenant_id = f"rls-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="e" * 64,
+            size_bytes=64,
+        )
+    )
+
+    async with await AsyncConnection.connect(
+        DATABASE_URL or "", row_factory=dict_row
+    ) as connection:
+        async with connection.transaction():
+            visible = await connection.execute(
+                "SELECT count(*) AS count FROM documents WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+            assert (await visible.fetchone())["count"] == 0
+            updated = await connection.execute(
+                "UPDATE documents SET filename = 'tampered.pdf' "
+                "WHERE tenant_id = %s AND doc_id = %s RETURNING doc_id",
+                (tenant_id, doc_id),
+            )
+            assert await updated.fetchone() is None
+
+    stored = await repository.get_document(tenant_id, doc_id)
+    assert stored is not None
+    assert stored.filename == "source.pdf"
