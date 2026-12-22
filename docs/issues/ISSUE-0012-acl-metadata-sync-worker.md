@@ -59,3 +59,12 @@ The consumer must call `claim_outbox(event_type="document.acl.sync.requested")` 
 Processor `AclMetadataSyncProcessor` của PR #25 đã có batch theo manifest và refresh ACL revision sau update, nhưng hiện chỉ serialize bằng `asyncio.Lock` trong process. Implementer 2 phải thay bằng shared contract `acquire_acl_sync_lease / validate_acl_sync_lease / release_acl_sync_lease`. Validate owner/fencing token và ACL revision hiện tại trước/sau từng batch; dừng, không ack và reconcile nếu có thay đổi. Giữ authoritative post-check của doc-service.
 
 Consumer phải gọi `claim_outbox(event_type="document.acl.sync.requested")` sau khi I1 thêm filter bắt buộc trong PR #32. Không copy port/migration F2.1 cũ từ PR #25. Thứ tự và ownership nằm trong [QA-0011](../qas/QA-0011-outbox-routing-and-task-allocation.md).
+
+
+## Updated shared-port handoff — PR #33 / Bàn giao shared-port cập nhật — PR #33
+
+PR #33 is the current fresh-master I1 F2.1/F2.3 source candidate. The shared `claim_outbox` signature now requires a non-empty event type. Implementer 2 must call exactly `claim_outbox(event_type="document.acl.sync.requested")`; doc-service owns only `document.ingest.requested`. Do not claim all types and release foreign events.
+
+PR #33 là candidate source F2.1/F2.3 mới từ master của I1. Shared `claim_outbox` hiện bắt buộc event type không rỗng. Implementer 2 phải gọi chính xác `claim_outbox(event_type="document.acl.sync.requested")`; doc-service chỉ sở hữu `document.ingest.requested`. Không claim mọi loại rồi release event của worker khác.
+
+I2 must create a fresh even-task branch and reapply only ACL/Pinecone worker/test files; no port, migration 003, doc-service or task-ledger files. Continue QA-0006 distributed lease/fence checks before/after each batch and do not ack stale events. PR #25 remains a stale source reference, not an integration base.
