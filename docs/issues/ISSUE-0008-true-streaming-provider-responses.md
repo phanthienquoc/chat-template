@@ -59,3 +59,16 @@ Source review confirmed the existing SSE endpoint waits for the full query resul
 - Added tenant-aware active-index read projection with transaction-local RLS, query cache separation by resolved index, and quota wrapper support for streaming.
 - Added authored tests for provider chunk order/usage, upstream cancellation, tenant index fail-closed/cache separation, SSE ordering/error behavior and quota enforcement.
 - Tests/build/lint/type checks remain NOT RUN / DEFERRED. No runnable environment is available.
+
+
+## Streaming quota error regression — 2026-12-22 / Hồi quy lỗi quota trong SSE — 2026-12-22
+
+- Source review found that the lazy streaming quota wrapper can raise HTTP 429 after StreamingResponse has committed HTTP 200. The previous generic exception handler converted this to `query_failed`, dropping the quota classification and Retry-After hint.
+- The F5.4 branch now maps streaming HTTP 429 to a bounded `quota_exceeded` SSE error with a numeric `retry_after`; other HTTP exceptions map to generic `request_rejected` without exposing internal detail.
+- Added regression test source in `tests/unit/test_query_api.py` asserting quota error mapping, retry hint and no false `done`.
+- Validation remains **NOT RUN / DEFERRED**. Intended command: `uv run pytest tests/unit/test_query_api.py`.
+
+- Rà soát source phát hiện quota wrapper chạy lazy trong stream có thể raise HTTP 429 sau khi StreamingResponse đã commit HTTP 200. Handler generic trước đây chuyển lỗi này thành `query_failed`, làm mất phân loại quota và Retry-After.
+- Branch F5.4 đã map HTTP 429 trong streaming thành SSE `quota_exceeded` có `retry_after` dạng số; HTTP exception khác thành `request_rejected` chung, không lộ chi tiết nội bộ.
+- Đã bổ sung test source trong `tests/unit/test_query_api.py` kiểm tra mapping quota, retry hint và không phát `done` giả.
+- Validation vẫn **NOT RUN / DEFERRED**. Lệnh dự kiến: `uv run pytest tests/unit/test_query_api.py`.
