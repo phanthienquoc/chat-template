@@ -10,6 +10,7 @@ from rag_clients.cache.redis import RedisCache
 from rag_clients.providers.factory import create_provider_bundle
 from rag_clients.sql_store.postgres import PostgresSqlStore
 from rag_clients.vector_store.pinecone import PineconeVectorStore
+from rag_contracts.cognito_scopes import configured_cognito_scope_mapper
 from rag_contracts.settings import get_settings
 from rag_core.auth.acl_resolver import DocServiceAclResolver
 from rag_query_api.identity import (
@@ -118,12 +119,18 @@ def build_app() -> FastAPI:
         replay_store=RedisAssertionReplayStore(acl_cache.client),
         allowed_user_scopes=frozenset(settings.identity_assertion_allowed_scopes),
     )
+    scope_mapper = configured_cognito_scope_mapper(
+        settings.oauth_scope_provider,
+        settings.cognito_resource_server_identifier,
+        settings.cognito_scope_mappings,
+    )
     tenant_provider = DualCredentialTenantProvider(
         service_issuer=settings.oauth_issuer or "",
         service_audience=settings.query_api_resource_url or "",
         service_client_id=settings.query_api_service_client_id or "",
         service_jwks_url=settings.oauth_jwks_url or "",
         assertion_verifier=assertion_verifier,
+        service_scope_mapper=scope_mapper,
     )
     app = create_app(query_service, tenant_provider)
     app.add_event_handler("shutdown", http_client.aclose)
