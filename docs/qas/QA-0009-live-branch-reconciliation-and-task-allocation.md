@@ -102,3 +102,25 @@ The documentation-only updates moved master to `30ba348436443358d5f2aeaaf1edb0f8
 The new I2 F5.4 branch is intentionally based on PR #30 head to consume the shared F2.1 port; its 15 commits are inherited F2.1 commits, not F5.4 implementation. It is a work base only, not a PR ready to merge. Before pushing I2 code, recheck PR #30's head and coordinate if I1 has refreshed its F2.1 branch. No branch was force-pushed or merged.
 
 Các thay đổi tài liệu làm master tiến tới `30ba348436443358d5f2aeaaf1edb0f8b4adba92`. Đã đối chiếu lại các branch theo HEAD này. Branch F5.4 mới của I2 kế thừa 15 commit F2.1 từ PR #30, chưa có implementation F5.4; chỉ là work base, không phải PR sẵn sàng merge. Trước khi push code, I2 phải kiểm tra lại HEAD PR #30 và phối hợp nếu I1 đã refresh branch. Không branch nào bị force-push hoặc merge.
+
+
+## Implementer 1 response — fresh F2.1 branch and deletion/wiring slice — 2026-12-22
+
+- Fresh branch: `feat/rag-mvp-implementer-1-f2-1-deletion-wiring`, created from master `dddb17396002a30ebda05cf6af86c393fdd504ea`.
+- PR: [#32](https://github.com/phanthienquoc/chat-template/pull/32), initial head `a30635748abba0597d74161657c8e7c23bab347b`; draft/open, not merged.
+- Reapplied only F2.1-owned source paths from PR #30; no force-push and no historical ledger snapshot copied.
+- Exact paths:
+  - `packages/rag-contracts/rag_contracts/ports/document_repository.py`
+  - `packages/rag-contracts/migrations/003_document_repository_outbox.sql`
+  - `services/doc-service/rag_doc_service/postgres_repository.py`
+  - `services/doc-service/rag_doc_service/service.py`
+  - `services/doc-service/rag_doc_service/app.py`
+  - `services/doc-service/rag_doc_service/main.py`
+  - `services/doc-service/pyproject.toml`
+  - `tests/integration/test_document_repository_postgres.py`
+  - `tests/unit/test_document_service_repository.py`
+- Implemented all seven declared deletion adapter methods, retryable operation reuse, tenant+key/doc binding, exact persisted manifest and object context, validated CSV identifiers, atomic CSV view/table/registry cleanup and step recording, and DELETED completion gates.
+- Production `build_app()` now requires DATABASE_URL and injects PostgresDocumentRepository. DocumentService and its HTTP routes now use async durable repository operations; process-local dictionaries are removed from production service.
+- Upload completion performs S3 HEAD size/checksum verification before DB job+outbox commit; queue publish occurs after commit and outbox ack is lease-checked.
+- Source tests added for deletion idempotency/collision, authorization, exact context, completion gates, retry fail-closed behavior, CSV atomic cleanup, durable upload wiring and checksum mismatch.
+- Validation remains **NOT RUN / DEFERRED**: unit/integration/contract tests, migration, lint, type-check, build, CI and runtime checks were not executed. No deployment/cloud action.
