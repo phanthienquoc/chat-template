@@ -111,3 +111,14 @@ Latest master is `2e8ea05da31ddd689642454be1c4a23893aa5952`. PR #30 head `82ee29
 Implementer 1 must finish the seven deletion methods already declared by the shared port and wire `PostgresDocumentRepository` into production `build_app()/DocumentService`. No new repository abstraction or contract redesign is needed unless a concrete missing use case is evidenced. Keep in-memory state only as an explicit test fake. Add source tests for rollback, idempotency collision, authorization, RLS, deletion retry and dependency injection; do not execute them.
 
 Implementer 2 must not edit these doc-service repository/adapter paths. It may consume the PR #30 port from its isolated even-task branch. All runtime validation remains **NOT RUN / DEFERRED**.
+
+
+## PR #32 source review and outbox routing decision — 2026-12-22 / Review source PR #32 và quyết định định tuyến outbox
+
+PR [#32](https://github.com/phanthienquoc/chat-template/pull/32) is the current fresh-master F2.1/F2.3 implementation candidate. It contains the PostgreSQL adapter, seven deletion methods, durable service methods and production `build_app()` injection. Keep the PR draft/unmerged; tests, migration, app startup and runtime behavior are **NOT RUN / DEFERRED**.
+
+One shared-port correction is required before source handoff: `claim_outbox()` must require `event_type: str` and filter it in the SQL candidate query. Doc-service claims only `document.ingest.requested`; the ACL consumer claims only `document.acl.sync.requested`. This prevents dispatchers from leasing and releasing each other's events. I1 owns the port/adapter/doc-service change and source tests. See [QA-0011](../qas/QA-0011-outbox-routing-and-task-allocation.md).
+
+PR [#32](https://github.com/phanthienquoc/chat-template/pull/32) là candidate triển khai F2.1/F2.3 mới từ master. PR đã có PostgreSQL adapter, bảy deletion method, service bền vững và production `build_app()` injection. Giữ PR draft/chưa merge; test, migration, app startup và runtime behavior vẫn **NOT RUN / DEFERRED**.
+
+Cần sửa shared port trước handoff: `claim_outbox()` bắt buộc nhận `event_type: str` và lọc trong SQL candidate query. Doc-service chỉ claim `document.ingest.requested`; ACL consumer chỉ claim `document.acl.sync.requested`. Việc này ngăn dispatcher claim rồi release event của worker khác. I1 sở hữu port/adapter/doc-service và test source. Xem [QA-0011](../qas/QA-0011-outbox-routing-and-task-allocation.md).
