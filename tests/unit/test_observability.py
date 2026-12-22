@@ -281,6 +281,14 @@ def test_httpx_request_hook_redacts_query_and_fragment():
     assert "secret" not in repr(span.attributes)
     assert span.name == "HTTP GET"
 
+    tuple_span = Span()
+    _httpx_request_hook(
+        tuple_span,
+        (b"GET", (b"https", b"provider.example", 443, b"/v1/query?token=secret"), {}, None, {}),
+    )
+    assert tuple_span.attributes["url.full"] == "https://provider.example:443/v1/query"
+    assert "secret" not in repr(tuple_span.attributes)
+
 
 def test_tenant_dependency_exposes_only_verified_context_to_scope():
     tenant = TenantContext(
