@@ -392,3 +392,8 @@ The behind counts include the Solution Architect documentation commits. Recheck 
 - I2 follow-on queue: F3.4 manifest worker integration; F2.4 deletion coordinator; F2.2 ACL worker after F3.4 and F2.1 outbox/lease integration. Reapply only owned paths from old PRs #18/#23/#25; never copy stale shared port/migration/ledger files.
 - I2 automation remains paused; no schedule was modified. Keep handoff durable in QA-0009 and PR comments until an existing scheduled run is available.
 - No environment exists. Tests, migrations, static checks, build, CI, Helm/CDK, deployment/cloud are **NOT RUN / DEFERRED**. No PR merged.
+
+
+## Final branch compare after SA documentation commits — 2026-12-22 / Đối chiếu cuối sau commit tài liệu SA
+
+Master after this SA cycle is `30ba348436443358d5f2aeaaf1edb0f8b4adba92`. Rechecked comparisons: PR #30 F2.1 15/19; PR #25 F2.2 14/46; PR #23 F2.4 5/46; PR #18 F3.4 16/59; PR #22 F1.3 16/53; new I2 F5.4 branch 15/19. The F5.4 branch inherits PR #30 commits and has no F5.4 code yet. Treat it as an isolated work base only. Before I2 pushes, recheck PR #30 head to avoid diverging from I1's refreshed implementation. No merge/force-push.
