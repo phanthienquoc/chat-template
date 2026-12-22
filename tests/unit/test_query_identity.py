@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import HTTPException
+from starlette.requests import Request
+
+from rag_query_api.identity import DualCredentialTenantProvider
+
+
+class FakeKey:
+    def __init__(self, key):
+        self.key = key
+
+
+class FakeJwks:
+    def __init__(self, key):
+        self.key = key
+
+    def get_signing_key_from_jwt(self, token):
+        return FakeKey(self.key)
+
+
+class FakeAssertionVerifier:
+    async def verify(self, token: str):
+        from rag_contracts.auth import TenantContext
+        if token != "assertion-good":
+            raise jwt.InvalidTokenError("invalid assertion")
+        return TenantContext(
+            issuer="https://mcp.example", subject="user-1", tenant_id="tenant-1",
+            audience="https://query.example", scopes=frozenset({"rag:read"}),
+        )
+
+
+def request(headers: list[tuple[bytes, bytes]]) -> Request:
+    return Request({"type":"http","method":"POST","path":"/v1/query",
+                    "headers":headers,"query_string":b"","server":("query.example",443),
+                    "client":("127.0.0.1",1234),"scheme":"https"})
+
+
+@pytest.mark.asyncio
+async def test_valid_service_bearer_and_assertion_produce_asserted_tenant_context():
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    token = jwt.encode({
+        "iss":"https://issuer.example","aud":"https://query.example","sub":"mcp",
+        "client_id":"mcp-server","scope":"rag:query","iat":2000000000,"exp":2000000060,
+    }, private, algorithm="RS256")
+    provider = DualCredentialTenantProvider(
+        service_issuer="https://issuer.example", service_audience="https://query.example",
+        service_client_id="mcp-server", service_jwks_url="https://issuer.example/jwks",
+        assertion_verifier=FakeAssertionVerifier(), service_jwks_client=FakeJwks(private.public_key()),
+    )
+    context = await provider(request([
+        (b"authorization", f"Bearer {token}".encode()),
+        (b"x-rag-identity-assertion", b"assertion-good"),
+    ]))
+    assert context.subject == "user-1"
+    assert context.tenant_id == "tenant-1"
+
+
+@pytest.mark.asyncio
+async def test_invalid_machine_client_or_missing_assertion_is_rejected():
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    token = jwt.encode({
+        "iss":"https://issuer.example","aud":"https://query.example","sub":"mcp",
+        "client_id":"other-client","scope":"rag:query","iat":2000000000,"exp":2000000060,
+    }, private, algorithm="RS256")
+    provider = DualCredentialTenantProvider(
+        service_issuer="https://issuer.example", service_audience="https://query.example",
+        service_client_id="mcp-server", service_jwks_url="https://issuer.example/jwks",
+        assertion_verifier=FakeAssertionVerifier(), service_jwks_client=FakeJwks(private.public_key()),
+    )
+    with pytest.raises(HTTPException) as error:
+        await provider(request([
+            (b"authorization", f"Bearer {token}".encode()),
+            (b"x-rag-identity-assertion", b"assertion-good"),
+        ]))
+    assert error.value.status_code == 401
