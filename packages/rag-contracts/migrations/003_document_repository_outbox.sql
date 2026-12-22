@@ -76,3 +76,17 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON document_outbox,
 -- FORCE RLS remains enabled; every repository transaction sets app.tenant_id locally.
 GRANT SELECT, INSERT, UPDATE, DELETE ON tenants, documents, document_versions,
     document_acl, chunk_manifest, ingest_jobs TO rag;
+
+CREATE TABLE IF NOT EXISTS tenant_principal_groups (
+    tenant_id text NOT NULL REFERENCES tenants(tenant_id),
+    principal_id text NOT NULL,
+    group_name text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, principal_id, group_name)
+);
+ALTER TABLE tenant_principal_groups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenant_principal_groups FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_principal_groups_isolation ON tenant_principal_groups
+    USING (tenant_id = current_setting('app.tenant_id', true))
+    WITH CHECK (tenant_id = current_setting('app.tenant_id', true));
+GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_principal_groups TO rag;
