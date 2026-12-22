@@ -132,3 +132,29 @@ PR #33 is the current fresh-master I1 F2.1/F2.3 candidate containing the shared 
 PR #33 là candidate F2.1/F2.3 mới từ master của I1, có shared deletion lifecycle/context/CSV cleanup adapter và production wiring. PR #23 chỉ còn là source tham chiếu coordinator của I2; không merge/rebase nguyên nhánh. I2 chỉ apply lại coordinator và test files trên shared port PR #33, sau khi F3.4 manifest integration đồng bộ. Không tạo DeletionRepository riêng hoặc SQL adapter trùng lặp.
 
 Source/runtime acceptance remains pending. All tests, migrations, static checks, builds and CI are NOT RUN / DEFERRED.
+
+## F2.4 shared-port coordinator implementation — 2026-12-23 / Triển khai coordinator theo shared port — 2026-12-23
+
+Implementer 2 added a fresh coordinator source slice on `feat/rag-f2-4-coordinator-port-20261223`, based on the published shared-port handoff PR #67. The coordinator now consumes `TenantContext` and the canonical `DocumentRepository` methods (`begin_deletion`, `load_deletion_context`, `record_deletion_step`, `delete_csv_dataset_atomic`, `fail_deletion`, `complete_deletion)); it does not define a private repository protocol or add SQL.
+
+- Atomic authorization + DELETING + tenant ACL epoch + tenant/doc-bound idempotency remain the responsibility of `begin_deletion`.
+- Trusted context is validated against the authenticated tenant/document; missing, empty or duplicate manifest IDs fail closed before destructive side effects.
+- Vectors are deleted only by exact persisted manifest IDs; CSV cleanup is delegated to the adapter's atomic method; exact object deletion is last.
+- Durable progress gates retries; already completed steps are skipped; provider failures record only the exception class (not provider payloads/secrets) and leave the operation retryable.
+- Unit-test source covers PDF/CSV ordering, missing/duplicate manifests, tenant mismatch, partial retry, CSV failure, object-progress failure and already-deleted replay.
+
+This is coordinator/source progress only. F2.4 end-to-end acceptance remains blocked until the shared PostgreSQL adapter and durable F3.4 manifest path are integrated and source-reviewed. HTTP endpoint/production wiring is intentionally not added while the current DocumentService production composition remains in-memory and the dependency chain is unmerged.
+
+Validation: `uv run pytest tests/unit/test_deletion_coordinator.py`, full `uv run pytest`, `uv run --all-packages ruff check .`, and `uv run --all-packages mypy packages services jobs` are **NOT RUN / DEFERRED**. No CI, migration, runtime, deployment or cloud operation was performed.
+
+Implementer 2 đã thêm coordinator trên nhánh mới `feat/rag-f2-4-coordinator-port-20261223`, dựa trên shared-port handoff PR #67. Coordinator dùng `TenantContext` và các method chuẩn của `DocumentRepository`; không tạo protocol repository riêng và không thêm SQL.
+
+- `begin_deletion` chịu trách nhiệm transaction nguyên tử: authorize + DELETING + tăng ACL epoch + idempotency theo tenant/document.
+- Validate context từ repository theo tenant/document đã xác thực; manifest thiếu/rỗng/trùng ID phải fail-closed trước side effect.
+- Chỉ xóa vector bằng exact manifest IDs; CSV cleanup giao cho adapter thực hiện atomic; xóa đúng object sau cùng.
+- Durable progress điều khiển retry; bỏ qua step đã hoàn tất; khi lỗi chỉ ghi tên exception class, không ghi payload/secret.
+- Unit-test source bao phủ thứ tự PDF/CSV, manifest lỗi, tenant mismatch, retry từng phần, CSV failure, lỗi lưu progress object và replay DELETED.
+
+Đây mới là coordinator/source progress. F2.4 end-to-end vẫn blocked cho đến khi shared PostgreSQL adapter và F3.4 durable manifest được tích hợp và review. Chưa thêm HTTP endpoint/production wiring vì composition hiện tại của DocumentService vẫn in-memory và dependency chain chưa merge.
+
+Validation: `uv run pytest tests/unit/test_deletion_coordinator.py`, full `uv run pytest`, `uv run --all-packages ruff check .`, và `uv run --all-packages mypy packages services jobs` đều **NOT RUN / DEFERRED**. Không chạy CI, migration, runtime, deployment hoặc cloud operation.
