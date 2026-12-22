@@ -92,6 +92,7 @@ class IdentityAssertionVerifier:
         actor_subject: str,
         jwks_url: str,
         replay_store: ReplayStore,
+        allowed_user_scopes: frozenset[str],
         jwks_client: PyJWKClient | None = None,
     ) -> None:
         if not all((issuer, audience, actor_subject, jwks_url)):
@@ -99,6 +100,9 @@ class IdentityAssertionVerifier:
         self.issuer = issuer
         self.audience = audience
         self.actor_subject = actor_subject
+        if not allowed_user_scopes:
+            raise ValueError("identity assertion scope allowlist is required")
+        self.allowed_user_scopes = allowed_user_scopes
         self._jwks = jwks_client or PyJWKClient(jwks_url, cache_keys=True)
         self._replay_store = replay_store
 
@@ -121,7 +125,6 @@ class IdentityAssertionVerifier:
             audience=self.audience,
             leeway=MAX_CLOCK_TOLERANCE_SECONDS,
             options={"require": ["exp", "iat", "nbf", "iss", "sub", "aud", "tenant_id", "scope", "jti", "act"]},
-            current_time=current,
         )
         subject = claims.get("sub")
         tenant_id = claims.get("tenant_id")
@@ -137,6 +140,11 @@ class IdentityAssertionVerifier:
             raise InvalidTokenError("Identity assertion tenant_id is invalid")
         if not isinstance(raw_scope, str) or not raw_scope.strip():
             raise InvalidTokenError("Identity assertion scope is invalid")
+        parsed_scopes = frozenset(raw_scope.split())
+        if not parsed_scopes or not parsed_scopes.issubset(self.allowed_user_scopes):
+            raise InvalidTokenError("Identity assertion contains a non-allowlisted scope")
+        if claims.get("aud") != self.audience:
+            raise InvalidTokenError("Identity assertion audience must be the exact query-api resource")
         if not isinstance(jti, str) or len(jti) < 20:
             raise InvalidTokenError("Identity assertion jti is invalid")
         if not isinstance(actor, dict) or actor.get("sub") != self.actor_subject:
@@ -161,7 +169,7 @@ class IdentityAssertionVerifier:
             subject=subject,
             tenant_id=tenant_id,
             audience=self.audience,
-            scopes=frozenset(raw_scope.split()),
+            scopes=parsed_scopes,
             groups=frozenset(),
             acl_version=0,
         )
