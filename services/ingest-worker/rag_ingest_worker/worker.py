@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from typing import Protocol
 
-from rag_contracts.events import IngestStatus
+from rag_contracts.events import IngestJob, IngestStatus
 from rag_contracts.ports.document_repository import DocumentRepository
-from rag_contracts.ports.interfaces import JobQueue
-from rag_ingest_worker.processor import RagIngestProcessor
+from rag_contracts.ports.interfaces import JobQueue, VectorStore
+from rag_ingest_worker.processor import IngestResult
 
 logger = logging.getLogger(__name__)
 
@@ -21,19 +22,26 @@ class WorkerBatchResult:
     failed: int
 
 
+class IngestProcessor(Protocol):
+    vector_store: VectorStore
+
+    async def process(self, job: IngestJob) -> IngestResult: ...
+
+
 class IngestWorker:
     def __init__(
         self,
         *,
         queue: JobQueue,
-        processor: RagIngestProcessor,
+        processor: IngestProcessor,
         repository: DocumentRepository,
     ) -> None:
         self.queue = queue
         self.processor = processor
+        self.vector_store = processor.vector_store
         self.repository = repository
 
-    async def _persist_manifest_and_index(self, job, result) -> None:
+    async def _persist_manifest_and_index(self, job: IngestJob, result: IngestResult) -> None:
         manifest = result.manifest
         if (
             manifest.tenant_id != job.tenant_id
@@ -45,6 +53,9 @@ class IngestWorker:
             raise ValueError("ingest result manifest identity does not match trusted job")
 
         tenant_id, doc_id, version_hash, index_version = manifest.repository_key
+        status = await self.repository.get_status(tenant_id, doc_id)
+        if status in {IngestStatus.DELETING, IngestStatus.DELETED}:
+            raise PermissionError("document is being deleted; ingestion cannot be indexed")
         previous_ids = await self.repository.get_chunk_manifest(
             tenant_id, doc_id, version_hash, index_version
         )
@@ -53,7 +64,7 @@ class IngestWorker:
             # Delete only exact IDs read from the durable prior manifest. This is
             # idempotent and happens before replacing that manifest so a failed
             # persistence attempt can safely retry with the same prior ID set.
-            await self.processor.vector_store.delete(tenant_id, stale_ids)
+            await self.vector_store.delete(tenant_id, stale_ids)
 
         await self.repository.put_chunk_manifest(
             tenant_id,
@@ -63,7 +74,6 @@ class IngestWorker:
             manifest.chunk_ids,
         )
 
-        status = await self.repository.get_status(tenant_id, doc_id)
         if status is IngestStatus.INDEXED:
             return
         if status in {IngestStatus.DELETING, IngestStatus.DELETED}:
