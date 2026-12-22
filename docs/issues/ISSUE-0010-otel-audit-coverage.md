@@ -60,3 +60,11 @@ uv run pytest
 \`\`\`
 
 No runtime verification, CI, migration, build, deployment or cloud operation was performed. F11.1 remains implementation-in-progress until source review, exporter configuration and runtime validation are available.
+
+
+### Remaining acceptance gaps / Khoảng trống nghiệm thu còn lại
+
+- Boto3/Botocore calls (including Bedrock Runtime, S3, SQS and Textract) are not instrumented in this slice. HTTPX-based provider calls are traced. The official Botocore instrumentation includes a Bedrock Runtime extension; review its emitted GenAI attributes/events for prompt/completion leakage and obtain an approved redaction strategy before enabling it. Reference: https://opentelemetry-python-contrib.readthedocs.io/en/latest/instrumentation/botocore/botocore.html
+- Deletion lifecycle audit at the durable repository boundary remains pending the F2.1/F2.3 merge/reconciliation; the current ASGI audit covers upload create/complete and ACL update.
+- The OTLP exporter is active only when a traces endpoint is configured. No collector endpoint/credentials are available in this no-runtime phase.
+- Runtime verification, exporter delivery, service resource identity per deployment, and full cross-service trace continuity remain NOT RUN / DEFERRED.
