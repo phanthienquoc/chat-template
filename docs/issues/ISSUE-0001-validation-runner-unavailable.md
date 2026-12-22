@@ -82,3 +82,16 @@ The tests remain authored but not executed. Continue independent implementation;
 
 - Added deterministic sparse lexical hashing and normalized dense/sparse hybrid Pinecone query weighting; retrieval filters by tenant, active index and ACL.
 - Added explicit issues for active-index persistence and incremental provider streaming (`ISSUE-0007`, `ISSUE-0008`).
+
+
+## Current operating decision — code-first without execution environment / Quyết định hiện tại — code-first khi chưa có môi trường chạy
+
+The user confirmed on 2026-12-22 that no runnable environment is available. Continue implementation in interfaces, contracts, schemas/migration source, production code, adapters, fakes and authored test source. This issue is a validation constraint only; it must not pause either implementer or block independent code tasks.
+
+Người dùng xác nhận ngày 22/12/2026 hiện chưa có môi trường thực thi. Tiếp tục implement interface, contract, schema/source migration, production code, adapter, fake và test source. Issue này chỉ là giới hạn validation; không được pause implementer hoặc chặn task code độc lập.
+
+Until the user provides an environment, do not execute tests, lint, type-check, builds, Docker Compose, migrations, Helm/CDK commands, GitHub Actions/CI, deployment or cloud operations. Record all validation as **NOT RUN / DEFERRED**. No passing result may be inferred from authored test files or source inspection.
+
+Cho tới khi người dùng cung cấp môi trường, không chạy test, lint, type-check, build, Docker Compose, migration, Helm/CDK, GitHub Actions/CI, deployment hoặc cloud operations. Ghi validation **NOT RUN / DEFERRED**. Không suy ra kết quả pass từ test source hoặc source inspection.
+
+Both implementers must continue their owned tasks in parallel following [QA-0008](../qas/QA-0008-code-only-implementation-coordination.md). Do not pause, disable or change the recurrence of either schedule.
