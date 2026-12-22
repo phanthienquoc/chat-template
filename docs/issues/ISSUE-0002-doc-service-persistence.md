@@ -144,3 +144,14 @@ SA selected option A and issued the exact file-by-file reapplication map in [QA-
 **I1 next action:** create a new branch from the latest master SHA, reapply the exact nine source/test paths listed in QA-0015, omit stale docs/ledger snapshots, and stop if a new master-only hunk appears. Do not retry blind file copying to the old branch. PR #33 remains a source reference and must not be merged wholesale.
 
 **Acceptance remains pending:** source review only; all tests, migration execution and runtime checks remain NOT RUN / DEFERRED.
+
+
+## Fresh-master candidate update — PR #39 / Cập nhật candidate fresh-master — PR #39
+
+PR #39 is the current I1 F2.1/F2.3 integration candidate, based on inspected master 8e300fcc64d2354d85df608967000d36aec80d86 and 9 commits ahead / 0 behind at comparison time. Its changed paths match the nine-path QA-0015 reapplication map exactly: shared port, migration 003 source, PostgreSQL adapter, doc-service dependency/app/main/service and unit/PostgreSQL integration test source.
+
+PR #39 hiện là candidate tích hợp F2.1/F2.3 của I1, dựa trên master đã kiểm tra 8e300fcc64d2354d85df608967000d36aec80d86 và 9 commit ahead / 0 behind tại thời điểm compare. Changed paths khớp chính xác file map chín path QA-0015.
+
+I1 handoff: review complete DocumentRepository method coverage and transaction/RLS behavior; preserve event-type-filtered outbox, owner/lease-scoped ack/release, atomic deletion/CSV cleanup and production repository injection. Add source tests for rollback, RLS, idempotency collision, event isolation and deletion retry. Keep draft; F2.1/F2.3 remain IN PROGRESS until later runtime acceptance. PR #33 is a source reference only.
+
+Bàn giao I1: review đầy đủ method coverage và transaction/RLS; giữ outbox filter event type, ack/release có owner/lease, deletion/CSV atomic và production injection. Bổ sung test source cho rollback, RLS, idempotency, event isolation và deletion retry. Giữ draft; PR #33 chỉ là source reference.
