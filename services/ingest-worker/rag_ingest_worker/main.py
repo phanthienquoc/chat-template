@@ -17,13 +17,14 @@ from rag_clients.providers.factory import create_provider_bundle
 from rag_clients.providers.textract import TextractOcrProvider
 from rag_clients.queue.sqs import SqsJobQueue
 from rag_clients.vector_store.pinecone import PineconeVectorStore
-from rag_contracts.settings import get_settings
 from rag_core.chunking.csv import CsvSchema
 from rag_core.quotas import TenantQuotaManager
+from rag_contracts.settings import get_settings
 from rag_ingest_worker.csv_dataset import CsvDatasetLoader
 from rag_ingest_worker.doc_service_client import DocServiceContextResolver
 from rag_ingest_worker.quota_processor import QuotaAwareRagIngestProcessor
 from rag_ingest_worker.worker import IngestWorker
+from rag_storage import PostgresDocumentRepository
 
 
 def load_csv_schemas(directory: Path) -> dict[str, CsvSchema]:
@@ -88,6 +89,7 @@ async def main() -> None:
             service_token=settings.internal_service_token.get_secret_value(),
             client=http_client,
         )
+        document_repository = PostgresDocumentRepository.from_dsn(settings.database_url)
         processor = QuotaAwareRagIngestProcessor(
             object_store=object_store,
             embeddings=providers.embeddings,
@@ -99,7 +101,9 @@ async def main() -> None:
             ocr=TextractOcrProvider(client=aws.client("textract")),
             quota_manager=quota_manager,
         )
-        worker = IngestWorker(queue=queue, processor=processor)
+        worker = IngestWorker(
+            queue=queue, processor=processor, repository=document_repository
+        )
         try:
             await worker.run_forever()
         finally:
