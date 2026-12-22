@@ -54,3 +54,19 @@ PR #40 là candidate F11.1. File main.py cũng bị PR #35 thay đổi. I1 phả
 No runnable environment exists. Tests and execution-dependent checks remain NOT RUN / DEFERRED. Do not run tests, builds, lint, type-check, migrations, CI, Helm/CDK validation, deployment or cloud operations. Do not change automation schedules or workflow state. Keep PRs draft/unmerged; never force-push or overwrite concurrent work.
 
 Hiện chưa có môi trường chạy. Tests và mọi execution-dependent checks vẫn NOT RUN / DEFERRED. Không chạy tests/build/lint/type-check/migration/CI/Helm/CDK/deployment/cloud. Không đổi lịch automation hoặc workflow. Giữ PR draft/chưa merge; không force-push hoặc ghi đè công việc đồng thời.
+
+## Post-documentation branch freshness / Độ mới branch sau commit tài liệu
+
+After the four SA documentation commits, the current master ref is 804fe2d824b2c854600f150871b3a712823e2fdf. Recompare results now show:
+- PR #39 branch feat/rag-mvp-implementer-1-f2-1-qa15-refresh: 9 ahead / 5 behind.
+- PR #38 branch feat/rag-mvp-even-f5-4-query-sse-master-refresh: 17 ahead / 5 behind.
+- PR #40 branch feat/rag-mvp-implementer-1-f11-1-otel-sdk-audit: 37 ahead / 5 behind.
+
+The five-behind commits are the SA documentation updates on master, not conflicting implementation paths in the compared file lists. Each implementer should refresh safely onto this master, preserving concurrent source and the latest docs; no force-push. PRs remain draft/unmerged.
+
+Sau bốn commit tài liệu SA, master hiện tại là 804fe2d824b2c854600f150871b3a712823e2fdf. Compare lại:
+- PR #39: 9 ahead / 5 behind.
+- PR #38: 17 ahead / 5 behind.
+- PR #40: 37 ahead / 5 behind.
+
+Năm commit behind là cập nhật tài liệu SA trên master, không phải implementation path xung đột trong file list đã so sánh. Mỗi implementer refresh an toàn lên master mới, giữ source đồng thời và docs mới nhất; không force-push. PR vẫn draft/chưa merge.
