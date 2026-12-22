@@ -943,32 +943,45 @@ class PostgresDocumentRepository:
             if existing is not None:
                 if str(existing["doc_id"]) != doc_id:
                     raise ValueError("deletion idempotency key is already bound to another document")
-                if str(existing["state"]) == "RETRYABLE":
-                    await connection.execute(
+
+                # Idempotent replay is still an authorized operation. Do not disclose
+                # progress or restart a retryable deletion to a different tenant user.
+                document_cursor = await connection.execute(
+                    """
+                    SELECT owner_id, status FROM documents
+                    WHERE tenant_id = %s AND doc_id = %s
+                    FOR UPDATE
+                    """,
+                    (tenant_id, doc_id),
+                )
+                document = await document_cursor.fetchone()
+                if document is None:
+                    raise KeyError("document not found")
+                if document["owner_id"] != tenant.subject and "rag:admin" not in tenant.scopes:
+                    raise PermissionError("only the document owner or tenant admin can delete")
+
+                operation_state = str(existing["state"])
+                document_state = str(document["status"])
+                if operation_state in {"DELETING", "RETRYABLE"} and document_state != IngestStatus.DELETING.value:
+                    raise ValueError("document must remain DELETING while deletion is active or retryable")
+                if operation_state == "DELETED" and document_state != IngestStatus.DELETED.value:
+                    raise ValueError("deleted operation requires a DELETED document")
+
+                if operation_state == "RETRYABLE":
+                    retry_cursor = await connection.execute(
                         """
                         UPDATE document_deletion_operations
                         SET state = 'DELETING', last_error = NULL, updated_at = now()
-                        WHERE tenant_id = %s AND operation_id = %s
+                        WHERE tenant_id = %s AND operation_id = %s AND state = 'RETRYABLE'
+                        RETURNING operation_id, tenant_id, doc_id, idempotency_key, state,
+                                  vectors_deleted, csv_dataset_deleted, object_deleted, last_error
                         """,
                         (tenant_id, existing["operation_id"]),
                     )
-                    await connection.execute(
-                        """
-                        UPDATE documents SET status = 'DELETING', updated_at = now()
-                        WHERE tenant_id = %s AND doc_id = %s
-                        """,
-                        (tenant_id, doc_id),
-                    )
-                    existing_cursor = await connection.execute(
-                        """
-                        SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
-                               vectors_deleted, csv_dataset_deleted, object_deleted, last_error
-                        FROM document_deletion_operations
-                        WHERE tenant_id = %s AND operation_id = %s
-                        """,
-                        (tenant_id, existing["operation_id"]),
-                    )
-                    existing = await existing_cursor.fetchone()
+                    retried = await retry_cursor.fetchone()
+                    if retried is None:
+                        raise ValueError("deletion operation is no longer retryable")
+                    existing = retried
                 result = self._deletion_progress(existing)
                 await self._close(connection, transaction)
                 return result
