@@ -62,6 +62,8 @@ class DualCredentialTenantProvider:
                 audience=self.service_audience,
                 options={"require": ["exp", "iss", "sub", "client_id", "scope"]},
             )
+            if service_claims.get("aud") != self.service_audience:
+                raise InvalidTokenError("Service token audience must be the exact query-api resource")
             if service_claims.get("client_id") != self.service_client_id:
                 raise InvalidTokenError("Unexpected service client")
             scopes = service_claims.get("scope")
