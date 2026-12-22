@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
 
@@ -16,6 +16,7 @@ def tenant_dependency(verifier: JwtVerifier) -> Callable[..., TenantContext]:
     bearer = HTTPBearer(auto_error=False)
 
     def resolve_tenant(
+        request: Request,
         credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     ) -> TenantContext:
         if credentials is None or credentials.scheme.lower() != "bearer":
@@ -25,7 +26,9 @@ def tenant_dependency(verifier: JwtVerifier) -> Callable[..., TenantContext]:
                 headers={"WWW-Authenticate": "Bearer"},
             )
         try:
-            return verifier.verify(credentials.credentials)
+            tenant = verifier.verify(credentials.credentials)
+            request.state.tenant_context = tenant
+            return tenant
         except JwksUnavailable as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
