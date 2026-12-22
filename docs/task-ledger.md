@@ -576,3 +576,31 @@ Current master used as the base recorded by the latest PR #44/#45/#46 descriptio
 All tests, lint, type-check, builds, migrations, CI, CDK/Helm validation, deployments and cloud operations remain **NOT RUN / DEFERRED**. No PR merged, no force-push, no workflow or automation schedule changed.
 
 Danh sách candidate hiện tại (22/12/2026 17:01 +07:00): I1 tiếp tục #42 (F2.1/F2.3), #44 (F1.3/F7.3 + F11.1) và #46 (F9.1/F9.2); I2 chỉ tiếp tục #45 cho F5.4, sau đó reapply F3.4 #18, F2.2 #25, F2.4 #23 và triển khai F7.2 theo contract đã duyệt. #38 chỉ là source/reference, không phải target song song. #42 cần refresh vì base ghi nhận cũ hơn master dùng bởi #44/#45/#46. Tất cả validation vẫn NOT RUN / DEFERRED; không merge, force-push hoặc thay đổi lịch/workflow.
+
+## Implementer 2 live run — 2026-12-22 17:16 +07 / Lượt triển khai trực tiếp Implementer 2 — 2026-12-22 17:16 +07
+
+Master inspected: `5f150d5bc15acf11fab6f8d4fef99bb29befa985`. Latest SA decisions read: QA-0010, QA-0006, QA-0011, QA-0017 and QA-0018. No newer master QA decision supersedes the F5.4/F3.4 queue.
+
+| Even task | Current candidate | Status / next action |
+|---|---|---|
+| F5.4 | PR #47 | Refreshed onto latest master; 24 commits ahead / 0 behind, 17 F5.4 paths. PR #45 is closed unmerged as superseded; #38 remains historical. Added TenantConfigStore protocol, Bedrock stream error mapping, and incremental final-answer streaming for both semantic and analytical queries. GitHub currently reports mergeable=false; do not merge. |
+| F3.4 | PR #18 source reference; QA escalation PR #48 | Blocked on SA decision for worker-to-shared-DocumentRepository adapter boundary. QA-0017 requires put/get_chunk_manifest through shared port, but F2.1's concrete adapter is packaged inside rag-doc-service and ingest-worker has no approved dependency/factory/API path. QA-0019 asks SA to choose shared adapter package, authenticated internal API, or another shared factory. Keep F3.4 unchecked; do not use PR #18's independent SQL writer as production integration. |
+| F2.2 | PR #25 source reference | Next after F3.4/shared port boundary: use event-type-scoped outbox claim and shared DB lease/fencing; no process-local lock. |
+| F2.4 | PR #23 source reference | After F2.1 + F3.4; use shared DocumentRepository and exact manifest IDs. |
+| F7.2 | Existing capability registry | Still needs concrete backend and approved typed downstream mapping; do not invent routes/DTOs or duplicate I1 auth provider. |
+| F4.3 | PR #49 | Independent source hardening: preserve string literals `NA`, `N/A`, `null`, `none` instead of coercing them to SQL NULL; add unit-test source. Existing loader and integration coverage remain acceptance-pending. |
+| F6.3 | PR #50 | Independent SQL AST hardening: reject PostgreSQL `nextval()` side effects in SELECT via SQLGlot dedicated node detection; add regression test source. |
+
+### Validation and safety / Kiểm chứng và an toàn
+
+- Unit/contract/integration tests: **NOT RUN / DEFERRED**.
+- Lint/type-check/build: **NOT RUN / DEFERRED**.
+- Migrations, CI/workflow runs, deployment, production and cloud operations: **NOT RUN / NOT PERFORMED**.
+- No PR merged, no force-push, no workflow file deleted or weakened, no automation schedule changed.
+- GitHub Actions administrative disable remains unverified; ISSUE-0002 records no workflow definitions on inspected refs and no connector disable operation. Do not claim Actions are disabled.
+
+- Unit/contract/integration tests: **CHƯA CHẠY / HOÃN**.
+- Lint/type-check/build: **CHƯA CHẠY / HOÃN**.
+- Migration, CI/workflow, deployment, production và cloud: **KHÔNG THỰC HIỆN**.
+- Không merge PR, không force-push, không xóa/làm yếu workflow, không đổi lịch automation.
+- Trạng thái tắt GitHub Actions chưa xác minh; ISSUE-0002 ghi nhận không có workflow definition trên các ref đã kiểm tra và connector không có thao tác disable. Không tuyên bố Actions đã tắt.
