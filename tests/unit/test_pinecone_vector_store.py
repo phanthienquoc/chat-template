@@ -1,3 +1,4 @@
+import json
 import httpx
 import pytest
 
@@ -69,3 +70,39 @@ async def test_pinecone_delete_is_noop_for_empty_ids():
             api_key="secret", index_host="https://index.example", client=client
         )
         await store.delete("tenant-a", [])
+
+
+@pytest.mark.asyncio
+async def test_pinecone_update_metadata_targets_exact_namespace_and_vector():
+    def handler(request):
+        payload = json.loads(request.content)
+        assert request.url.path.endswith("/vectors/update")
+        assert payload == {
+            "namespace": "tenant-a",
+            "id": "doc-1#hash#p1#c0",
+            "setMetadata": {"acl_revision": 4, "allowed_users": ["user-b"]},
+        }
+        return httpx.Response(200, json={})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        store = PineconeVectorStore(
+            api_key="secret", index_host="https://index.example", client=client
+        )
+        await store.update_metadata(
+            "tenant-a", "doc-1#hash#p1#c0",
+            {"acl_revision": 4, "allowed_users": ["user-b"]},
+        )
+
+
+@pytest.mark.asyncio
+async def test_pinecone_update_metadata_rejects_empty_identity_or_metadata():
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200))) as client:
+        store = PineconeVectorStore(
+            api_key="secret", index_host="https://index.example", client=client
+        )
+        with pytest.raises(ValueError, match="namespace"):
+            await store.update_metadata("", "id", {"acl_revision": 1})
+        with pytest.raises(ValueError, match="vector_id"):
+            await store.update_metadata("tenant-a", "", {"acl_revision": 1})
+        with pytest.raises(ValueError, match="metadata"):
+            await store.update_metadata("tenant-a", "id", {})
