@@ -31,3 +31,32 @@ See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §7.
 - Add service.name/service.version/deployment.environment resource attributes; preserve the same trace_id across services.
 - Complete audit emission at MCP tool execution, document/ACL mutations and SQL execution. Record actor/tenant/action/target/status/request_id/trace_id and a one-way SQL fingerprint only; never log raw SQL, prompts, content, tokens or secrets.
 - Current W3C context/audit helper is useful partial implementation, not full acceptance. Tests remain NOT RUN / DEFERRED.
+
+
+## Implementer 1 source update — 2026-12-22 / Cập nhật source Implementer 1 — 2026-12-22
+
+Implemented the SDK/exporter and audit boundaries as source on branch \`feat/rag-mvp-implementer-1-f11-1-otel-sdk-audit\`:
+
+- Added OpenTelemetry API/SDK, OTLP HTTP trace exporter and HTTPX instrumentation dependencies to \`rag-core\`.
+- Added process-level TracerProvider with service.name, service.version and deployment.environment resource attributes; OTLP endpoint and headers are environment-configurable. HTTPX client spans sanitize URL query/fragment data and propagate W3C trace context.
+- Upgraded the existing ASGI request middleware to create server spans from a validated incoming traceparent, emit a child traceparent downstream, record HTTP status/exception and preserve request_id/trace_id.
+- Authenticated tenant dependency now exposes the verified TenantContext to request scope for audit only; tenant identity is still derived from verified JWT.
+- Added document upload creation/completion and ACL mutation audit events with actor, action, target, outcome and HTTP status.
+- Added MCP backend decorator audit events for all seven backend methods; arguments, prompts and document content are not recorded.
+- Added SQL execution audit at the PostgreSQL adapter using SHA-256 fingerprint and dataset target IDs only; raw SQL is never logged.
+- Added SQS consumer spans around ingestion processing.
+- Added regression test source for W3C child-span propagation, service resource attributes, document audit, MCP audit success/failure, SQL fingerprint redaction and worker span context.
+
+**Configuration boundary:** when neither \`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT\` nor \`OTEL_EXPORTER_OTLP_ENDPOINT\` is configured, SDK spans are created but not exported. A local/staging collector endpoint and credentials (if required) must be supplied through deployment configuration; no collector or cloud resource was provisioned in this run.
+
+**Tests NOT RUN / DEFERRED.** Exact later commands:
+
+\`\`\`bash
+uv run pytest tests/unit/test_observability.py
+uv run pytest tests/unit/test_postgres_sql_store.py
+uv run pytest tests/unit/test_ingest_worker.py
+uv run pytest services/mcp-server/tests/test_audit_backend.py
+uv run pytest
+\`\`\`
+
+No runtime verification, CI, migration, build, deployment or cloud operation was performed. F11.1 remains implementation-in-progress until source review, exporter configuration and runtime validation are available.
