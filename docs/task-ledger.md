@@ -348,10 +348,13 @@ After the documentation commits, current master is `ba677eaa214cdb18c63461208fbc
 
 | PR | Task | Ahead / Behind master | State |
 |---|---|---:|---|
-| #29 | F2.1 adapter | 14 / 5 | diverged |
-| #25 | F2.2 ACL sync | 14 / 24 | diverged |
-| #23 | F2.4 deletion | 5 / 24 | diverged |
-| #18 | F3.4 manifest | 16 / 37 | diverged |
-| #22 | F1.3 OAuth | 16 / 31 | diverged |
+| #29 | F2.1 adapter | 14 / 7 | diverged |
+| #25 | F2.2 ACL sync | 14 / 26 | diverged |
+| #23 | F2.4 deletion | 5 / 26 | diverged |
+| #18 | F3.4 manifest | 16 / 39 | diverged |
+| #22 | F1.3 OAuth | 16 / 33 | diverged |
 
 The behind counts include the Solution Architect documentation commits. Recheck live refs before any branch refresh; do not force-push. PR #29's earlier 14 ahead / 0 behind was true at the moment of source review, before these documentation commits. All validation remains NOT RUN / DEFERRED.
+
+
+- Final comparison refresh was captured against master `6d775685f2872e0dad9c6f235de43cab402b5c3f` immediately before this ledger commit. The ledger commit itself advances master; all implementers must recheck live refs immediately before refreshing. No force-push.
