@@ -42,6 +42,6 @@ A first isolated CDK source slice is authored on branch \`feat/rag-mvp-implement
 - Deliberately did not create EKS, node groups, LB controller, CSI or IRSA. Those remain isolated behind task 0.5 compatibility decision, as ADR-0001 §8 requires.
 - No data stack (RDS/S3/SQS/ECR/Cognito/Secrets) or observability stack is included in this slice.
 
-**Dependency/toolchain boundary:** source uses \`aws-cdk-lib@2.279.0\` and CDK CLI \`2.1151.0\` (latest published versions checked 2026-12-22). No \`infra/package-lock.json\` is generated because there is no runnable Node/npm environment. \`npm --prefix infra test\` and \`npm --prefix infra run synth:stg\` are NOT RUN / DEFERRED. No AWS bootstrap, CDK diff, synth, deploy or cloud operation was executed.
+**Dependency/toolchain boundary:** source uses \`aws-cdk-lib@2.279.0\` and CDK CLI \`2.1151.0\`. No \`infra/package-lock.json\` is generated because there is no runnable Node/npm environment. \`npm --prefix infra test\` and \`npm --prefix infra run synth:stg\` are NOT RUN / DEFERRED. No AWS bootstrap, CDK diff, synth, deploy or cloud operation was executed.
 
 F9.1 remains partial until EKS construct decision is resolved and network stack source is reviewed. F9.2/F9.6 remain open.
