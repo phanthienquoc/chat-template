@@ -7,6 +7,7 @@ Only OAuth provider boundaries translate to/from Cognito resource-server scopes.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from types import MappingProxyType
 from typing import Iterable, Mapping
 
@@ -22,12 +23,15 @@ class CognitoScopeMapper:
 
     def __post_init__(self) -> None:
         identifier = self.resource_server_identifier
+        # Match the Cognito ResourceServerType.Identifier API constraint:
+        # printable ASCII except double quote and backslash, 1..256 chars.
+        # URL-style identifiers (for example https://api.example.com) are valid.
         if (
-            not identifier
-            or identifier.strip() != identifier
-            or "/" in identifier
-            or ":" in identifier
-            or any(char.isspace() for char in identifier)
+            not isinstance(identifier, str)
+            or not 1 <= len(identifier) <= 256
+            or re.fullmatch(r"[\\x21\\x23-\\x5B\\x5D-\\x7E]+", identifier) is None
+            or identifier.casefold() == "aws.cognito"
+            or identifier.casefold().startswith("aws.cognito/")
         ):
             raise ValueError("Cognito resource-server identifier is invalid")
 
