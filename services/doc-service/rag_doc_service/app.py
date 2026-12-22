@@ -23,6 +23,7 @@ def create_app(
     service_token: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="RAG Document Service", version="1.0.0")
+    app.state.document_service = service
 
     def require_internal(request: Request) -> None:
         if not service_token:
