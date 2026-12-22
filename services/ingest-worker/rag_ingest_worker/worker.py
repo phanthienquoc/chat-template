@@ -50,7 +50,12 @@ class IngestWorker:
             job.tenant_id, job.doc_id, job.event_id, job.doc_version_hash,
             job.index_version, manifest.chunk_ids,
         )
-        if completed.manifest != manifest:
+        persisted = completed.manifest
+        if (
+            (persisted.tenant_id, persisted.doc_id, persisted.doc_version_hash,
+             persisted.index_version) != expected
+            or persisted.chunk_ids != manifest.chunk_ids
+        ):
             raise ValueError("repository completion returned a conflicting manifest")
 
         # DB completion is atomic and durable. External vector cleanup stays outside
