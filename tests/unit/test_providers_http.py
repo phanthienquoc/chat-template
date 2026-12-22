@@ -184,3 +184,57 @@ async def test_pinecone_rerank_maps_rate_limit_and_skips_empty_batches():
         assert calls == []
         with pytest.raises(ProviderRateLimited):
             await provider.rerank("q", ["doc"], top_n=1)
+
+
+@pytest.mark.asyncio
+async def test_openai_stream_yields_incremental_text_and_usage():
+    import json
+
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["stream"] is True
+        assert body["stream_options"]["include_usage"] is True
+        events = [
+            {"model": "gpt-test", "choices": [{"delta": {"content": "first "}}]},
+            {"model": "gpt-test", "choices": [{"delta": {"content": "second"}}]},
+            {"model": "gpt-test", "choices": [], "usage": {"prompt_tokens": 8, "completion_tokens": 3}},
+        ]
+        return httpx.Response(
+            200,
+            text="".join(f"data: {json.dumps(event)}\\n\\n" for event in events) + "data: [DONE]\\n\\n",
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAILlmProvider(api_key="secret", model="gpt-test", client=client)
+        events = [event async for event in provider.stream("question")]
+
+    assert [event.text for event in events[:-1]] == ["first ", "second"]
+    assert events[-1].input_tokens == 8
+    assert events[-1].output_tokens == 3
+
+
+@pytest.mark.asyncio
+async def test_anthropic_stream_yields_text_and_usage():
+    import json
+
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["stream"] is True
+        events = [
+            {"type": "message_start", "message": {"model": "claude-test", "usage": {"input_tokens": 6}}},
+            {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "hello"}},
+            {"type": "message_delta", "usage": {"output_tokens": 2}},
+            {"type": "message_stop"},
+        ]
+        return httpx.Response(
+            200,
+            text="".join(f"event: {event['type']}\\ndata: {json.dumps(event)}\\n\\n" for event in events),
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = AnthropicLlmProvider(api_key="secret", model="claude-test", client=client)
+        events = [event async for event in provider.stream("question")]
+
+    assert events[0].text == "hello"
+    assert events[-1].input_tokens == 6
+    assert events[-1].output_tokens == 2
