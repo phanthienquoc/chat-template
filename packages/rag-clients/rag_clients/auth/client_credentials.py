@@ -71,7 +71,7 @@ class ClientCredentialsTokenProvider:
         key = (
             self.config.token_endpoint,
             self.config.client_id,
-            resource.rstrip("/"),
+            resource,
             normalized_scopes,
         )
         now = time.monotonic()
