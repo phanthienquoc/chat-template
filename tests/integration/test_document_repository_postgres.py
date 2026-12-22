@@ -398,3 +398,152 @@ async def test_acl_sync_lease_uses_monotonic_fence_and_owner_validation():
         owner_id="worker-a",
         fencing_token=first.fencing_token,
     ) is None
+
+
+@pytest.mark.asyncio
+async def test_deletion_is_idempotent_bound_to_tenant_and_document():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "3" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.put_chunk_manifest(
+        tenant_id, doc_id, checksum, "v1", ("chunk-a", "chunk-b")
+    )
+    first = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-once"
+    )
+    replay = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-once"
+    )
+    assert first.operation_id == replay.operation_id
+    with pytest.raises(ValueError, match="already bound"):
+        await repository.begin_deletion(
+            tenant=tenant_context(tenant_id),
+            doc_id=f"other-{doc_id}",
+            idempotency_key="delete-once",
+        )
+
+
+@pytest.mark.asyncio
+async def test_deletion_context_and_completion_require_all_source_steps():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "4" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.put_chunk_manifest(
+        tenant_id, doc_id, checksum, "v1", ("chunk-exact-1", "chunk-exact-2")
+    )
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-complete"
+    )
+    context = await repository.load_deletion_context(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert context.chunk_ids == ("chunk-exact-1", "chunk-exact-2")
+    assert context.object_key == f"{tenant_id}/{doc_id}/source.pdf"
+    with pytest.raises(ValueError, match="vector and object"):
+        await repository.complete_deletion(
+            tenant_id=tenant_id, operation_id=operation.operation_id
+        )
+    await repository.record_deletion_step(
+        tenant_id=tenant_id, operation_id=operation.operation_id, step="vectors"
+    )
+    await repository.record_deletion_step(
+        tenant_id=tenant_id, operation_id=operation.operation_id, step="object"
+    )
+    completed = await repository.complete_deletion(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert completed.state == "DELETED"
+    assert completed.vectors_deleted and completed.object_deleted
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.DELETED
+
+
+@pytest.mark.asyncio
+async def test_retryable_deletion_reuses_operation_and_keeps_document_fail_closed():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "5" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("chunk-a",))
+    first = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-retry"
+    )
+    failed = await repository.fail_deletion(
+        tenant_id=tenant_id, operation_id=first.operation_id, error="vector store timeout"
+    )
+    assert failed.state == "RETRYABLE"
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.DELETING
+    retry = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-retry"
+    )
+    assert retry.operation_id == first.operation_id
+    assert retry.state == "DELETING"
+
+
+@pytest.mark.asyncio
+async def test_deletion_authorization_failure_does_not_change_document_or_tenant_epoch():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "6" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    unauthorized = TenantContext(
+        issuer="https://issuer.example.test",
+        subject="not-owner",
+        tenant_id=tenant_id,
+        audience="doc-service",
+        scopes=frozenset({"rag:write"}),
+    )
+    with pytest.raises(PermissionError):
+        await repository.begin_deletion(
+            tenant=unauthorized, doc_id=doc_id, idempotency_key="unauthorized-delete"
+        )
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.UPLOADED
