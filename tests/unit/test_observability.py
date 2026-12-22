@@ -301,7 +301,7 @@ def test_tenant_dependency_exposes_only_verified_context_to_scope():
     @app.get("/whoami")
     async def whoami(
         request: Request,
-        verified=Depends(tenant_dependency(Verifier())),
+        verified: TenantContext = Depends(tenant_dependency(Verifier())),
     ):
         return {
             "tenant_id": verified.tenant_id,
