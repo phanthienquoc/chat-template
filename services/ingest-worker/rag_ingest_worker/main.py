@@ -114,7 +114,10 @@ async def main() -> None:
         try:
             tenant_source = ConfiguredTenantIdSource(settings.acl_sync_tenant_ids)
         except ValueError as exc:
-            logger.error("ACL metadata poller disabled by invalid ACL_SYNC_TENANT_IDS: %s", exc)
+            logger.error(
+                "ACL metadata poller disabled by invalid ACL_SYNC_TENANT_IDS: %s",
+                exc,
+            )
             tenant_source = None
 
         tasks = [asyncio.create_task(worker.run_forever(), name="ingest-sqs-worker")]
