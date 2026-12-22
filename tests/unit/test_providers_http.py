@@ -201,7 +201,7 @@ async def test_openai_stream_yields_incremental_text_and_usage():
         ]
         return httpx.Response(
             200,
-            text="".join(f"data: {json.dumps(event)}\\n\\n" for event in events) + "data: [DONE]\\n\\n",
+            text="".join(f"data: {json.dumps(event)}\n\n" for event in events) + "data: [DONE]\n\n",
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -228,7 +228,7 @@ async def test_anthropic_stream_yields_text_and_usage():
         ]
         return httpx.Response(
             200,
-            text="".join(f"event: {event['type']}\\ndata: {json.dumps(event)}\\n\\n" for event in events),
+            text="".join(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events),
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
