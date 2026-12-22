@@ -92,6 +92,8 @@ def _httpx_request_hook(span: Any, request: tuple[Any, ...]) -> None:
         safe_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
         span.set_attribute("url.full", safe_url)
         span.set_attribute("http.url", safe_url)
+        span.set_attribute("url.query", "")
+        span.set_attribute("url.fragment", "")
         span.update_name(f"HTTP {str(method).upper()}")
     except (IndexError, TypeError, ValueError):
         pass
@@ -139,6 +141,14 @@ def configure_telemetry(
 
         trace.set_tracer_provider(provider)
         set_global_textmap(TraceContextTextMapPropagator())
+        sanitize_key = "OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SANITIZE_FIELDS"
+        sensitive_headers = {
+            "authorization", "cookie", "set-cookie", "proxy-authorization", "x-api-key"
+        }
+        configured_sensitive = {
+            value.strip() for value in os.getenv(sanitize_key, "").split(",") if value.strip()
+        }
+        os.environ[sanitize_key] = ",".join(sorted(configured_sensitive | sensitive_headers))
         HTTPXClientInstrumentor().instrument(
             tracer_provider=provider,
             request_hook=_httpx_request_hook,
