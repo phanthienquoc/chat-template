@@ -6,6 +6,7 @@ import boto3
 from botocore.config import Config
 from fastapi import FastAPI
 
+from rag_contracts.cognito_scopes import configured_cognito_scope_mapper
 from rag_contracts.settings import get_settings
 from rag_core.auth.fastapi import tenant_dependency
 from rag_core.auth.jwt_verifier import JwtVerifier
@@ -45,10 +46,16 @@ def build_app() -> FastAPI:
         client=aws.client("sqs", endpoint_url=settings.sqs_endpoint_url),
         queue_url=settings.ingest_queue_url or "",
     )
+    scope_mapper = configured_cognito_scope_mapper(
+        settings.oauth_scope_provider,
+        settings.cognito_resource_server_identifier,
+        settings.cognito_scope_mappings,
+    )
     verifier = JwtVerifier(
         issuer=settings.oauth_issuer or "",
         audience=settings.mcp_resource_url or "",
         jwks_url=settings.oauth_jwks_url or "",
+        scope_mapper=scope_mapper,
     )
     service = DocumentService(
         object_store=object_store,
