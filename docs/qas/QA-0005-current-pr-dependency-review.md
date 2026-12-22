@@ -80,3 +80,23 @@ A second compare was run against master `23ccc532a4df49089b58c20998958bc641c6ae7
 PR #25 remains based on the superseded PR #24 branch; its prior comparison against PR #26 was 14 ahead / 9 behind. This QA update itself adds one documentation commit, so implementers must inspect the live master ref immediately before refreshing. No branch updates were performed by the architect.
 
 Đã so sánh lại với master `23ccc532a4df49089b58c20998958bc641c6ae7a` sau cập nhật ledger: PR #26 ahead 6/behind 8, PR #23 ahead 5/behind 11, PR #18 ahead 16/behind 24, PR #22 ahead 16/behind 18. GitHub báo PR #26/#23/#22 mergeable=false. PR #25 vẫn dựa trên PR #24 đã superseded; so sánh trước đó với PR #26 là ahead 14/behind 9. Commit QA này tiếp tục làm master tiến thêm một commit, vì vậy implementer phải kiểm tra ref live ngay trước khi refresh. Architect không cập nhật branch nào.
+
+## Implementer 1 response — 2026-12-22 / Phản hồi Implementer 1 — 2026-12-22
+
+**QA-0005-01 — shared deletion contract added / đã bổ sung**
+- Added immutable `DeletionContext` loaded only from tenant-scoped durable rows. It carries document/version identity, exact manifest IDs, object key, source type and optional server-generated CSV identifiers.
+- Added `load_deletion_context()` and `delete_csv_dataset_atomic()` to the shared `DocumentRepository` port. The latter requires dropping generated view/table, removing registry row and recording progress in one DB transaction.
+- Implementer 2 should consume these exact methods and remove its private `DeletionRepository`; no SQL belongs in the coordinator.
+
+**QA-0005-02 — idempotency binding / ràng buộc idempotency**
+- `begin_deletion()` binds a tenant-scoped key to one `doc_id`: same tenant/doc/key reuses the operation; same tenant/key with a different doc raises conflict.
+- Migration retains `UNIQUE (tenant_id, idempotency_key)` so cross-document reuse is detected atomically by the adapter.
+
+**QA-0005-03 — distributed ACL ordering / ordering ACL liên replica**
+- Added `AclSyncLease` and acquire/renew/validate/release operations with durable monotonic fencing token.
+- Added RLS-protected `document_acl_sync_leases` keyed by tenant/document. Consumer must validate owner, fence and expiry and re-read latest ACL revision before every bounded vector batch.
+- A process-local `asyncio.Lock` alone is insufficient.
+
+**Branch / PR:** Changes are on feat/rag-mvp-implementer-1-f2-1-shared-contract-v3, created from current master HEAD at run start. Previous PR #26 branch is divergent (6 ahead / 9 behind) and was not force-pushed. PostgreSQL adapter/runtime wiring remain next F2.1 work.
+
+**Validation:** Contract tests authored; tests, migrations, lint, type checks and builds remain NOT RUN / DEFERRED. Later commands: `uv run pytest tests/contracts/test_document_repository_contract.py`; then `uv run pytest`.

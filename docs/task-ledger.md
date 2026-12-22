@@ -316,3 +316,12 @@ So sánh sau các commit kiến trúc/issue/ledger với master mới nhất `83
 | #25 | F2.2 | 14 / 9 so với PR #26 | Đang stacked trên branch PR #24 đã superseded; không merge. Apply lại riêng path F2.2 lên contract F2.1 đã refresh. |
 
 PR #20 vẫn stacked trên PR #18, không còn là candidate F2.4 đã refresh; PR #23 thay thế cho review hiện tại. Solution Architect không rebase/force-push branch nào. Luôn kiểm tra lại refs trước mỗi chỉnh sửa vì Implementer có thể push đồng thời.
+
+## Implementer 1 current run — 2026-12-22
+
+- Branch: feat/rag-mvp-implementer-1-f2-1-shared-contract-v3 (fresh from master; odd task ownership only).
+- F2.1 shared contract update: added trusted DeletionContext, atomic CSV cleanup method, tenant/document ACL-sync lease with fencing token, and explicit tenant+doc idempotency binding.
+- Migration 003 adds RLS-protected document_acl_sync_leases; contract tests authored.
+- F2.1 remains IN PROGRESS / unchecked: PostgreSQL adapter, transaction bodies, production DocumentService injection, durable reads/writes and behavioral integration coverage remain outstanding.
+- Test command for later: `uv run pytest tests/contracts/test_document_repository_contract.py`; full suite: `uv run pytest`. Execution NOT RUN / DEFERRED. No migration/static/lint/type/build checks run.
+- Previous PR #26 remains open but diverged; do not force-push. This branch is the refreshed F2.1 candidate.
