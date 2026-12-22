@@ -79,13 +79,19 @@ class QuotaAwareLlmProvider:
             await self.quota_manager.consume_tokens(tenant_id, estimated_tokens)
         except TenantQuotaExceeded as exc:
             raise _quota_http_error(exc) from exc
-        async for event in self.delegate.stream(
+        provider_stream = self.delegate.stream(
             prompt,
             system_prompt=system_prompt,
             temperature=temperature,
             max_tokens=max_tokens,
-        ):
-            yield event
+        )
+        try:
+            async for event in provider_stream:
+                yield event
+        finally:
+            close = getattr(provider_stream, "aclose", None)
+            if callable(close):
+                await close()
 
 
 class QuotaAwareRagQueryService(RagQueryService):
