@@ -19,6 +19,7 @@ from rag_core.chunking.pdf import (
     extract_pdf_blocks,
 )
 from rag_core.retrieval.sparse import HashingSparseEncoder
+from rag_ingest_worker.manifest import ChunkManifest
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +28,7 @@ class IngestResult:
     doc_id: str
     index_version: str
     chunk_ids: tuple[str, ...]
+    manifest: ChunkManifest
 
 
 class DocumentContextResolver(Protocol):
@@ -221,9 +223,15 @@ class RagIngestProcessor:
                     )
                 )
         await self.vector_store.upsert(job.tenant_id, records)
+
+        # The complete, canonical manifest is now available to the shared
+        # rag-storage adapter integration. Persistence/wiring is deliberately
+        # deferred until I1 publishes the QA-0020 package handoff.
+        manifest = ChunkManifest.from_records(records)
         return IngestResult(
             tenant_id=job.tenant_id,
             doc_id=job.doc_id,
             index_version=context.index_version,
-            chunk_ids=tuple(record.id for record in records),
+            chunk_ids=manifest.chunk_ids,
+            manifest=manifest,
         )
