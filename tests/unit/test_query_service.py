@@ -188,9 +188,6 @@ async def test_stream_query_emits_incremental_deltas_and_uses_tenant_active_inde
             return "tenant-index-7"
 
     class CapturingRetriever(StubRetriever):
-        def __init__(self):
-            self.active_index = None
-
         async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None, active_index=None):
             self.active_index = active_index
             return await super().retrieve(
