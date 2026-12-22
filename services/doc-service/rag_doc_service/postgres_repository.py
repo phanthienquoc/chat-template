@@ -10,11 +10,13 @@ import re
 from collections.abc import Sequence
 from typing import Any
 from uuid import uuid4
+import json
 
 from psycopg import AsyncConnection, AsyncTransaction
 from psycopg.rows import dict_row
 
-from rag_contracts.events import IngestStatus, SourceType
+from rag_contracts.events import IngestJob, IngestStatus, SourceType
+from rag_contracts.models import AclUpdate
 from rag_contracts.ports.document_repository import (
     DocumentCreate,
     DocumentSnapshot,
@@ -352,6 +354,293 @@ class PostgresDocumentRepository:
                 (tenant_id, doc_id, doc_version_hash, index_version, list(normalized)),
             )
             await self._close(connection, transaction)
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+
+    async def complete_upload(
+        self,
+        *,
+        tenant,
+        doc_id: str,
+        schema_version: str,
+        index_version: str,
+        s3_uri: str,
+        expected_size_bytes: int,
+        expected_checksum_sha256: str,
+    ) -> IngestJob:
+        """Atomically persist/reuse one ingest job and its outbox event.
+
+        The caller verifies object-store HEAD/checksum before this transaction.
+        Queue publication is intentionally performed by a post-commit dispatcher.
+        """
+        if not schema_version or not index_version or not s3_uri.startswith("s3://"):
+            raise ValueError("schema_version, index_version and s3_uri are required")
+        if expected_size_bytes <= 0 or not re.fullmatch(
+            r"[a-fA-F0-9]{64}", expected_checksum_sha256
+        ):
+            raise ValueError("expected object size/checksum is invalid")
+        tenant_id = tenant.tenant_id
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT d.owner_id, d.source_type, d.status, v.object_key,
+                       v.size_bytes, v.doc_version_hash, t.acl_version
+                FROM documents d
+                JOIN document_versions v
+                  ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
+                JOIN tenants t ON t.tenant_id = d.tenant_id
+                WHERE d.tenant_id = %s AND d.doc_id = %s
+                  AND v.doc_version_hash = %s
+                FOR UPDATE OF d
+                """,
+                (tenant_id, doc_id, expected_checksum_sha256.lower()),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError("document version not found")
+            if row["owner_id"] != tenant.subject and "rag:admin" not in tenant.scopes:
+                raise PermissionError("only the document owner or tenant admin can complete upload")
+            if int(row["size_bytes"]) != expected_size_bytes:
+                raise ValueError("uploaded object size does not match the declared size")
+            if str(row["doc_version_hash"]).lower() != expected_checksum_sha256.lower():
+                raise ValueError("uploaded object checksum does not match the declared SHA-256")
+            idempotency_key = (
+                f"{tenant_id}:{doc_id}:{expected_checksum_sha256.lower()}:"
+                f"{schema_version}:{index_version}"
+            )
+            existing = await connection.execute(
+                """
+                SELECT j.event_id, j.idempotency_key, j.tenant_id, j.doc_id,
+                       j.state, j.attempt, o.payload
+                FROM ingest_jobs j
+                LEFT JOIN document_outbox o ON o.event_id = j.event_id
+                WHERE j.idempotency_key = %s
+                """,
+                (idempotency_key,),
+            )
+            prior = await existing.fetchone()
+            if prior is not None:
+                if prior["tenant_id"] != tenant_id or prior["doc_id"] != doc_id:
+                    raise ValueError("idempotency key is already bound to another document")
+                if prior["payload"] is None:
+                    raise RuntimeError("durable ingest job is missing its outbox event")
+                job = IngestJob.model_validate(prior["payload"])
+                await self._close(connection, transaction)
+                return job
+            if str(row["status"]) not in {IngestStatus.UPLOADED.value, IngestStatus.FAILED.value}:
+                raise ValueError("document is not in a completable state")
+            event_id = f"evt_{uuid4().hex}"
+            job = IngestJob(
+                event_id=event_id,
+                idempotency_key=idempotency_key,
+                tenant_id=tenant_id,
+                doc_id=doc_id,
+                source_type=SourceType(str(row["source_type"])),
+                s3_uri=s3_uri,
+                schema_version=schema_version,
+                acl_version=int(row["acl_version"]),
+                attempt=1,
+            )
+            payload = json.dumps(job.model_dump(mode="json"))
+            await connection.execute(
+                """
+                INSERT INTO ingest_jobs (
+                    event_id, idempotency_key, tenant_id, doc_id, state, attempt
+                ) VALUES (%s, %s, %s, %s, 'QUEUED', 1)
+                """,
+                (event_id, idempotency_key, tenant_id, doc_id),
+            )
+            await connection.execute(
+                """
+                INSERT INTO document_outbox (
+                    event_id, tenant_id, doc_id, event_type, payload
+                ) VALUES (%s, %s, %s, 'document.ingest.requested', %s::jsonb)
+                """,
+                (event_id, tenant_id, doc_id, payload),
+            )
+            await connection.execute(
+                """
+                UPDATE documents SET status = 'QUEUED', updated_at = now()
+                WHERE tenant_id = %s AND doc_id = %s
+                """,
+                (tenant_id, doc_id),
+            )
+            await connection.execute(
+                """
+                UPDATE document_versions SET status = 'QUEUED'
+                WHERE tenant_id = %s AND doc_id = %s AND doc_version_hash = %s
+                """,
+                (tenant_id, doc_id, expected_checksum_sha256.lower()),
+            )
+            await self._close(connection, transaction)
+            return job
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def update_acl(
+        self, *, tenant, doc_id: str, update: AclUpdate
+    ) -> tuple[int, int]:
+        """Atomically mutate ACL, both revision scopes, and sync outbox."""
+        connection, transaction = await self._tenant_connection(tenant.tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT d.owner_id, a.acl_revision
+                FROM documents d JOIN document_acl a
+                  ON a.tenant_id = d.tenant_id AND a.doc_id = d.doc_id
+                WHERE d.tenant_id = %s AND d.doc_id = %s
+                FOR UPDATE OF d, a
+                """,
+                (tenant.tenant_id, doc_id),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError("document not found")
+            if row["owner_id"] != tenant.subject and "rag:admin" not in tenant.scopes:
+                raise PermissionError("only the document owner or tenant admin can update ACL")
+            acl_cursor = await connection.execute(
+                """
+                UPDATE document_acl
+                   SET visibility = %s, allowed_users = %s, allowed_groups = %s,
+                       classification = %s, acl_revision = acl_revision + 1,
+                       updated_at = now()
+                 WHERE tenant_id = %s AND doc_id = %s
+                RETURNING acl_revision
+                """,
+                (update.visibility, list(update.allowed_users), list(update.allowed_groups),
+                 update.classification, tenant.tenant_id, doc_id),
+            )
+            acl_revision = int((await acl_cursor.fetchone())["acl_revision"])
+            tenant_cursor = await connection.execute(
+                """
+                UPDATE tenants SET acl_version = acl_version + 1, updated_at = now()
+                WHERE tenant_id = %s RETURNING acl_version
+                """,
+                (tenant.tenant_id,),
+            )
+            acl_version = int((await tenant_cursor.fetchone())["acl_version"])
+            event_id = f"evt_{uuid4().hex}"
+            payload = json.dumps({
+                "tenant_id": tenant.tenant_id,
+                "doc_id": doc_id,
+                "acl_revision": acl_revision,
+                "acl_version": acl_version,
+            })
+            await connection.execute(
+                """
+                INSERT INTO document_outbox (
+                    event_id, tenant_id, doc_id, event_type, payload
+                ) VALUES (%s, %s, %s, 'document.acl.sync.requested', %s::jsonb)
+                """,
+                (event_id, tenant.tenant_id, doc_id, payload),
+            )
+            await self._close(connection, transaction)
+            return acl_revision, acl_version
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def set_principal_groups(
+        self, *, tenant_id: str, principal_id: str, groups: Sequence[str]
+    ) -> int:
+        normalized = tuple(sorted(set(groups)))
+        if not principal_id or any(not group for group in normalized):
+            raise ValueError("principal_id and non-empty group names are required")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            await connection.execute(
+                "DELETE FROM tenant_principal_groups WHERE tenant_id = %s AND principal_id = %s",
+                (tenant_id, principal_id),
+            )
+            for group in normalized:
+                await connection.execute(
+                    """
+                    INSERT INTO tenant_principal_groups (tenant_id, principal_id, group_name)
+                    VALUES (%s, %s, %s)
+                    """,
+                    (tenant_id, principal_id, group),
+                )
+            cursor = await connection.execute(
+                """
+                UPDATE tenants SET acl_version = acl_version + 1, updated_at = now()
+                WHERE tenant_id = %s RETURNING acl_version
+                """,
+                (tenant_id,),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError("tenant not found")
+            version = int(row["acl_version"])
+            await self._close(connection, transaction)
+            return version
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def resolve_acl(
+        self, tenant_id: str, principal_id: str
+    ) -> tuple[frozenset[str], int]:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT t.acl_version,
+                       COALESCE(array_agg(g.group_name) FILTER (WHERE g.group_name IS NOT NULL), '{}') AS groups
+                FROM tenants t
+                LEFT JOIN tenant_principal_groups g
+                  ON g.tenant_id = t.tenant_id AND g.principal_id = %s
+                WHERE t.tenant_id = %s
+                GROUP BY t.acl_version
+                """,
+                (principal_id, tenant_id),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError("tenant not found")
+            result = (frozenset(row["groups"]), int(row["acl_version"]))
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def can_access(self, tenant_id: str, principal_id: str, doc_id: str) -> bool:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM documents d
+                    JOIN document_acl a
+                      ON a.tenant_id = d.tenant_id AND a.doc_id = d.doc_id
+                    WHERE d.tenant_id = %s AND d.doc_id = %s
+                      AND d.status NOT IN ('DELETING', 'DELETED')
+                      AND (
+                        a.visibility = 'org_public'
+                        OR a.owner_id = %s
+                        OR %s = ANY(a.allowed_users)
+                        OR (
+                            a.visibility = 'group'
+                            AND EXISTS (
+                                SELECT 1 FROM tenant_principal_groups g
+                                WHERE g.tenant_id = d.tenant_id
+                                  AND g.principal_id = %s
+                                  AND g.group_name = ANY(a.allowed_groups)
+                            )
+                        )
+                      )
+                ) AS allowed
+                """,
+                (tenant_id, doc_id, principal_id, principal_id, principal_id),
+            )
+            allowed = bool((await cursor.fetchone())["allowed"])
+            await self._close(connection, transaction)
+            return allowed
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
