@@ -547,3 +547,86 @@ async def test_deletion_authorization_failure_does_not_change_document_or_tenant
             tenant=unauthorized, doc_id=doc_id, idempotency_key="unauthorized-delete"
         )
     assert await repository.get_status(tenant_id, doc_id) is IngestStatus.UPLOADED
+
+
+@pytest.mark.asyncio
+async def test_csv_deletion_drops_only_server_generated_view_and_table_atomically():
+    import hashlib
+
+    from psycopg import sql
+
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "7" * 64
+    dataset_id = doc_id
+    digest = hashlib.sha256(f"{tenant_id}\\0{dataset_id}".encode()).hexdigest()[:24]
+    base_name = f"csv_data_{digest}"
+    view_name = f"csv_dataset_{digest}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="sales.csv",
+            source_type=SourceType.CSV,
+            object_key=f"{tenant_id}/{doc_id}/sales.csv",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.transition_status(
+        tenant_id=tenant_id, doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,), target=IngestStatus.INDEXED,
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("csv-chunk",))
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            await connection.execute(
+                sql.SQL("CREATE TABLE {} (id integer)").format(sql.Identifier("public", base_name))
+            )
+            await connection.execute(
+                sql.SQL("CREATE VIEW {} AS SELECT * FROM {}").format(
+                    sql.Identifier("public", view_name),
+                    sql.Identifier("public", base_name),
+                )
+            )
+            await connection.execute(
+                """
+                INSERT INTO csv_datasets (
+                    tenant_id, dataset_id, doc_id, owner_id, visibility,
+                    schema_version, table_name
+                ) VALUES (%s, %s, %s, %s, 'private', 'v1', %s)
+                """,
+                (tenant_id, dataset_id, doc_id, "owner-1", view_name),
+            )
+
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="csv-delete"
+    )
+    result = await repository.delete_csv_dataset_atomic(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert result.csv_dataset_deleted
+
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            registry = await connection.execute(
+                "SELECT count(*) FROM csv_datasets WHERE tenant_id = %s AND dataset_id = %s",
+                (tenant_id, dataset_id),
+            )
+            assert (await registry.fetchone())[0] == 0
+            view = await connection.execute(
+                "SELECT to_regclass(%s)", (f"public.{view_name}",)
+            )
+            assert (await view.fetchone())[0] is None
+            table = await connection.execute(
+                "SELECT to_regclass(%s)", (f"public.{base_name}",)
+            )
+            assert (await table.fetchone())[0] is None
