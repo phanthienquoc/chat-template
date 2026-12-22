@@ -156,7 +156,8 @@ def configure_telemetry(
         set_global_textmap(TraceContextTextMapPropagator())
         sanitize_key = "OTEL_INSTRUMENTATION_HTTP_CAPTURE_HEADERS_SANITIZE_FIELDS"
         sensitive_headers = {
-            "authorization", "cookie", "set-cookie", "proxy-authorization", "x-api-key"
+            "authorization", "cookie", "set-cookie", "proxy-authorization",
+            "x-api-key", ".*token.*", ".*secret.*", ".*key.*"
         }
         configured_sensitive = {
             value.strip() for value in os.getenv(sanitize_key, "").split(",") if value.strip()
