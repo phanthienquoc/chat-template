@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from fastapi import FastAPI
 from mcp.server.fastmcp import FastMCP
 
 from rag_contracts.settings import get_settings
 from rag_core.auth.jwt_verifier import JwtVerifier
 from rag_mcp_server.app import ProtectedResourceConfig, create_mcp_app
-from rag_mcp_server.capabilities import McpCapabilities, UnavailableMcpBackend
+from rag_mcp_server.audit_backend import AuditedMcpBackend
+from rag_mcp_server.capabilities import McpBackend, McpCapabilities, UnavailableMcpBackend
 
 
 def build_app() -> FastAPI:
@@ -30,7 +33,8 @@ def build_app() -> FastAPI:
         jwks_url=settings.oauth_jwks_url or "",
     )
     mcp = FastMCP("RAG Knowledge Server", stateless_http=True)
-    McpCapabilities(UnavailableMcpBackend()).register(mcp)
+    backend = AuditedMcpBackend(UnavailableMcpBackend())
+    McpCapabilities(cast(McpBackend, backend)).register(mcp)
     mcp_asgi_app = mcp.streamable_http_app()
     return create_mcp_app(
         mcp_asgi_app,
