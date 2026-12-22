@@ -57,7 +57,8 @@ async def test_middleware_propagates_request_and_trace_ids():
     assert parse_traceparent(response_traceparent) == response_traceparent
     assert response_traceparent != VALID_TRACEPARENT
     assert response_traceparent.split("-")[1] == observed["context"].trace_id
-    assert response_traceparent.split("-")[2] == f"{observed[\"span_context\"].span_id:016x}"
+    span_context = observed["span_context"]
+    assert response_traceparent.split("-")[2] == f"{span_context.span_id:016x}"
     assert observed["span_context"].is_valid
     assert current_request_context() is None
 
