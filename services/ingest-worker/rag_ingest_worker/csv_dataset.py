@@ -57,10 +57,14 @@ def _column_type(data_type: str) -> str:
 
 def _coerce_value(value: str | None, data_type: str) -> Any:
     raw = (value or "").strip()
-    if raw.casefold() in {"", "null", "none", "n/a", "na"}:
+    if not raw:
         return None
+    # Sentinel spellings are null markers only for typed non-string columns.
+    # Preserve legitimate string values such as "NA", "N/A" and "null".
     if data_type == "string":
         return raw
+    if raw.casefold() in {"null", "none", "n/a", "na"}:
+        return None
     if data_type == "integer":
         try:
             return int(raw)
