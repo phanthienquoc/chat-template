@@ -80,3 +80,14 @@ Validation: NOT RUN / DEFERRED; no CI or workflows were run.
 PR #22 remains draft/open for the provider-neutral Client Credentials token provider. The latest compare against master `ba677eaa214cdb18c63461208fbcf4849fa8b975` reports 16 commits ahead / 31 behind (diverged). Its generic token-provider work is still separable from the external operator decision at task 0.3. Implementer 1 must refresh only F1.3-owned files onto current master, preserving the latest task ledger and all even-task changes. Do not select/provision a production issuer or credentials from assumption.
 
 PR #22 vẫn draft/open cho Client Credentials token provider trung lập provider. So sánh mới nhất với master `ba677eaa214cdb18c63461208fbcf4849fa8b975`: 16 ahead / 31 behind, branch diverged. Phần token provider có thể tiếp tục độc lập với quyết định operator task 0.3. Implementer 1 chỉ refresh file F1.3 sở hữu lên master mới nhất, không ghi đè task ledger hoặc thay đổi của Implementer 2. Không tự chọn/provision issuer hoặc credential production.
+
+
+## SA decision and F7.3 handoff — 2026-12-22 / Quyết định SA và bàn giao F7.3
+
+The identity gap escalated on PR #34 is resolved by QA-0012 and ADR-0001 §15. Use server-owned Client Credentials bearer plus separate RS256 short-lived identity assertion. Query-api requires both, validates assertion trust/time/actor and one-time jti with Redis SET-NX; replay-store outage fails closed. No incoming user bearer passthrough or unsigned identity headers. I1 owns signer/verifier/config/outbound wiring and tests. I2 owns no auth delegation paths.
+
+Khoảng trống identity nêu trên PR #34 đã được giải quyết tại QA-0012 và ADR-0001 §15. Dùng Client Credentials bearer do server sở hữu cộng assertion RS256 ngắn hạn riêng. Query-api bắt buộc cả hai, xác thực trust/time/actor và jti một lần qua Redis SET-NX; replay-store outage fail-closed. Không forward bearer user và không dùng identity header không chữ ký. I1 sở hữu signer/verifier/config/outbound wiring và tests. I2 không sở hữu auth delegation.
+
+Task 0.3 remains only an issuer-specific operator decision for Cognito RFC 8707/resource support; it does not block provider-neutral F1.3 or this F7.3 contract. Do not invent production issuer or secrets.
+
+Task 0.3 chỉ còn là quyết định operator theo issuer cụ thể về Cognito RFC 8707/resource; không chặn F1.3 provider-neutral hoặc contract F7.3 này. Không tự tạo issuer hay secret production.
