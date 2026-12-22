@@ -58,7 +58,7 @@ async def test_query_grounds_generation_and_marks_sources_untrusted():
 @pytest.mark.asyncio
 async def test_query_does_not_call_llm_when_no_accessible_sources():
     class EmptyRetriever:
-        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None):
+        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None, active_index=None):
             return []
 
     llm = StubLlm()
@@ -89,7 +89,7 @@ async def test_query_cache_is_scoped_by_principal_acl_version_and_index():
                 frozenset(), 1
             )
 
-        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None):
+        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None, active_index=None):
             self.calls += 1
             return [
                 RetrievedItem(
@@ -135,7 +135,7 @@ async def test_query_cache_isolated_between_principals_in_same_tenant():
                 frozenset({"sales"}), 1
             )
 
-        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None):
+        async def retrieve(self, query, *, tenant, top_k=5, metadata_filters=None, active_index=None):
             self.calls += 1
             return [
                 RetrievedItem(
