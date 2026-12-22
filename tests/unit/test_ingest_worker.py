@@ -1,4 +1,5 @@
 import pytest
+from opentelemetry import trace
 
 from rag_contracts.events import IngestJob, SourceType
 from rag_ingest_worker.worker import IngestWorker
@@ -52,3 +53,20 @@ async def test_worker_leaves_failed_message_for_sqs_redrive():
     result = await worker.run_once()
     assert result.failed == 1
     assert queue.acked == []
+
+
+@pytest.mark.asyncio
+async def test_worker_runs_processor_inside_consumer_span():
+    class TracingProcessor:
+        async def process(self, item):
+            span_context = trace.get_current_span().get_span_context()
+            assert span_context.is_valid
+            assert span_context.trace_id != 0
+            return type("Result", (), {"doc_id": item.doc_id, "chunk_ids": ("one",)})()
+
+    queue = StubQueue()
+    worker = IngestWorker(queue=queue, processor=TracingProcessor())
+    result = await worker.run_once()
+
+    assert result.succeeded == 1
+    assert queue.acked == ["evt-1"]
