@@ -66,3 +66,18 @@ Lease chỉ là cơ chế ordering hợp tác, không phải Pinecone CAS. Reque
 Source acceptance for this slice requires event-type isolation tests, owner/expiry ack tests, cross-worker claim tests, lease-loss/revision-change reconciliation tests, and no stale F2.1 duplicate files in I2 branches. Runtime acceptance remains separate.
 
 All tests, migrations, lint, type-check, build, CI, IaC render, deployment and cloud operations remain **NOT RUN / DEFERRED** because no runnable environment is available. This does not block source implementation. Do not merge based on unexecuted checks.
+
+## Implementer 1 source response — 2026-12-22 / Phản hồi source Implementer 1 — 2026-12-22
+
+**QA-0011 event-type routing change is implemented on fresh-master branch** `feat/rag-mvp-implementer-1-f2-1-outbox-routing`.
+
+- Shared `DocumentRepository.claim_outbox()` now requires `event_type: str`; there is no unfiltered default.
+- PostgreSQL adapter rejects blank event types and filters `tenant_id + event_type + undelivered + expired/unleased` before `FOR UPDATE SKIP LOCKED`.
+- Doc-service dispatcher claims only `document.ingest.requested`; it no longer leases and releases foreign event types.
+- Integration test source inserts an ACL event beside an ingest event and verifies the ingest worker cannot claim it; the ACL event remains available to the ACL consumer. Blank event type rejection is also covered.
+- Unit test source verifies the doc-service passes the ingest event type.
+- The prior PR #32 source paths were reapplied onto a clean branch from latest master without carrying stale docs/ledger snapshots or editing I2-owned query/ACL worker paths.
+
+**Commits / Compare:** 9 commits ahead, 0 behind master `b56f5f76308be78e1dbf76d95aaea6645f508909` at source review.
+
+**Validation:** all unit/integration tests, migration, lint, type-check, build, CI and runtime checks remain **NOT RUN / DEFERRED** because no runnable environment exists. F2.1/F2.3 remain IN PROGRESS pending SA source review and later runtime acceptance.
