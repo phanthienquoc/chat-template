@@ -90,3 +90,11 @@ See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §§2–4.
 - Keep the order: commit DELETING + ACL epoch + operation; delete vectors by exact persisted manifest IDs; perform CSV cleanup transactionally where applicable; delete the exact object last; record each step; only complete when all required steps succeed. Missing/invalid manifest fails closed.
 - F2.4 orchestration code may progress against fakes, but end-to-end remains blocked by F2.1 adapter/production wiring and F3.4 durable manifest/version integration. Do not close this issue.
 - Tests remain NOT RUN / DEFERRED.
+
+## PR #27 shared deletion contract — 2026-12-22 / Shared deletion contract PR #27
+
+PR #27 now exposes `DeletionContext` loaded from trusted tenant-scoped durable rows and `delete_csv_dataset_atomic()` to drop only server-generated identifiers, remove the registry row and record progress in one DB transaction. It also specifies tenant-scoped idempotency key binding to one doc_id; cross-document reuse must conflict. Implementer 2 must refresh PR #23 coordinator against these exact methods and remove its duplicate `DeletionRepository`; keep SQL in the adapter, not the coordinator.
+
+F2.4 can continue orchestration/fake-adapter work, but end-to-end remains blocked on F2.1's real PostgreSQL adapter/production wiring and F3.4's durable document-version + chunk manifest. Keep vector deletion restricted to exact manifest IDs; CSV cleanup is transactional; object deletion is last; missing/incomplete manifest fails closed. PR #23 currently compares 5 ahead / 12 behind master and GitHub reports mergeable=false, so refresh only F2.4-owned paths; never force-push.
+
+PR #27 đã cung cấp DeletionContext đọc từ dữ liệu durable theo tenant và method cleanup CSV nguyên tử. Implementer 2 chuyển coordinator PR #23 sang đúng port, bỏ repository riêng. F2.4 vẫn chưa thể nghiệm thu end-to-end khi adapter F2.1 và manifest/version F3.4 chưa tích hợp.
