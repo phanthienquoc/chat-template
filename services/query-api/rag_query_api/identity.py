@@ -76,6 +76,7 @@ class DualCredentialTenantProvider:
             raise HTTPException(status_code=503, detail="Identity replay protection unavailable") from exc
         except (InvalidTokenError, PyJWKClientError) as exc:
             raise HTTPException(status_code=401, detail="Invalid downstream credentials") from exc
+        request.state.tenant_context = tenant
         return tenant
 
     @staticmethod
