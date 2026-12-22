@@ -526,3 +526,8 @@ Master ref after QA-0016 and its freshness note: 640624b19044a91ffaa55e00b5b9c22
 Fresh-master branch `feat/rag-mvp-implementer-1-f7-3-f11-1-fresh-master` re-applies the F1.3/F7.3 auth-owned source on top of the F11.1 source candidate while preserving latest master documentation. MCP `main.py` retains AuditedMcpBackend and composes downstream Client Credentials + RS256 signer; query-api dual-credential auth stores the verified TenantContext on request.state for audit correlation. MCP package directly depends on rag-clients; pyproject is valid multiline TOML. Auth, audit and request-state tests are authored only.
 
 F7.3 remains IN PROGRESS: MCP still registers UnavailableMcpBackend; concrete tool/resource backend mapping is I2 F7.2 ownership and must follow QA-0013. F11.1 remains IN PROGRESS pending review/runtime trace acceptance. Tests, lint, type-check, build, CI and runtime checks NOT RUN / DEFERRED.
+
+
+## QA-0017 — Cognito custom-scope normalization / Chuẩn hóa scope Cognito
+
+Implementer 1 escalated a source-contract mismatch to SA: QA-0012 canonical scopes are colon-delimited (`rag:query`, `rag:read`, `pdf:search`, `csv:sql`), while Cognito access tokens represent custom scopes as `resourceServerIdentifier/scopeName` (e.g. `rag/query`). QA-0017 requests an exact provider-specific mapping, a slash-form canonical contract, or the documented Keycloak fallback. Generic provider-neutral F1.3/F7.3 code remains in place; Cognito interoperability is NOT verified. Continue independent F9.2 resources without guessing the mapping.
