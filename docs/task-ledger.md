@@ -397,3 +397,12 @@ The behind counts include the Solution Architect documentation commits. Recheck 
 ## Final branch compare after SA documentation commits — 2026-12-22 / Đối chiếu cuối sau commit tài liệu SA
 
 Master after this SA cycle is `30ba348436443358d5f2aeaaf1edb0f8b4adba92`. Rechecked comparisons: PR #30 F2.1 15/19; PR #25 F2.2 14/46; PR #23 F2.4 5/46; PR #18 F3.4 16/59; PR #22 F1.3 16/53; new I2 F5.4 branch 15/19. The F5.4 branch inherits PR #30 commits and has no F5.4 code yet. Treat it as an isolated work base only. Before I2 pushes, recheck PR #30 head to avoid diverging from I1's refreshed implementation. No merge/force-push.
+
+
+## F5.4 source review and contract decision — QA-0010 / Rà soát source F5.4 và chốt contract — QA-0010
+
+- Inspected `feat/rag-mvp-code-first` query-api, cache-key helper, `TenantConfigStore`/PostgreSQL read projection, provider interfaces/adapters and tests. Branch is 72 ahead / 79 behind latest master at initial comparison; do not merge wholesale.
+- Existing source has per-tenant active-index resolution and SHA-256 principal cache identity, but SSE waits for complete `service.query()` and emits the full answer as one `delta`; `LlmProvider` and OpenAI/Anthropic/Bedrock adapters expose only `generate()`.
+- QA-0010 decision: `DocumentRepository.set_active_index()` is sole write-side; `TenantConfigStore` remains a read-only projection over the same tenant row with `rag_readonly` + transaction-local tenant RLS. Production query-api must require the projection; static active-index fallback is test-only.
+- I2 owns additive typed async streaming contract (`LlmStreamDelta` + one successful `LlmStreamFinal`), provider adapters, query-api SSE/cancellation and cache of completed results only. Preserve existing `generate()` API. See QA-0010 and updated ISSUE-0007/0008.
+- Tests are authored only; all execution remains **NOT RUN / DEFERRED**.
