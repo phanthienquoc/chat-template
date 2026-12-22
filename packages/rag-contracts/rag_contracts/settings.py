@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     ] = "client_secret_basic"
     oauth_client_scopes: tuple[str, ...] = ("rag:query",)
     oauth_token_safety_skew_seconds: int = Field(default=30, ge=0, le=300)
+    query_api_service_client_id: str | None = None
+    identity_assertion_issuer: str | None = None
+    identity_assertion_jwks_url: str | None = None
+    identity_assertion_actor: str | None = None
+    identity_assertion_signing_kid: str | None = None
+    identity_assertion_signing_key_pem: SecretStr | None = None
+    identity_assertion_allowed_scopes: tuple[str, ...] = ("rag:read",)
+    identity_assertion_lifetime_seconds: int = Field(default=45, ge=1, le=60)
     mcp_resource_url: str | None = None
     acl_cache_ttl_seconds: int = Field(default=30, ge=1, le=30)
     query_cache_ttl_seconds: int = Field(default=300, ge=0, le=3600)
