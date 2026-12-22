@@ -1,0 +1,86 @@
+# QA-0009 — Live branch reconciliation and next-task allocation
+# QA-0009 — Đối chiếu nhánh hiện tại và phân công task tiếp theo
+
+- **Status / Trạng thái:** DECISIONS RECORDED — implementation may continue without runtime environment; no merge/validation acceptance / ĐÃ GHI QUYẾT ĐỊNH — tiếp tục triển khai khi chưa có môi trường chạy; chưa nghiệm thu merge/validation.
+- **Date / Ngày:** 2026-12-22
+- **Reviewed master / Master đã review:** `2e8ea05da31ddd689642454be1c4a23893aa5952`
+- **Related:** QA-0006, QA-0008, ADR-0001; ISSUE-0001/0002/0006/0007/0008/0011/0012.
+- **PRs inspected:** #30, #25, #23, #18, #22; current branch `feat/rag-mvp-code-first`.
+
+## 1. Current source-of-truth / Nguồn trạng thái hiện tại
+
+The latest master is `2e8ea05da31ddd689642454be1c4a23893aa5952`. It contains the code-only execution rule and task ownership correction. No newer implementation commit from PR #30 or the even-task branches is present on master.
+
+Master mới nhất là `2e8ea05da31ddd689642454be1c4a23893aa5952`. Master đã có quy tắc triển khai code-only và đính chính ownership. Chưa có implementation commit mới từ PR #30 hoặc các nhánh task chẵn được merge vào master.
+
+Current PR/branch comparisons against this master:
+| Work | Task / Owner | Ahead | Behind | Decision |
+|---|---|---:|---:|---|
+| PR #30 `feat/rag-mvp-implementer-1-f2-1-outbox-acl` | F2.1/F2.3 — I1 | 15 | 12 | Keep as the only F2.1 candidate; refresh safely, no merge yet |
+| PR #25 `feat/rag-mvp-even-f2-2-acl-sync` | F2.2 — I2 | 14 | 39 | Stale stacked base; reapply only ACL worker/Pinecone/tests |
+| PR #23 `feat/rag-mvp-even-f2-4-coordinator-refresh` | F2.4 — I2 | 5 | 39 | Reapply coordinator/tests only |
+| PR #18 `feat/rag-mvp-even-f3-4-manifest` | F3.4 — I2 | 16 | 52 | Reapply manifest worker/tests only |
+| PR #22 `feat/rag-mvp-implementer-1-f1-3-client-credentials` | F1.3 — I1 | 16 | 46 | Reapply auth-owned paths only |
+| `feat/rag-mvp-code-first` | historical mixed branch | 72 | 79 | Do not merge or use as integration base; it is heavily diverged and mixes task/docs paths |
+
+All comparisons are point-in-time. Re-fetch branch HEAD and compare immediately before any future write. Never force-push.
+
+Các số liệu chỉ là snapshot. Trước mọi thao tác ghi tiếp theo phải fetch HEAD và compare lại. Tuyệt đối không force-push.
+
+## 2. Implementer 1 — odd tasks / Implementer 1 — task lẻ
+
+**Primary assignment: finish F2.1/F2.3 on PR #30.**
+
+PR #30 head is `82ee291435566d50e9242fcddcc59d246ce462e9`. It already contains the shared repository port, transactional upload/job/outbox, ACL mutation/revision/outbox, principal-group access, outbox claim/ack/release and distributed ACL lease/fencing.
+
+Remaining work is not a new interface design:
+1. Implement the seven already-declared deletion methods: `get_deletion_progress`, `begin_deletion`, `load_deletion_context`, `delete_csv_dataset_atomic`, `record_deletion_step`, `fail_deletion`, `complete_deletion`.
+2. Enforce tenant-local RLS context, owner/admin authorization, tenant+document idempotency binding, legal/idempotent state transitions, and trusted persisted manifest/object/CSV identifiers.
+3. Wire `PostgresDocumentRepository` through production `build_app()` and `DocumentService`; keep in-memory implementation only as explicit test fake.
+4. Add source tests for rollback, authorization, RLS isolation, retry, idempotency conflict and app dependency injection. Do not execute tests.
+5. Preserve S3 HEAD/checksum verification outside the DB transaction; DB job+outbox commits first, queue publication occurs post-commit.
+
+**Next odd queue after F2.1:** F1.3/F7.3 provider-neutral server credentials; then F5.3 generation/rerank/citations; then F11.1 OTel/audit and F9 code tasks. Task 0.3 only gates issuer-specific Cognito choice, not generic Client Credentials code.
+
+**Handoff:** Implementer 1 must update PR #30 with the deletion adapter and production wiring, and reply to QA-0009 with the exact changed files and new head SHA. No runtime proof is required in this phase; validation remains deferred.
+
+## 3. Implementer 2 — even tasks / Implementer 2 — task chẵn
+
+**Next safe assignment: F5.4 query SSE/cache on a fresh isolated branch.**
+
+SA created `feat/rag-mvp-even-f5-4-query-sse` from PR #30 head `82ee291435566d50e9242fcddcc59d246ce462e9`. This avoids the heavily diverged `feat/rag-mvp-code-first` branch and keeps I2's query-api paths separate from I1's doc-service repository paths.
+
+Owned paths for this task: query-api SSE/query orchestration, query-api tests, and the corresponding ISSUE-0007/ISSUE-0008 documentation. Do not edit F2.1 repository/adapter files.
+
+Acceptance:
+- Resolve tenant-specific `active_index` from the shared repository context; no process-global `ACTIVE_INDEX`.
+- Cache key includes `principal_hash`, tenant `acl_version`, and tenant `active_index`; never reuse across principal/tenant/index epochs.
+- Preserve approved SSE event contract: `status`, `citations`, incremental `delta`, `done`; propagate cancellation/errors and do not buffer a completed generation as a fake stream.
+- Preserve authoritative ACL post-check before rerank/generation and avoid caching unauthorized evidence.
+- Add unit/contract test source only; no execution.
+
+**Then I2 queue:** F3.4 manifest integration (worker-owned paths only, exact deterministic manifest IDs, FK preserved, fail-closed writer, cleanup old version by exact prior manifest IDs); F2.4 coordinator (replace private repository with shared port, keep SQL in adapter); F2.2 worker integration (only after manifest and F2.1 outbox/lease are integrated). I2 may parallelize F3.4 and F2.4 only if paths remain disjoint and both consume the exact PR #30 shared port. Do not copy stale F2.1 port/migration files from PR #18/#23/#25.
+
+If no scheduled I2 run is available, leave this handoff in the docs and PR records; do not modify or pause/resume any user schedule.
+
+## 4. Dependency graph / Đồ thị phụ thuộc
+
+```text
+I1: F2.1/F2.3 shared PostgreSQL repository + production wiring
+ ├── I2: F3.4 durable manifest ──┬── I2: F2.2 ACL metadata consumer
+ └── I2: F2.4 deletion coordinator/adapter integration
+I1: F2.1 tenant active_index read ── I2: F5.4 SSE/cache (can code against PR #30 now)
+I1: F1.3 Client Credentials ── I1: F7.3 downstream MCP server credentials
+```
+
+F5.4 is the selected next task for I2 because it can progress on the PR #30 shared port without overlapping I1's doc-service paths. F3.4 and F2.4 are the next even tasks; F2.2 follows durable manifest and stable outbox/lease integration.
+
+## 5. Runtime and validation guardrails / Giới hạn môi trường và validation
+
+There is no runnable environment. Implement interfaces, contracts, schemas/migration source, adapters, service/worker/application code and test source. Do not run tests, lint, type checks, builds, Docker Compose, migrations, GitHub Actions/CI, Helm/CDK validation, deployments or cloud operations. Every PR and ledger entry must say **NOT RUN / DEFERRED**.
+
+Hiện chưa có môi trường thực thi. Tiếp tục viết interface, contract, schema/source migration, adapter, service/worker/application và test source. Không chạy tests, lint, type checks, build, Docker Compose, migration, GitHub Actions/CI, Helm/CDK validation, deployment hoặc cloud operations. Mọi PR và ledger phải ghi **NOT RUN / DEFERRED**.
+
+No topology/service boundary changed; approved draw.io diagrams remain unchanged. No architecture diagram edit is required for task reassignment alone.
+
+Không thay đổi topology/ranh giới service; các sơ đồ draw.io đã duyệt giữ nguyên. Chỉ đổi phân công task không yêu cầu sửa sơ đồ.
