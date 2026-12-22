@@ -318,3 +318,45 @@ def test_tenant_dependency_exposes_only_verified_context_to_scope():
         "tenant_id": "tenant-1",
         "state_tenant_id": "tenant-1",
     }
+
+
+@pytest.mark.asyncio
+async def test_document_upload_audit_extracts_only_created_document_id(caplog):
+    tenant = TenantContext(
+        issuer="https://issuer.example",
+        subject="user-1",
+        tenant_id="tenant-1",
+        audience="https://doc.example",
+        scopes=frozenset({"rag:write"}),
+    )
+    response_body = json.dumps({
+        "document_id": "doc-created",
+        "upload_url": "https://storage.example/signed?secret=do-not-log",
+    }).encode()
+
+    async def app(scope, receive, send):
+        scope.setdefault("state", {})["tenant_context"] = tenant
+        await send({"type": "http.response.start", "status": 201, "headers": []})
+        await send({"type": "http.response.body", "body": response_body, "more_body": False})
+
+    async def send(message):
+        return None
+
+    with caplog.at_level("INFO", logger="rag.audit"):
+        await RequestContextMiddleware(app)(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/v1/documents/uploads",
+                "headers": [],
+            },
+            lambda: None,
+            send,
+        )
+
+    record = next(item for item in caplog.records if item.name == "rag.audit")
+    payload = json.loads(record.audit)
+    assert payload["action"] == "document.upload.create"
+    assert payload["target_ids"] == ["doc-created"]
+    assert payload["status_code"] == 201
+    assert "signed?secret" not in record.audit
