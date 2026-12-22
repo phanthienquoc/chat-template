@@ -284,3 +284,117 @@ async def test_acl_update_rejects_non_owner_without_admin_scope():
             doc_id=doc_id,
             update=AclUpdate(visibility="org_public"),
         )
+
+
+@pytest.mark.asyncio
+async def test_outbox_claim_is_tenant_scoped_and_ack_requires_current_worker_lease():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "1" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.complete_upload(
+        tenant=tenant_context(tenant_id),
+        doc_id=doc_id,
+        schema_version="v1",
+        index_version="v1",
+        s3_uri=f"s3://rag-test/{tenant_id}/{doc_id}/source.pdf",
+        expected_size_bytes=64,
+        expected_checksum_sha256=checksum,
+    )
+    first_claim = await repository.claim_outbox(
+        tenant_id=tenant_id, worker_id="worker-a", limit=10, lease_seconds=60
+    )
+    assert len(first_claim) == 1
+    event_id = first_claim[0].event_id
+    assert not await repository.mark_outbox_delivered(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-b"
+    )
+    assert await repository.release_outbox(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-a", error="retry"
+    )
+    second_claim = await repository.claim_outbox(
+        tenant_id=tenant_id, worker_id="worker-b", limit=10, lease_seconds=60
+    )
+    assert [record.event_id for record in second_claim] == [event_id]
+    assert not await repository.mark_outbox_delivered(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-a"
+    )
+    assert await repository.mark_outbox_delivered(
+        tenant_id=tenant_id, event_id=event_id, worker_id="worker-b"
+    )
+
+
+@pytest.mark.asyncio
+async def test_acl_sync_lease_uses_monotonic_fence_and_owner_validation():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256="2" * 64,
+            size_bytes=64,
+        )
+    )
+    first = await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-a", lease_seconds=60
+    )
+    assert first is not None
+    assert await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-b", lease_seconds=60
+    ) is None
+    renewed = await repository.renew_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+        lease_seconds=60,
+    )
+    assert renewed is not None
+    assert renewed.fencing_token == first.fencing_token
+    assert await repository.validate_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+    ) == 0
+    assert not await repository.release_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-b",
+        fencing_token=first.fencing_token,
+    )
+    assert await repository.release_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+    )
+    second = await repository.acquire_acl_sync_lease(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="worker-b", lease_seconds=60
+    )
+    assert second is not None
+    assert second.fencing_token > first.fencing_token
+    assert await repository.validate_acl_sync_lease(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        owner_id="worker-a",
+        fencing_token=first.fencing_token,
+    ) is None
