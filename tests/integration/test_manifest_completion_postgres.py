@@ -62,6 +62,8 @@ async def test_complete_ingest_persists_manifest_and_indexes_document_version_an
     )
 
     assert result.already_completed is False
+    assert job.doc_version_hash == checksum
+    assert job.index_version == "index-v1"
     assert result.manifest.chunk_ids == ("chunk-1", "chunk-2")
     assert await repository.get_chunk_manifest(tenant_id, doc_id, checksum, "index-v1") == (
         "chunk-1", "chunk-2"
@@ -124,6 +126,21 @@ async def test_complete_ingest_rejects_stale_event_and_does_not_write_manifest()
     with pytest.raises(KeyError, match="exact document"):
         await repository.complete_ingest(
             tenant_id, doc_id, f"stale-{job.event_id}", checksum, "index-v1", ("chunk-1",)
+        )
+
+    assert await repository.get_chunk_manifest(tenant_id, doc_id, checksum, "index-v1") is None
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.QUEUED
+
+
+@pytest.mark.asyncio
+async def test_complete_ingest_rejects_event_bound_to_another_index_version():
+    tenant_id, doc_id, checksum = f"it-{uuid4().hex}", f"doc-{uuid4().hex}", "9" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    job = await create_queued_job(repository, tenant_id, doc_id, checksum)
+
+    with pytest.raises(ValueError, match="index version"):
+        await repository.complete_ingest(
+            tenant_id, doc_id, job.event_id, checksum, "index-v2", ("chunk-1",)
         )
 
     assert await repository.get_chunk_manifest(tenant_id, doc_id, checksum, "index-v1") is None
