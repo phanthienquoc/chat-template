@@ -315,3 +315,68 @@ async def test_bedrock_stream_normalizes_stream_error_events(event, error_type):
     expected = getattr(errors, error_type)
     with pytest.raises(expected):
         _ = [item async for item in provider.stream("question")]
+
+
+@pytest.mark.asyncio
+async def test_bedrock_stream_cancellation_closes_once_and_joins_blocked_read():
+    import asyncio
+    import threading
+
+    entered_read = threading.Event()
+    release_read = threading.Event()
+
+    class BlockingStream:
+        def __init__(self):
+            self.close_calls = 0
+            self.next_calls = 0
+            self.active_reads = 0
+            self.overlapping_reads = False
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            self.next_calls += 1
+            self.active_reads += 1
+            if self.active_reads > 1:
+                self.overlapping_reads = True
+            entered_read.set()
+            try:
+                if not release_read.wait(timeout=2):
+                    raise RuntimeError("test stream close did not release blocked read")
+                raise StopIteration
+            finally:
+                self.active_reads -= 1
+
+        def close(self):
+            self.close_calls += 1
+            release_read.set()
+
+    class FakeBedrock:
+        def __init__(self, stream):
+            self.stream = stream
+
+        def converse_stream(self, **kwargs):
+            return {"stream": self.stream}
+
+    stream = BlockingStream()
+    provider = BedrockLlmProvider(
+        client=FakeBedrock(stream), model="bedrock-test"
+    )
+
+    async def consume():
+        async for _event in provider.stream("question"):
+            pass
+
+    consumer = asyncio.create_task(consume())
+    await asyncio.to_thread(entered_read.wait, 1)
+    assert entered_read.is_set()
+
+    consumer.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await consumer
+
+    assert stream.close_calls == 1
+    assert stream.next_calls == 1
+    assert stream.active_reads == 0
+    assert stream.overlapping_reads is False
