@@ -473,3 +473,21 @@ Final compare after SA docs commits: master `16e76f87f8ffb95dbc82d9c56c6ee4986bd
 - I2 even: F5.4 remains next primary independent task; then F3.4, F2.2, F2.4. F7.2 is the next MCP backend task after/alongside F5.4: implement typed shared DTOs first, then concrete backend adapters for the seven existing methods. Keep ownership in MCP/query-api/doc-service integration paths and avoid I1 auth signer/verifier/token-provider files or I1 F2.1 repository adapter. Use QA-0012 dual-auth headers; never accept tenant_id from tool arguments. Add doc-service ACL checks to any new internal metadata/page/list/schema routes.
 - F7.2 acceptance: all four tools, three resource templates and two prompts resolve through a concrete backend; typed bounded request/response schemas; verified tenant context only; per-resource ACL checks; citations/items preserve source identity; upstream errors map without leaking secrets; no capability is advertised as available while backed by UnavailableMcpBackend.
 - Validation remains **NOT RUN / DEFERRED**. No tests/build/lint/type-check/migrations/CI/Helm/CDK/deployment/cloud operations. No PR merge, force-push, workflow or schedule change.
+
+
+## Final live branch comparison after QA-0013 — 2026-12-22 / Đối chiếu branch cuối sau QA-0013
+
+Master HEAD after SA documentation commits: `7512b51f93104b8727fc03211ed6e48d69db1d1e`.
+
+| Workstream | PR / branch | Ahead / Behind master | Decision |
+|---|---|---:|---|
+| I1 F1.3/F7.3-auth | PR #35 | 29 / 6 | Active source candidate; refresh/reapply only auth-owned code and tests, preserve current master docs |
+| I1 F2.1/F2.3 | PR #33 | 10 / 14 | Active F2.1 candidate; refresh/reapply only I1 repository/doc-service paths |
+| I1 F1.3 predecessor | PR #34 | 9 / 14 | Superseded as integration target by #35; retain as source reference only |
+| I2 F2.2 | PR #25 | Not re-compared this cycle | Stale source reference; reapply only ACL worker/Pinecone/tests |
+| I2 F2.4 | PR #23 | Not re-compared this cycle | Stale source reference; reapply coordinator/tests only |
+| I2 F3.4 | PR #18 | Not re-compared this cycle | Stale source reference; reapply manifest worker/tests only |
+
+PR #35's changed files include stale copies of ISSUE-0004 and task-ledger; do not carry those documentation snapshots into any refresh. Preserve master QA/issue/ledger updates. No PR was merged and no force-push was performed.
+
+PR #35 có thay đổi bản copy cũ của ISSUE-0004 và task-ledger; không mang snapshot tài liệu đó khi refresh. Giữ các QA/issue/ledger mới nhất trên master. Không merge PR và không force-push.
