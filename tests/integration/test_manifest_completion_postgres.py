@@ -263,6 +263,12 @@ async def test_list_chunk_manifests_is_tenant_and_document_scoped():
                        f"{other_tenant}/{doc_id}/three.pdf", "3" * 64, 64)
     )
     await repository.put_chunk_manifest(tenant_id, doc_id, "1" * 64, "index-v1", ("own-v1",))
+    # Identical retries are safe, but the immutable identity cannot be rebound.
+    await repository.put_chunk_manifest(tenant_id, doc_id, "1" * 64, "index-v1", ("own-v1",))
+    with pytest.raises(ValueError, match="conflicting immutable chunk manifest"):
+        await repository.put_chunk_manifest(
+            tenant_id, doc_id, "1" * 64, "index-v1", ("replacement-id",)
+        )
     await repository.put_chunk_manifest(tenant_id, doc_id, "1" * 64, "index-v2", ("own-v2",))
     await repository.put_chunk_manifest(tenant_id, other_doc, "2" * 64, "index-v1", ("other-doc",))
     await repository.put_chunk_manifest(other_tenant, doc_id, "3" * 64, "index-v1", ("other-tenant",))
