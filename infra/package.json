@@ -1,0 +1,20 @@
+{
+  "name": "rag-platform-infra",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AWS CDK infrastructure for the RAG MVP",
+  "scripts": {
+    "test": "node --import tsx --test test/*.test.ts",
+    "synth:stg": "cdk synth -c stage=stg"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.279.0",
+    "constructs": "^10.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "aws-cdk": "2.1151.0",
+    "tsx": "^4.20.6",
+    "typescript": "~5.8.3"
+  }
+}
