@@ -328,3 +328,13 @@ PR #20 vẫn stacked trên PR #18, không còn là candidate F2.4 đã refresh; 
 - F2.4 may continue coordinator work against shared port/fakes; end-to-end remains blocked until F2.1 adapter + production wiring and F3.4 durable manifest/version are integrated. F2.4 must not own SQL or define another repository abstraction.
 - Independent work remains actionable: odd tasks F5.3/F5.4/F11.1 and non-EKS CDK foundations; even tasks F4.3/F6.3/F8.2/F10.2/F11.2. Task 0.3 is an operator dependency only for Cognito RFC 8707 selection; Keycloak fallback remains the documented choice if Cognito cannot satisfy it. EKS construct spike 0.5 must not block unrelated CDK foundations.
 - Validation: **NOT RUN / DEFERRED**. No tests, migrations, CI, lint, type checks, builds, Helm/CDK validation, deployment or cloud operation executed. No workflows changed.
+
+## Implementer 1 — F2.1 PostgreSQL adapter core slice / Phần lõi adapter PostgreSQL F2.1 — 2026-12-22
+
+- Created a fresh branch from current master after confirming PR #27's contract branch had diverged; carried forward the reviewed QA-0005 shared port, migration 003 and contract tests without committing to master.
+- Added PostgresDocumentRepository core operations: atomic document/version/owner-ACL creation; tenant-scoped document and ingest-context reads; status CAS; tenant active-index read/CAS update; and full-key chunk-manifest read/write with empty/duplicate ID rejection.
+- Every implemented repository method sets transaction-local app.tenant_id; migration 003 grants DML to the constrained rag role while retaining FORCE RLS.
+- Declared psycopg[binary] directly in doc-service dependencies.
+- Added optional disposable-PostgreSQL integration coverage for atomic creation, tenant isolation, status CAS and manifest FK/ID constraints.
+- This is material F2.1 implementation progress, not acceptance: job/outbox transaction, ACL mutation + revision/outbox, deletion lifecycle/context/CSV cleanup, distributed lease methods, principal-group persistence and production build_app()/DocumentService wiring remain unfinished. Keep F2.1/F2.3 unchecked.
+- Exact intended validation commands: uv run pytest tests/contracts/test_document_repository_contract.py; uv run pytest tests/integration/test_document_repository_postgres.py; later uv run pytest. Unit/contract/integration tests NOT RUN / DEFERRED. No migration, static/type/lint/build, deployment or cloud operation was run.
