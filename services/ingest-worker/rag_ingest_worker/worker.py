@@ -7,7 +7,7 @@ import logging
 from dataclasses import dataclass
 
 from opentelemetry import trace
-from opentelemetry.trace import SpanKind
+from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from rag_contracts.ports.interfaces import JobQueue
 from rag_core.observability import configure_telemetry
@@ -45,10 +45,17 @@ class IngestWorker:
                         "messaging.message.id": job.event_id,
                         "rag.ingest.source_type": job.source_type.value,
                     },
+                    record_exception=False,
+                    set_status_on_exception=False,
                 ) as span:
-                    result = await self.processor.process(job)
-                    await self.queue.acknowledge(job.event_id)
-                    span.set_attribute("rag.ingest.outcome", "success")
+                    try:
+                        result = await self.processor.process(job)
+                        await self.queue.acknowledge(job.event_id)
+                        span.set_attribute("rag.ingest.outcome", "success")
+                    except Exception as exc:
+                        span.set_attribute("error.type", type(exc).__name__)
+                        span.set_status(Status(StatusCode.ERROR))
+                        raise
                 succeeded += 1
                 logger.info(
                     "Ingest event completed: event_id=%s doc_id=%s chunks=%d",
