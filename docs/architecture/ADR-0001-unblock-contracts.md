@@ -263,3 +263,16 @@ Adapter PostgreSQL cụ thể của DocumentRepository là thư viện hạ tầ
 Cognito resource binding (RFC 8707) is not available for client-credentials M2M grants. Therefore Cognito may remain an inbound human-user issuer candidate, but it must not issue the downstream service bearer while QA-0012 requires an exact query-api resource audience. Use a separate resource-capable generic OIDC/Keycloak-compatible issuer for the MCP service Client Credentials token. Query-api validates exact configured service issuer, query-api audience, allowed client actor and canonical service scope, independently of the short-lived RS256 delegated user assertion. QA-0018 scope mapping applies only to inbound Cognito user tokens. Do not weaken audience checks. Operator task 0.3 confirms real issuer/client/audience settings; source implementation is not blocked.
 
 Cognito không hỗ trợ resource binding RFC 8707 cho client-credentials M2M. Vì vậy Cognito có thể là issuer inbound cho user, nhưng không được phát service bearer downstream khi QA-0012 yêu cầu audience resource query-api chính xác. Dùng generic OIDC/Keycloak-compatible issuer riêng có resource audience cho Client Credentials của MCP. Query-api kiểm tra exact service issuer, query-api audience, client actor được phép và canonical service scope, độc lập với RS256 delegated user assertion ngắn hạn. Mapper QA-0018 chỉ áp dụng cho inbound Cognito user token. Không hạ audience check. Operator task 0.3 xác nhận issuer/client/audience thực tế; source implementation không bị chặn. Xem QA-0021.
+
+
+### §19 — Ingest worker tracing ownership (QA-0027) / Ownership tracing ingest worker
+
+I2 is the sole final composition owner of `services/ingest-worker/rag_ingest_worker/worker.py` and `tests/unit/test_ingest_worker.py` during F3.4/F2.2 integration. I1 extracts F11.1 SQS/OpenTelemetry propagation into a reusable helper outside those paths; I2 integrates it without changing ACK/retry/business ordering. See QA-0027 and ISSUE-0017. Tests remain NOT RUN / DEFERRED.
+
+I2 sở hữu cuối cùng worker.py và test worker trong giai đoạn tích hợp F3.4/F2.2. I1 tách SQS/OpenTelemetry propagation thành helper riêng ngoài hai file; I2 tích hợp mà không đổi ACK/retry/thứ tự nghiệp vụ. Xem QA-0027 và ISSUE-0017.
+
+### §20 — Canonical PostgreSQL application login role (QA-0028) / Role ứng dụng PostgreSQL chuẩn
+
+For the MVP, `rag` is the canonical write-capable application login across local Compose, CDK generated RDS credentials and migration grants. `rag_readonly` remains NOLOGIN/query-only. FORCE RLS and transaction-local `app.tenant_id` remain mandatory; no BYPASSRLS. The generated RDS credential is used as the application login in this MVP; a separate bootstrap/runtime credential split is future hardening. I1 aligns CDK and audits migrations 001–004. See QA-0028 and ISSUE-0018.
+
+Trong MVP, `rag` là login ứng dụng có quyền ghi thống nhất giữa Compose, CDK và migration. `rag_readonly` vẫn NOLOGIN/chỉ đọc. Bắt buộc FORCE RLS và `app.tenant_id` theo transaction; không BYPASSRLS. Credential RDS generated được dùng làm login ứng dụng trong MVP; tách bootstrap/runtime là hardening tương lai. I1 đồng bộ CDK và rà soát migrations 001–004.
