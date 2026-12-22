@@ -84,3 +84,21 @@ Hiện chưa có môi trường thực thi. Tiếp tục viết interface, contr
 No topology/service boundary changed; approved draw.io diagrams remain unchanged. No architecture diagram edit is required for task reassignment alone.
 
 Không thay đổi topology/ranh giới service; các sơ đồ draw.io đã duyệt giữ nguyên. Chỉ đổi phân công task không yêu cầu sửa sơ đồ.
+
+
+## Final compare after SA documentation commits / Đối chiếu cuối sau các commit tài liệu của SA
+
+The documentation-only updates moved master to `30ba348436443358d5f2aeaaf1edb0f8b4adba92`. Rechecking all active branches against that exact HEAD gives:
+
+| Branch | Ahead | Behind |
+|---|---:|---:|
+| I1 F2.1 PR #30 | 15 | 19 |
+| I2 F2.2 PR #25 | 14 | 46 |
+| I2 F2.4 PR #23 | 5 | 46 |
+| I2 F3.4 PR #18 | 16 | 59 |
+| I1 F1.3 PR #22 | 16 | 53 |
+| I2 new F5.4 branch | 15 | 19 |
+
+The new I2 F5.4 branch is intentionally based on PR #30 head to consume the shared F2.1 port; its 15 commits are inherited F2.1 commits, not F5.4 implementation. It is a work base only, not a PR ready to merge. Before pushing I2 code, recheck PR #30's head and coordinate if I1 has refreshed its F2.1 branch. No branch was force-pushed or merged.
+
+Các thay đổi tài liệu làm master tiến tới `30ba348436443358d5f2aeaaf1edb0f8b4adba92`. Đã đối chiếu lại các branch theo HEAD này. Branch F5.4 mới của I2 kế thừa 15 commit F2.1 từ PR #30, chưa có implementation F5.4; chỉ là work base, không phải PR sẵn sàng merge. Trước khi push code, I2 phải kiểm tra lại HEAD PR #30 và phối hợp nếu I1 đã refresh branch. Không branch nào bị force-push hoặc merge.
