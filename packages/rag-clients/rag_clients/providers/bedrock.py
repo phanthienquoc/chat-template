@@ -93,10 +93,13 @@ class BedrockLlmProvider:
             iterator = iter(stream)
             sentinel = object()
             input_tokens = output_tokens = 0
+            completed = False
             while True:
                 event = await asyncio.to_thread(next, iterator, sentinel)
                 if event is sentinel:
                     break
+                if "messageStop" in event:
+                    completed = True
                 delta = (
                     event.get("contentBlockDelta", {})
                     .get("delta", {})
@@ -114,6 +117,8 @@ class BedrockLlmProvider:
             close = getattr(locals().get("stream"), "close", None)
             if callable(close):
                 await asyncio.to_thread(close)
+        if not completed:
+            raise ProviderUnavailable("Bedrock stream ended before messageStop")
         yield LlmStreamFinal(
             model=self.model,
             input_tokens=input_tokens,
