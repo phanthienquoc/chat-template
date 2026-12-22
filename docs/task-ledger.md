@@ -519,3 +519,10 @@ Không có môi trường chạy. Không chạy tests, build, lint, type-check, 
 ## Final branch freshness after QA-0016 updates / Độ mới branch cuối sau QA-0016
 
 Master ref after QA-0016 and its freshness note: 640624b19044a91ffaa55e00b5b9c2280226c267. Latest compare immediately before this ledger update: PR #39 = 9 ahead / 5 behind; PR #38 = 17 ahead / 5 behind; PR #40 = 37 ahead / 5 behind. The behind commits are the SA documentation commits on master. Implementers must refresh safely and preserve the latest master docs. No PR was merged or force-pushed.
+
+
+## Implementer 1 — F7.3/F11.1 same-file source integration — 2026-12-22
+
+Fresh-master branch `feat/rag-mvp-implementer-1-f7-3-f11-1-fresh-master` re-applies the F1.3/F7.3 auth-owned source on top of the F11.1 source candidate while preserving latest master documentation. MCP `main.py` retains AuditedMcpBackend and composes downstream Client Credentials + RS256 signer; query-api dual-credential auth stores the verified TenantContext on request.state for audit correlation. MCP package directly depends on rag-clients; pyproject is valid multiline TOML. Auth, audit and request-state tests are authored only.
+
+F7.3 remains IN PROGRESS: MCP still registers UnavailableMcpBackend; concrete tool/resource backend mapping is I2 F7.2 ownership and must follow QA-0013. F11.1 remains IN PROGRESS pending review/runtime trace acceptance. Tests, lint, type-check, build, CI and runtime checks NOT RUN / DEFERRED.
