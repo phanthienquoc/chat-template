@@ -436,3 +436,6 @@ Master HEAD: `63726568852c3d219287982c7e33722ffa1eb860`.
 The I2 F5.4 branch is not a PR candidate: its compare against master contains inherited F2.1 files only and no F5.4 implementation. Do not carry those shared F2.1 files into an I2 PR.
 
 Branch F5.4 của I2 chưa phải candidate PR: compare với master chỉ chứa file F2.1 kế thừa và không có implementation F5.4. Không mang các file shared F2.1 đó vào PR của I2.
+
+
+Final compare after SA docs commits: master `16e76f87f8ffb95dbc82d9c56c6ee4986bdc35ab`; PR #32 32/9, PR #25 14/62, PR #23 5/62, PR #18 16/75, PR #22 16/69, I2 F5.4 work branch 15/35 (ahead/behind). These are branch graph counts only. Refresh safely; no force-push and no runtime validation.
