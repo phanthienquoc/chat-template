@@ -103,6 +103,16 @@ class ChunkManifestRecord:
     index_version: str
     chunk_ids: tuple[str, ...]
 
+    def __post_init__(self) -> None:
+        if not all((self.tenant_id, self.doc_id, self.doc_version_hash, self.index_version)):
+            raise ValueError("manifest identity fields are required")
+        normalized = tuple(self.chunk_ids)
+        if not normalized or any(not chunk_id for chunk_id in normalized):
+            raise ValueError("manifest chunk_ids must be non-empty")
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("manifest chunk_ids must be unique")
+        object.__setattr__(self, "chunk_ids", normalized)
+
 
 @dataclass(frozen=True, slots=True)
 class IngestCompletionResult:
