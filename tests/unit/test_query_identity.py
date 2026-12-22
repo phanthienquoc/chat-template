@@ -1,4 +1,3 @@
-from rag_contracts.cognito_scopes import CognitoScopeMapper
 from __future__ import annotations
 
 import time
