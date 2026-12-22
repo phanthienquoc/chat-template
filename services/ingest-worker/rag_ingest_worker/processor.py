@@ -19,6 +19,7 @@ from rag_core.chunking.pdf import (
     extract_pdf_blocks,
 )
 from rag_core.retrieval.sparse import HashingSparseEncoder
+from rag_ingest_worker.manifest import ChunkManifest
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +28,7 @@ class IngestResult:
     doc_id: str
     index_version: str
     chunk_ids: tuple[str, ...]
+    manifest: ChunkManifest
 
 
 class DocumentContextResolver(Protocol):
@@ -98,8 +100,14 @@ class RagIngestProcessor:
             raise ValueError("resolved document context does not match the ingestion event")
         if context.source_type != job.source_type.value:
             raise ValueError("resolved document source type does not match the ingestion event")
-        if not context.owner_id or not context.filename or not context.index_version:
-            raise ValueError("owner_id, filename and index_version are required")
+        if not job.doc_version_hash or not job.index_version:
+            raise ValueError("ingest job must carry immutable document and index version identity")
+        if context.doc_version_hash != job.doc_version_hash:
+            raise ValueError("ingest job document version does not match trusted document context")
+        if context.index_version != job.index_version:
+            raise ValueError("ingest job index version does not match trusted document context")
+        if not context.owner_id or not context.filename:
+            raise ValueError("owner_id and filename are required")
 
         parsed = urlparse(job.s3_uri)
         if parsed.scheme != "s3" or parsed.netloc != self.bucket or not parsed.path:
@@ -107,9 +115,7 @@ class RagIngestProcessor:
         object_key = parsed.path.lstrip("/")
         if object_key != context.object_key:
             raise ValueError("IngestJob object key does not match the trusted document record")
-        version_hash = job.idempotency_key.split(":")[-2]
-        if version_hash != context.doc_version_hash:
-            raise ValueError("IngestJob version hash does not match the trusted document record")
+        version_hash = job.doc_version_hash
         content = await self.object_store.get(object_key)
 
         rows: list[tuple[int, int, str | None, str | None, str]]
@@ -187,16 +193,16 @@ class RagIngestProcessor:
                 page_number, chunk_index, row_id, dataset, text = item
                 record_id = VectorRecord.build_id(
                     job.doc_id,
-                    context.doc_version_hash,
+                    version_hash,
                     page_number,
                     chunk_index,
                 )
                 metadata = VectorMetadata(
                     tenant_id=job.tenant_id,
                     doc_id=job.doc_id,
-                    doc_version_hash=context.doc_version_hash,
+                    doc_version_hash=version_hash,
                     source_type=job.source_type.value,
-                    index_version=context.index_version,
+                    index_version=job.index_version,
                     visibility=context.visibility,
                     owner_id=context.owner_id,
                     allowed_users=context.allowed_users,
@@ -221,9 +227,11 @@ class RagIngestProcessor:
                     )
                 )
         await self.vector_store.upsert(job.tenant_id, records)
+        manifest = ChunkManifest.from_records(records)
         return IngestResult(
             tenant_id=job.tenant_id,
             doc_id=job.doc_id,
-            index_version=context.index_version,
-            chunk_ids=tuple(record.id for record in records),
+            index_version=job.index_version,
+            chunk_ids=manifest.chunk_ids,
+            manifest=manifest,
         )
