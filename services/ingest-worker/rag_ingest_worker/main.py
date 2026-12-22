@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
+from uuid import uuid4
 
 import boto3
 import httpx
@@ -20,9 +21,12 @@ from rag_clients.vector_store.pinecone import PineconeVectorStore
 from rag_core.chunking.csv import CsvSchema
 from rag_core.quotas import TenantQuotaManager
 from rag_contracts.settings import get_settings
+from rag_ingest_worker.acl_metadata_sync import AclMetadataSyncProcessor
+from rag_ingest_worker.acl_outbox_consumer import AclOutboxConsumer
 from rag_ingest_worker.csv_dataset import CsvDatasetLoader
 from rag_ingest_worker.doc_service_client import DocServiceContextResolver
 from rag_ingest_worker.quota_processor import QuotaAwareRagIngestProcessor
+from rag_ingest_worker.tenant_source import ConfiguredTenantIdSource
 from rag_ingest_worker.worker import IngestWorker
 from rag_storage import PostgresDocumentRepository
 
@@ -104,9 +108,37 @@ async def main() -> None:
         worker = IngestWorker(
             queue=queue, processor=processor, repository=document_repository
         )
+
+        # ACL polling has an independent lifecycle from the ingest SQS loop.
+        # The allowlist is a process-start snapshot supplied by deployment config.
         try:
-            await worker.run_forever()
+            tenant_source = ConfiguredTenantIdSource(settings.acl_sync_tenant_ids)
+        except ValueError as exc:
+            logger.error("ACL metadata poller disabled by invalid ACL_SYNC_TENANT_IDS: %s", exc)
+            tenant_source = None
+
+        tasks = [asyncio.create_task(worker.run_forever(), name="ingest-sqs-worker")]
+        if tenant_source is not None:
+            acl_processor = AclMetadataSyncProcessor(
+                repository=document_repository, vector_store=vector_store
+            )
+            acl_consumer = AclOutboxConsumer(
+                repository=document_repository,
+                processor=acl_processor,
+                worker_id=f"acl-sync-{uuid4().hex}",
+            )
+            tasks.append(
+                asyncio.create_task(
+                    acl_consumer.run_forever(tenant_source),
+                    name="acl-outbox-consumer",
+                )
+            )
+        try:
+            await asyncio.gather(*tasks)
         finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             await quota_store.close()
 
 
