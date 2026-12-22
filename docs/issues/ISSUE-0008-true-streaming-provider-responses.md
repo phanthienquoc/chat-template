@@ -43,3 +43,8 @@ No runnable environment is currently available; all tests and validation remain 
 Incremental provider streaming and SSE `/v1/query` are owned by Implementer 2 under F5.4, not Implementer 1/F5.3. I2's isolated work branch is `feat/rag-mvp-even-f5-4-query-sse`, based on PR #30 head `82ee291435566d50e9242fcddcc59d246ce462e9`. Keep changes to query-api orchestration/streaming and its tests; do not edit F2.1 repository adapter paths.
 
 Preserve the approved event sequence/types `status`, `citations`, incremental `delta`, `done`; propagate cancellation and provider errors; do not buffer a completed response and label it streaming. Keep existing non-streaming `generate()` compatibility. Author tests only; validation **NOT RUN / DEFERRED**.
+
+
+## QA-0010 decision — incremental provider stream / Quyết định QA-0010 — stream provider incremental
+
+Source review confirmed the existing SSE endpoint waits for the full query result and emits the complete answer as one `delta`; the provider port/adapters expose only `generate()`. Implementer 2 owns F5.4 and must add a typed async stream path (`LlmStreamDelta` followed by exactly one `LlmStreamFinal` on success) while preserving `generate()`. Implement OpenAI, Anthropic and Bedrock adapters, normalize existing provider errors, close upstream on cancellation/disconnect, emit ordered SSE deltas as chunks arrive, and never emit `done` on failure. Cache only completed results. Exact contract and ownership are in [QA-0010](../qas/QA-0010-f5-4-active-index-streaming-contract.md).
