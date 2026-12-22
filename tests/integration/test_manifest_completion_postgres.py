@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from psycopg import AsyncConnection
+from psycopg.errors import RaiseException
 from psycopg.rows import dict_row
 
 from rag_contracts.auth import TenantContext
@@ -78,7 +79,7 @@ async def test_complete_ingest_persists_manifest_and_indexes_document_version_an
             rows = await connection.execute(
                 """
                 SELECT d.status AS document_status, v.status AS version_status,
-                       j.state AS job_status, j.doc_version_hash
+                       j.state AS job_status, j.doc_version_hash, j.index_version
                 FROM documents d
                 JOIN document_versions v USING (tenant_id, doc_id)
                 JOIN ingest_jobs j ON j.tenant_id = d.tenant_id AND j.doc_id = d.doc_id
@@ -92,6 +93,7 @@ async def test_complete_ingest_persists_manifest_and_indexes_document_version_an
                 "version_status": IngestStatus.INDEXED.value,
                 "job_status": IngestStatus.INDEXED.value,
                 "doc_version_hash": checksum,
+                "index_version": "index-v1",
             }
 
 
@@ -229,7 +231,7 @@ async def test_complete_ingest_rolls_back_manifest_and_lifecycle_when_job_update
             )
 
     try:
-        with pytest.raises(Exception, match="forced ingest completion failure"):
+        with pytest.raises(RaiseException, match="forced ingest completion failure"):
             await repository.complete_ingest(
                 tenant_id, doc_id, job.event_id, checksum, "index-v1", ("chunk-1",)
             )
