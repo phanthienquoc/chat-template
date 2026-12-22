@@ -660,9 +660,11 @@ class PostgresDocumentRepository:
 
 
     async def claim_outbox(
-        self, *, tenant_id: str, worker_id: str, limit: int = 100,
-        lease_seconds: int = 60,
+        self, *, tenant_id: str, event_type: str, worker_id: str,
+        limit: int = 100, lease_seconds: int = 60,
     ) -> list[OutboxRecord]:
+        if not event_type.strip():
+            raise ValueError("event_type is required")
         if not worker_id or not 1 <= limit <= 500 or not 1 <= lease_seconds <= 3600:
             raise ValueError("worker_id, bounded limit and bounded lease are required")
         connection, transaction = await self._tenant_connection(tenant_id)
@@ -672,7 +674,7 @@ class PostgresDocumentRepository:
                 WITH candidates AS (
                     SELECT event_id
                     FROM document_outbox
-                    WHERE tenant_id = %s AND delivered_at IS NULL
+                    WHERE tenant_id = %s AND event_type = %s AND delivered_at IS NULL
                       AND (lease_until IS NULL OR lease_until <= now())
                     ORDER BY created_at, event_id
                     FOR UPDATE SKIP LOCKED
@@ -688,7 +690,7 @@ class PostgresDocumentRepository:
                 RETURNING o.event_id, o.tenant_id, o.event_type, o.payload,
                           o.created_at, o.attempts, o.lease_owner, o.lease_until
                 """,
-                (tenant_id, limit, worker_id, lease_seconds, tenant_id),
+                (tenant_id, event_type, limit, worker_id, lease_seconds, tenant_id),
             )
             rows = await cursor.fetchall()
             records = [
@@ -863,11 +865,14 @@ class PostgresDocumentRepository:
     ) -> bool:
         connection, transaction = await self._tenant_connection(tenant_id)
         try:
+            # Keep the row as the monotonic fencing-token counter. Deleting it
+            # would let a later INSERT restart at token 1 and revive stale owners.
             cursor = await connection.execute(
                 """
-                DELETE FROM document_acl_sync_leases
-                WHERE tenant_id = %s AND doc_id = %s AND owner_id = %s
-                  AND fencing_token = %s
+                UPDATE document_acl_sync_leases
+                   SET lease_until = now(), updated_at = now()
+                 WHERE tenant_id = %s AND doc_id = %s AND owner_id = %s
+                   AND fencing_token = %s AND lease_until > now()
                 """,
                 (tenant_id, doc_id, owner_id, fencing_token),
             )
@@ -941,32 +946,45 @@ class PostgresDocumentRepository:
             if existing is not None:
                 if str(existing["doc_id"]) != doc_id:
                     raise ValueError("deletion idempotency key is already bound to another document")
-                if str(existing["state"]) == "RETRYABLE":
-                    await connection.execute(
+
+                # Idempotent replay is still an authorized operation. Do not disclose
+                # progress or restart a retryable deletion to a different tenant user.
+                document_cursor = await connection.execute(
+                    """
+                    SELECT owner_id, status FROM documents
+                    WHERE tenant_id = %s AND doc_id = %s
+                    FOR UPDATE
+                    """,
+                    (tenant_id, doc_id),
+                )
+                document = await document_cursor.fetchone()
+                if document is None:
+                    raise KeyError("document not found")
+                if document["owner_id"] != tenant.subject and "rag:admin" not in tenant.scopes:
+                    raise PermissionError("only the document owner or tenant admin can delete")
+
+                operation_state = str(existing["state"])
+                document_state = str(document["status"])
+                if operation_state in {"DELETING", "RETRYABLE"} and document_state != IngestStatus.DELETING.value:
+                    raise ValueError("document must remain DELETING while deletion is active or retryable")
+                if operation_state == "DELETED" and document_state != IngestStatus.DELETED.value:
+                    raise ValueError("deleted operation requires a DELETED document")
+
+                if operation_state == "RETRYABLE":
+                    retry_cursor = await connection.execute(
                         """
                         UPDATE document_deletion_operations
                         SET state = 'DELETING', last_error = NULL, updated_at = now()
-                        WHERE tenant_id = %s AND operation_id = %s
+                        WHERE tenant_id = %s AND operation_id = %s AND state = 'RETRYABLE'
+                        RETURNING operation_id, tenant_id, doc_id, idempotency_key, state,
+                                  vectors_deleted, csv_dataset_deleted, object_deleted, last_error
                         """,
                         (tenant_id, existing["operation_id"]),
                     )
-                    await connection.execute(
-                        """
-                        UPDATE documents SET status = 'DELETING', updated_at = now()
-                        WHERE tenant_id = %s AND doc_id = %s
-                        """,
-                        (tenant_id, doc_id),
-                    )
-                    existing_cursor = await connection.execute(
-                        """
-                        SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
-                               vectors_deleted, csv_dataset_deleted, object_deleted, last_error
-                        FROM document_deletion_operations
-                        WHERE tenant_id = %s AND operation_id = %s
-                        """,
-                        (tenant_id, existing["operation_id"]),
-                    )
-                    existing = await existing_cursor.fetchone()
+                    retried = await retry_cursor.fetchone()
+                    if retried is None:
+                        raise ValueError("deletion operation is no longer retryable")
+                    existing = retried
                 result = self._deletion_progress(existing)
                 await self._close(connection, transaction)
                 return result
@@ -1210,11 +1228,26 @@ class PostgresDocumentRepository:
     ) -> DeletionProgress:
         connection, transaction = await self._tenant_connection(tenant_id)
         try:
+            document_cursor = await connection.execute(
+                """
+                SELECT d.status
+                FROM document_deletion_operations o
+                JOIN documents d ON d.tenant_id = o.tenant_id AND d.doc_id = o.doc_id
+                WHERE o.tenant_id = %s AND o.operation_id = %s
+                FOR UPDATE OF o, d
+                """,
+                (tenant_id, operation_id),
+            )
+            document = await document_cursor.fetchone()
+            if document is None:
+                raise KeyError("deletion operation not found")
+            if str(document["status"]) != IngestStatus.DELETING.value:
+                raise ValueError("document must remain DELETING while deletion is retryable")
             cursor = await connection.execute(
                 """
                 UPDATE document_deletion_operations
                 SET state = 'RETRYABLE', last_error = %s, updated_at = now()
-                WHERE tenant_id = %s AND operation_id = %s AND state <> 'DELETED'
+                WHERE tenant_id = %s AND operation_id = %s AND state = 'DELETING'
                 RETURNING operation_id, tenant_id, doc_id, idempotency_key, state,
                           vectors_deleted, csv_dataset_deleted, object_deleted, last_error
                 """,
@@ -1223,7 +1256,6 @@ class PostgresDocumentRepository:
             row = await cursor.fetchone()
             if row is None:
                 raise KeyError("active deletion operation not found")
-            # Keep the document DELETING so authorization remains fail-closed during retry.
             result = self._deletion_progress(row)
             await self._close(connection, transaction)
             return result
@@ -1273,13 +1305,18 @@ class PostgresDocumentRepository:
                 """,
                 (tenant_id, operation_id),
             )
-            await connection.execute(
+            document_update = await connection.execute(
                 """
                 UPDATE documents SET status = 'DELETED', updated_at = now()
                 WHERE tenant_id = %s AND doc_id = %s AND status = 'DELETING'
+                RETURNING doc_id
                 """,
                 (tenant_id, row["doc_id"]),
             )
+            if await document_update.fetchone() is None:
+                # Roll back the operation-state update too: an operation must never
+                # report DELETED while its document row remains in another state.
+                raise ValueError("document must remain DELETING until deletion completes")
             final_cursor = await connection.execute(
                 """
                 SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
