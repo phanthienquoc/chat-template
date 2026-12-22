@@ -122,3 +122,12 @@ One shared-port correction is required before source handoff: `claim_outbox()` m
 PR [#32](https://github.com/phanthienquoc/chat-template/pull/32) là candidate triển khai F2.1/F2.3 mới từ master. PR đã có PostgreSQL adapter, bảy deletion method, service bền vững và production `build_app()` injection. Giữ PR draft/chưa merge; test, migration, app startup và runtime behavior vẫn **NOT RUN / DEFERRED**.
 
 Cần sửa shared port trước handoff: `claim_outbox()` bắt buộc nhận `event_type: str` và lọc trong SQL candidate query. Doc-service chỉ claim `document.ingest.requested`; ACL consumer chỉ claim `document.acl.sync.requested`. Việc này ngăn dispatcher claim rồi release event của worker khác. I1 sở hữu port/adapter/doc-service và test source. Xem [QA-0011](../qas/QA-0011-outbox-routing-and-task-allocation.md).
+
+
+## Current source candidate — PR #33 / Candidate source hiện tại — PR #33
+
+PR #33 is now the fresh-master I1 F2.1/F2.3 candidate replacing PR #32 for new integration. It includes the shared port, PostgreSQL adapter, deletion lifecycle/CSV cleanup, production durable DocumentService wiring and event-type-scoped outbox claim. Source review confirms `claim_outbox(event_type)` is required and filters tenant + event type before SKIP LOCKED; doc-service claims only ingest events. PR #33 remains draft; source tests and all runtime validation are NOT RUN / DEFERRED.
+
+PR #33 hiện là candidate F2.1/F2.3 mới từ master, thay PR #32 cho tích hợp mới. PR có shared port, PostgreSQL adapter, deletion lifecycle/CSV cleanup, production DocumentService bền vững và outbox claim theo event type. Review source xác nhận `claim_outbox(event_type)` bắt buộc và lọc tenant + event type trước SKIP LOCKED; doc-service chỉ claim ingest event. PR #33 vẫn draft; test source và mọi runtime validation NOT RUN / DEFERRED.
+
+I1 owns PR #33 and must preserve its odd-task file boundary. I2 consumes the shared port but must not copy its migration, adapter, doc-service or ledger files. Next I1 work: PR #34 F1.3/F7.3 using QA-0012.
