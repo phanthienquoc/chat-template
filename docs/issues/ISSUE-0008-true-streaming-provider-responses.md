@@ -48,3 +48,14 @@ Preserve the approved event sequence/types `status`, `citations`, incremental `d
 ## QA-0010 decision — incremental provider stream / Quyết định QA-0010 — stream provider incremental
 
 Source review confirmed the existing SSE endpoint waits for the full query result and emits the complete answer as one `delta`; the provider port/adapters expose only `generate()`. Implementer 2 owns F5.4 and must add a typed async stream path (`LlmStreamDelta` followed by exactly one `LlmStreamFinal` on success) while preserving `generate()`. Implement OpenAI, Anthropic and Bedrock adapters, normalize existing provider errors, close upstream on cancellation/disconnect, emit ordered SSE deltas as chunks arrive, and never emit `done` on failure. Cache only completed results. Exact contract and ownership are in [QA-0010](../qas/QA-0010-f5-4-active-index-streaming-contract.md).
+
+
+## Implementer 2 progress — 2026-12-22 / Tiến độ Implementer 2 — 2026-12-22
+
+- F5.4 implementation is in isolated branch feat/rag-mvp-even-f5-4-query-sse-fresh (based on current master at branch creation).
+- Added typed LlmStreamDelta / LlmStreamFinal and additive LlmProvider.stream() while preserving generate().
+- Added OpenAI, Anthropic and Bedrock incremental adapters, including completion-marker checks and upstream close on cancellation.
+- Query orchestration now emits status/citations before incremental deltas, emits one done only after a successful final provider event, and writes cache only after completion.
+- Added tenant-aware active-index read projection with transaction-local RLS, query cache separation by resolved index, and quota wrapper support for streaming.
+- Added authored tests for provider chunk order/usage, upstream cancellation, tenant index fail-closed/cache separation, SSE ordering/error behavior and quota enforcement.
+- Tests/build/lint/type checks remain NOT RUN / DEFERRED. No runnable environment is available.
