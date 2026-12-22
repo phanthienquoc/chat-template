@@ -1,0 +1,84 @@
+"""Dual-credential query-api authentication for MCP delegation."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import jwt
+from fastapi import HTTPException, Request
+from jwt import PyJWKClient
+from jwt.exceptions import InvalidTokenError, PyJWKClientError
+
+from rag_contracts.auth import TenantContext
+from rag_core.auth.identity_assertion import (
+    IdentityAssertionReplayRejected,
+    IdentityAssertionReplayStoreUnavailable,
+    IdentityAssertionVerifier,
+)
+
+
+class RedisAssertionReplayStore:
+    def __init__(self, client: Any) -> None:
+        self.client = client
+
+    async def consume(self, key: str, *, ttl_seconds: int) -> bool:
+        result = await self.client.set(key, "1", nx=True, ex=ttl_seconds)
+        return bool(result)
+
+
+class DualCredentialTenantProvider:
+    """Require a machine token and one-time signed user identity assertion."""
+
+    def __init__(
+        self,
+        *,
+        service_issuer: str,
+        service_audience: str,
+        service_client_id: str,
+        service_jwks_url: str,
+        assertion_verifier: IdentityAssertionVerifier,
+        service_jwks_client: PyJWKClient | None = None,
+    ) -> None:
+        if not all((service_issuer, service_audience, service_client_id, service_jwks_url)):
+            raise ValueError("service token verifier configuration is incomplete")
+        self.service_issuer = service_issuer
+        self.service_audience = service_audience
+        self.service_client_id = service_client_id
+        self._service_jwks = service_jwks_client or PyJWKClient(service_jwks_url, cache_keys=True)
+        self._assertion_verifier = assertion_verifier
+
+    async def __call__(self, request: Request) -> TenantContext:
+        service_token = self._bearer(request.headers.get("authorization"))
+        assertion = request.headers.get("x-rag-identity-assertion")
+        if not assertion:
+            raise HTTPException(status_code=401, detail="Signed identity assertion required")
+        try:
+            key = self._service_jwks.get_signing_key_from_jwt(service_token)
+            service_claims = jwt.decode(
+                service_token,
+                key.key,
+                algorithms=["RS256"],
+                issuer=self.service_issuer,
+                audience=self.service_audience,
+                options={"require": ["exp", "iss", "sub", "client_id", "scope"]},
+            )
+            if service_claims.get("client_id") != self.service_client_id:
+                raise InvalidTokenError("Unexpected service client")
+            scopes = service_claims.get("scope")
+            if not isinstance(scopes, str) or "rag:query" not in scopes.split():
+                raise InvalidTokenError("Missing service scope")
+            tenant = await self._assertion_verifier.verify(assertion)
+        except IdentityAssertionReplayRejected as exc:
+            raise HTTPException(status_code=401, detail="Identity assertion replay rejected") from exc
+        except IdentityAssertionReplayStoreUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Identity replay protection unavailable") from exc
+        except (InvalidTokenError, PyJWKClientError) as exc:
+            raise HTTPException(status_code=401, detail="Invalid downstream credentials") from exc
+        return tenant
+
+    @staticmethod
+    def _bearer(value: str | None) -> str:
+        scheme, separator, token = (value or "").partition(" ")
+        if not separator or scheme.casefold() != "bearer" or not token.strip():
+            raise HTTPException(status_code=401, detail="Service bearer token required")
+        return token.strip()
