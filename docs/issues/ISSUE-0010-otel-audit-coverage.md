@@ -31,3 +31,14 @@ See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §7.
 - Add service.name/service.version/deployment.environment resource attributes; preserve the same trace_id across services.
 - Complete audit emission at MCP tool execution, document/ACL mutations and SQL execution. Record actor/tenant/action/target/status/request_id/trace_id and a one-way SQL fingerprint only; never log raw SQL, prompts, content, tokens or secrets.
 - Current W3C context/audit helper is useful partial implementation, not full acceptance. Tests remain NOT RUN / DEFERRED.
+
+
+## Fresh-master source review — PR #40 / Review source fresh-master — PR #40
+
+PR #40 is the current I1 F11.1 candidate, based on inspected master 8e300fcc64d2354d85df608967000d36aec80d86 and 37 commits ahead / 0 behind at comparison time. It adds OTel SDK/OTLP HTTP exporter, inbound ASGI and outbound HTTPX spans, W3C propagation, SQS consumer spans and audit coverage for document/ACL/query/MCP/SQL paths.
+
+PR #40 là candidate F11.1 hiện tại của I1, dựa trên master đã kiểm tra và 37 commit ahead / 0 behind tại thời điểm compare. Bổ sung OTel SDK/exporter, ASGI/HTTPX spans, W3C propagation, SQS spans và audit cho document/ACL/query/MCP/SQL.
+
+Integration warning: PR #40 and PR #35 both change services/mcp-server/rag_mcp_server/main.py. I1 must preserve both PR #40 audit wrapper and PR #35 auth/downstream wiring by reconciling the two diffs against master; do not replace the file wholesale from either branch. Keep Botocore instrumentation disabled pending privacy review. Deletion audit remains dependent on F2.1/F2.3. OTLP endpoint/credentials and cross-service runtime continuity are deployment/runtime acceptance items, not blockers to source work.
+
+Cảnh báo tích hợp: PR #40 và PR #35 cùng sửa main.py của MCP server. I1 phải giữ cả audit wrapper và auth/downstream wiring bằng cách đối chiếu hai diff với master; không thay nguyên file từ một branch. Botocore tiếp tục tắt chờ privacy review. Deletion audit phụ thuộc F2.1/F2.3. OTLP endpoint/credential và trace continuity runtime là acceptance dependency khi có môi trường.
