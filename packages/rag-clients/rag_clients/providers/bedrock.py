@@ -35,6 +35,33 @@ def _map_bedrock_error(error: Exception) -> Exception:
     return ProviderError("Bedrock request failed")
 
 
+def _raise_bedrock_stream_error(event: dict[str, Any]) -> None:
+    """Normalize Bedrock ConverseStream exception events without exposing payloads."""
+    if "throttlingException" in event or "serviceQuotaExceededException" in event:
+        raise ProviderRateLimited("Bedrock stream rate limit exceeded")
+    if any(
+        key in event
+        for key in (
+            "serviceUnavailableException",
+            "internalServerException",
+            "modelTimeoutException",
+        )
+    ):
+        raise ProviderUnavailable("Bedrock stream is temporarily unavailable")
+    if "guardrailIntervened" in event or "contentFilteredException" in event:
+        raise ContentBlocked("Bedrock stream was blocked by a guardrail")
+    if "modelStreamErrorException" in event:
+        detail = event.get("modelStreamErrorException") or {}
+        status = detail.get("originalStatusCode")
+        if status == 429:
+            raise ProviderRateLimited("Bedrock stream rate limit exceeded")
+        if isinstance(status, int) and status >= 500:
+            raise ProviderUnavailable("Bedrock stream is temporarily unavailable")
+        raise ProviderError("Bedrock model stream failed")
+    if "validationException" in event or "accessDeniedException" in event:
+        raise ProviderError("Bedrock stream request was rejected")
+
+
 class BedrockLlmProvider:
     def __init__(self, *, client: Any, model: str) -> None:
         if not model:
@@ -98,6 +125,7 @@ class BedrockLlmProvider:
                 event = await asyncio.to_thread(next, iterator, sentinel)
                 if event is sentinel:
                     break
+                _raise_bedrock_stream_error(event)
                 if "messageStop" in event:
                     completed = True
                 delta = (
