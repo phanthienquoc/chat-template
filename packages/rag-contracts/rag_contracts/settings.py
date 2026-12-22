@@ -44,6 +44,15 @@ class Settings(BaseSettings):
     oauth_issuer: str | None = None
     oauth_jwks_url: str | None = None
     query_api_audience: str | None = None
+    query_api_resource_url: str | None = None
+    oauth_token_endpoint: str | None = None
+    oauth_client_id: str | None = None
+    oauth_client_secret: SecretStr | None = None
+    oauth_client_auth_method: Literal[
+        "client_secret_basic", "client_secret_post"
+    ] = "client_secret_basic"
+    oauth_client_scopes: tuple[str, ...] = ("rag:query",)
+    oauth_token_safety_skew_seconds: int = Field(default=30, ge=0, le=300)
     mcp_resource_url: str | None = None
     acl_cache_ttl_seconds: int = Field(default=30, ge=1, le=30)
     query_cache_ttl_seconds: int = Field(default=300, ge=0, le=3600)
