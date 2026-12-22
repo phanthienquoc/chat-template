@@ -61,9 +61,9 @@ def build_app() -> FastAPI:
 
     delegation_values = (
         settings.query_api_resource_url,
-        settings.oauth_token_endpoint,
-        settings.oauth_client_id,
-        settings.oauth_client_secret,
+        settings.service_token_endpoint,
+        settings.service_token_client_id,
+        settings.service_token_client_secret,
         settings.identity_assertion_issuer,
         settings.identity_assertion_actor,
         settings.identity_assertion_signing_kid,
@@ -74,11 +74,11 @@ def build_app() -> FastAPI:
     if all(value is not None for value in delegation_values):
         token_provider = ClientCredentialsTokenProvider(
             ClientCredentialsConfig(
-                token_endpoint=settings.oauth_token_endpoint or "",
-                client_id=settings.oauth_client_id or "",
-                client_secret=settings.oauth_client_secret.get_secret_value(),
-                auth_method=settings.oauth_client_auth_method,
-                safety_skew_seconds=settings.oauth_token_safety_skew_seconds,
+                token_endpoint=settings.service_token_endpoint or "",
+                client_id=settings.service_token_client_id or "",
+                client_secret=settings.service_token_client_secret.get_secret_value(),
+                auth_method=settings.service_token_client_auth_method,
+                safety_skew_seconds=settings.service_token_safety_skew_seconds,
             ),
         )
         signer = IdentityAssertionSigner(
@@ -96,7 +96,7 @@ def build_app() -> FastAPI:
             token_provider=token_provider,
             signer=signer,
             resource=settings.query_api_resource_url or "",
-            service_scopes=settings.oauth_client_scopes,
+            service_scopes=settings.service_token_scopes,
         )
         app.add_event_handler("shutdown", token_provider.aclose)
     else:
