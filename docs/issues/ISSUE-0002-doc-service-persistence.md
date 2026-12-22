@@ -78,3 +78,22 @@ This is contract/schema progress only. F2.1 remains IN PROGRESS until Implemente
 Implementer 2 must now target PR #27's exact `DocumentRepository` port; do not define a parallel repository. Keep F2.2 and F2.4 implementation isolated in their own paths. Validation remains NOT RUN / DEFERRED.
 
 PR #27 là candidate F2.1 hiện tại, đã có tiến triển contract/schema nhưng chưa có adapter PostgreSQL, transaction thực thi, production injection hoặc behavioral PostgreSQL coverage. F2.1 chưa hoàn thành. Implementer 2 phải dùng đúng shared port của PR #27; không tạo repository song song.
+
+## Implementer 1 adapter progress — 2026-12-22 / Tiến độ adapter Implementer 1 — 2026-12-22
+
+A fresh branch was created from the then-current master after confirming the earlier PR #27 branch had diverged. The reviewed QA-0005 shared port and additive migration 003 were carried forward without changing master.
+
+**Concrete source implementation added / Đã bổ sung implementation source cụ thể:**
+- Added services/doc-service/rag_doc_service/postgres_repository.py with transaction-local app.tenant_id for every operation implemented in this slice.
+- Implemented atomic document + document-version + initial owner-ACL creation in one PostgreSQL transaction.
+- Implemented tenant-scoped document/status/ingest-context reads, status compare-and-set, tenant active-index get/set, and full-key chunk-manifest read/write with empty/duplicate ID rejection.
+- Added the psycopg[binary] direct doc-service dependency.
+- Extended migration 003 with DML grants for the constrained rag application role; FORCE RLS remains enabled.
+- Added disposable-PostgreSQL integration test source for atomic creation, tenant isolation, status CAS and manifest constraints.
+
+**Acceptance still open / Chưa nghiệm thu:**
+- The adapter is a deliberately partial implementation of the shared port. Transactional complete_upload + job/outbox, ACL mutation + both revision increments + outbox, distributed lease operations, deletion lifecycle/context/CSV cleanup and principal-group persistence are not implemented in this slice.
+- DocumentService and production build_app() are not yet wired to this adapter. The in-memory service state remains in current production code.
+- Do not mark F2.1/F2.3 complete; task ledger remains unchecked.
+
+**Validation / Kiểm chứng:** Unit and integration tests NOT RUN / DEFERRED. Intended focused command: uv run pytest tests/integration/test_document_repository_postgres.py; contract command: uv run pytest tests/contracts/test_document_repository_contract.py; later full suite: uv run pytest. No migration, static check, type check, lint or build was run. No database, production, cloud or deployment resource was touched.
