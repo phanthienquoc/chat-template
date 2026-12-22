@@ -116,6 +116,7 @@ def build_app() -> FastAPI:
         actor_subject=settings.identity_assertion_actor or "mcp-server",
         jwks_url=settings.identity_assertion_jwks_url or "",
         replay_store=RedisAssertionReplayStore(acl_cache.client),
+        allowed_user_scopes=frozenset(settings.identity_assertion_allowed_scopes),
     )
     tenant_provider = DualCredentialTenantProvider(
         service_issuer=settings.oauth_issuer or "",
