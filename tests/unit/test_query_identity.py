@@ -1,3 +1,4 @@
+from rag_contracts.cognito_scopes import CognitoScopeMapper
 from __future__ import annotations
 
 import time
@@ -141,3 +142,40 @@ async def test_missing_identity_assertion_is_rejected_even_with_valid_service_to
     with pytest.raises(HTTPException) as error:
         await provider(request([(b"authorization", f"Bearer {token}".encode())]))
     assert error.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_cognito_service_token_scope_is_normalized_before_canonical_policy_check():
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    now = int(time.time())
+    token = jwt.encode(
+        {
+            "iss": "https://issuer.example",
+            "aud": "https://query.example",
+            "sub": "mcp",
+            "client_id": "mcp-server",
+            "scope": "rag/query",
+            "iat": now,
+            "exp": now + 60,
+        },
+        private,
+        algorithm="RS256",
+    )
+    provider = DualCredentialTenantProvider(
+        service_issuer="https://issuer.example",
+        service_audience="https://query.example",
+        service_client_id="mcp-server",
+        service_jwks_url="https://issuer.example/jwks",
+        assertion_verifier=FakeAssertionVerifier(),
+        service_jwks_client=FakeJwks(private.public_key()),
+        service_scope_mapper=CognitoScopeMapper.from_entries(
+            "rag", ("rag:query=query",)
+        ),
+    )
+    context = await provider(
+        request([
+            (b"authorization", f"Bearer {token}".encode()),
+            (b"x-rag-identity-assertion", b"assertion-good"),
+        ])
+    )
+    assert context.scopes == frozenset({"rag:read"})
