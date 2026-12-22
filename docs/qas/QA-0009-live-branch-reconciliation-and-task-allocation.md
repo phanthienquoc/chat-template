@@ -102,3 +102,22 @@ The documentation-only updates moved master to `30ba348436443358d5f2aeaaf1edb0f8
 The new I2 F5.4 branch is intentionally based on PR #30 head to consume the shared F2.1 port; its 15 commits are inherited F2.1 commits, not F5.4 implementation. It is a work base only, not a PR ready to merge. Before pushing I2 code, recheck PR #30's head and coordinate if I1 has refreshed its F2.1 branch. No branch was force-pushed or merged.
 
 Các thay đổi tài liệu làm master tiến tới `30ba348436443358d5f2aeaaf1edb0f8b4adba92`. Đã đối chiếu lại các branch theo HEAD này. Branch F5.4 mới của I2 kế thừa 15 commit F2.1 từ PR #30, chưa có implementation F5.4; chỉ là work base, không phải PR sẵn sàng merge. Trước khi push code, I2 phải kiểm tra lại HEAD PR #30 và phối hợp nếu I1 đã refresh branch. Không branch nào bị force-push hoặc merge.
+
+
+## Live refresh — PR #32 and next odd/even queue — 2026-12-22 / Refresh trực tiếp — PR #32 và queue task lẻ/chẵn
+
+Master remains `dddb17396002a30ebda05cf6af86c393fdd504ea`. PR #32 is the fresh F2.1/F2.3 candidate, head `45b232f05872cf26e2715c834ea6c3df9d7dc35b`, 32 ahead / 0 behind, draft/open, GitHub mergeable=true. It now contains the shared port, PostgreSQL adapter, seven deletion methods, production injection and source tests. This is source progress only; no validation was run.
+
+A concrete remaining F2.1 interface gap was found: outbox claims are not filtered by event type. I1 must add required `event_type` to the shared port/adapter and doc-service call. See QA-0011 and the comment on PR #32.
+
+I2's PR #25 processor still uses process-local `asyncio.Lock` rather than the approved distributed lease. It also needs event-type-scoped claims. I2's current F5.4 branch is only an inherited F2.1 work base; compare against master shows no F5.4-owned source changes. I2 must start a clean branch from master and reapply only query-api/cache/provider-stream paths.
+
+**Next queue:** I1: finish event-type-filtered outbox claim in PR #32, then fresh-master F1.3/F7.3 auth-owned paths from PR #22; continue F5.3/11.1/F9 independent work. I2: F5.4 first on clean master branch; then F3.4 against the stable shared port; then F2.2 with distributed lease + ACL event filter; then F2.4 against shared deletion port after F2.1/F3.4 are source-integrated. Existing even tasks F4.3/F6.3/F8.2/F10.2/F11.2 may continue independently in owned paths.
+
+Master vẫn là `dddb17396002a30ebda05cf6af86c393fdd504ea`. PR #32 là candidate F2.1/F2.3 mới từ master, head `45b232f05872cf26e2715c834ea6c3df9d7dc35b`, ahead 32 / behind 0, draft/open, GitHub báo mergeable=true. PR đã có shared port, PostgreSQL adapter, bảy deletion method, production injection và test source. Đây mới là tiến độ source; chưa chạy validation.
+
+Khoảng trống interface F2.1 còn lại: outbox claim chưa lọc event type. I1 phải thêm `event_type` bắt buộc vào shared port/adapter và call doc-service. Xem QA-0011 và comment PR #32.
+
+Processor PR #25 của I2 vẫn dùng `asyncio.Lock` trong process thay vì distributed lease đã duyệt; đồng thời cần claim theo event type. Branch F5.4 hiện tại của I2 chỉ là work base kế thừa F2.1; compare với master không có source F5.4. I2 phải tạo branch sạch từ master và chỉ reapply query-api/cache/provider-stream paths.
+
+**Queue tiếp theo:** I1: hoàn tất outbox filter trong PR #32, sau đó tạo branch từ master cho F1.3/F7.3 và chỉ reapply file auth từ PR #22; tiếp tục F5.3/11.1/F9 độc lập. I2: F5.4 trước trên branch sạch từ master; sau đó F3.4 trên shared port ổn định; rồi F2.2 với distributed lease + ACL event filter; cuối cùng F2.4 dùng shared deletion port sau khi F2.1/F3.4 tích hợp source. Các task chẵn F4.3/F6.3/F8.2/F10.2/F11.2 vẫn được tiếp tục độc lập ở file do I2 sở hữu.
