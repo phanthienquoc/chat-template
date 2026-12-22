@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from rag_contracts.cognito_scopes import CognitoScopeMapper
 from rag_contracts.ports.interfaces import AccessToken
 
 
@@ -50,8 +51,10 @@ class ClientCredentialsTokenProvider:
         config: ClientCredentialsConfig,
         *,
         client: httpx.AsyncClient | None = None,
+        scope_mapper: CognitoScopeMapper | None = None,
     ) -> None:
         self.config = config
+        self.scope_mapper = scope_mapper
         self._client = client or httpx.AsyncClient(timeout=config.timeout_seconds)
         self._owns_client = client is None
         self._cache: dict[tuple[str, str, str, tuple[str, ...]], tuple[AccessToken, float]] = {}
@@ -84,7 +87,12 @@ class ClientCredentialsTokenProvider:
             cached = self._cache.get(key)
             if cached is not None and cached[1] > now:
                 return cached[0]
-            token = await self._request_token(key[2], normalized_scopes)
+            wire_scopes = (
+                self.scope_mapper.to_provider(normalized_scopes)
+                if self.scope_mapper is not None
+                else normalized_scopes
+            )
+            token = await self._request_token(key[2], wire_scopes)
             usable_lifetime = max(0, token.expires_in - self.config.safety_skew_seconds)
             if usable_lifetime > 0:
                 self._cache[key] = (token, time.monotonic() + usable_lifetime)
