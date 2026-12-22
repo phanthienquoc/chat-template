@@ -100,8 +100,6 @@ PR #29 (`feat/rag-mvp-implementer-1-f2-1-postgres-adapter`, HEAD `60b76790a64652
 - Added PostgreSQL integration test source for idempotent completion, job/outbox atomicity, ACL revision/epoch/outbox, group resolution/access and unauthorized mutation.
 
 **Still incomplete / Vẫn chưa hoàn tất**
-- Outbox tenant-scoped claim/ack/release and safe bounded lease.
-- Distributed ACL sync lease/fencing methods.
 - Deletion lifecycle, trusted deletion context and atomic CSV cleanup.
 - Production `build_app()`/`DocumentService` injection and replacement of all in-memory production state.
 - Full rollback, concurrency, RLS and ownership behavioral coverage.
@@ -110,3 +108,10 @@ PR #29 (`feat/rag-mvp-implementer-1-f2-1-postgres-adapter`, HEAD `60b76790a64652
 - Unit/contract/PostgreSQL integration tests: **NOT RUN / DEFERRED**.
 - Exact commands for later: `uv run pytest tests/integration/test_document_repository_postgres.py`; `uv run pytest tests/contracts/test_document_repository_contract.py`; later `uv run pytest`.
 - No migrations, static/type/lint/build, GitHub Actions, deployment, production or cloud operations were executed.
+### PR #30 follow-on: outbox dispatch and ACL lease — 2026-12-22 / Bổ sung outbox dispatch và ACL lease
+
+- Added tenant-RLS `claim_outbox()` with `FOR UPDATE SKIP LOCKED`, bounded limit/lease, owner identity and attempt increment.
+- `mark_outbox_delivered()` and `release_outbox()` require matching tenant + current worker + unexpired lease; stale/wrong workers cannot ack or release another worker's claim.
+- Added `acquire_acl_sync_lease()`, `renew_acl_sync_lease()`, `validate_acl_sync_lease()` and `release_acl_sync_lease()` with monotonic fencing token. Same-owner renewal retains a live token; expired/reassigned ownership advances the token. Validation returns the current document ACL revision only for the current unexpired owner/fence.
+- Added integration test source for outbox reclaim/ownership and ACL lease fencing/stale-owner rejection.
+- Remaining: deletion methods/context/CSV atomic cleanup; production app/service injection; additional rollback/RLS/concurrency coverage. Tests NOT RUN / DEFERRED.
