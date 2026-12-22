@@ -53,12 +53,14 @@ async def test_valid_service_bearer_and_assertion_produce_asserted_tenant_contex
         service_client_id="mcp-server", service_jwks_url="https://issuer.example/jwks",
         assertion_verifier=FakeAssertionVerifier(), service_jwks_client=FakeJwks(private.public_key()),
     )
-    context = await provider(request([
+    incoming = request([
         (b"authorization", f"Bearer {token}".encode()),
         (b"x-rag-identity-assertion", b"assertion-good"),
-    ]))
+    ])
+    context = await provider(incoming)
     assert context.subject == "user-1"
     assert context.tenant_id == "tenant-1"
+    assert incoming.state.tenant_context is context
 
 
 @pytest.mark.asyncio
