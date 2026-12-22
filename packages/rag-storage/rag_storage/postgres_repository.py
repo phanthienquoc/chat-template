@@ -21,6 +21,8 @@ from rag_contracts.events import IngestJob, IngestStatus, SourceType
 from rag_contracts.models import AclUpdate, DocumentIngestContext
 from rag_contracts.ports.document_repository import (
     AclSyncLease,
+    ChunkManifestRecord,
+    IngestCompletionResult,
     DeletionContext,
     DeletionProgress,
     DeletionStep,
@@ -432,7 +434,7 @@ class PostgresDocumentRepository:
             existing = await connection.execute(
                 """
                 SELECT j.event_id, j.idempotency_key, j.tenant_id, j.doc_id,
-                       j.state, j.attempt, o.payload
+                       j.doc_version_hash, j.state, j.attempt, o.payload
                 FROM ingest_jobs j
                 LEFT JOIN document_outbox o ON o.event_id = j.event_id
                 WHERE j.idempotency_key = %s
@@ -445,6 +447,19 @@ class PostgresDocumentRepository:
                     raise ValueError("idempotency key is already bound to another document")
                 if prior["payload"] is None:
                     raise RuntimeError("durable ingest job is missing its outbox event")
+                prior_version = prior["doc_version_hash"]
+                if prior_version is None:
+                    # Backfill a pre-migration job only when its exact idempotency key
+                    # (which includes this checksum) has already matched above.
+                    await connection.execute(
+                        """
+                        UPDATE ingest_jobs SET doc_version_hash = %s
+                        WHERE event_id = %s AND doc_version_hash IS NULL
+                        """,
+                        (expected_checksum_sha256.lower(), prior["event_id"]),
+                    )
+                elif str(prior_version) != expected_checksum_sha256.lower():
+                    raise ValueError("ingest event is bound to another document version")
                 job = IngestJob.model_validate(prior["payload"])
                 await self._close(connection, transaction)
                 return job
@@ -466,10 +481,14 @@ class PostgresDocumentRepository:
             await connection.execute(
                 """
                 INSERT INTO ingest_jobs (
-                    event_id, idempotency_key, tenant_id, doc_id, state, attempt
-                ) VALUES (%s, %s, %s, %s, 'QUEUED', 1)
+                    event_id, idempotency_key, tenant_id, doc_id,
+                    doc_version_hash, state, attempt
+                ) VALUES (%s, %s, %s, %s, %s, 'QUEUED', 1)
                 """,
-                (event_id, idempotency_key, tenant_id, doc_id),
+                (
+                    event_id, idempotency_key, tenant_id, doc_id,
+                    expected_checksum_sha256.lower(),
+                ),
             )
             await connection.execute(
                 """
@@ -1347,3 +1366,194 @@ class PostgresDocumentRepository:
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
+
+    async def list_chunk_manifests(
+        self, tenant_id: str, doc_id: str
+    ) -> tuple[ChunkManifestRecord, ...]:
+        """Return only exact manifests for one tenant/document under forced RLS."""
+        if not doc_id:
+            raise ValueError("doc_id is required")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT tenant_id, doc_id, doc_version_hash, index_version, chunk_ids
+                FROM chunk_manifest
+                WHERE tenant_id = %s AND doc_id = %s
+                ORDER BY doc_version_hash, index_version
+                """,
+                (tenant_id, doc_id),
+            )
+            rows = await cursor.fetchall()
+            result = tuple(
+                ChunkManifestRecord(
+                    tenant_id=str(row["tenant_id"]),
+                    doc_id=str(row["doc_id"]),
+                    doc_version_hash=str(row["doc_version_hash"]),
+                    index_version=str(row["index_version"]),
+                    chunk_ids=tuple(row["chunk_ids"] or ()),
+                )
+                for row in rows
+            )
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def complete_ingest(
+        self,
+        tenant_id: str,
+        doc_id: str,
+        event_id: str,
+        doc_version_hash: str,
+        index_version: str,
+        chunk_ids: Sequence[str],
+    ) -> IngestCompletionResult:
+        """Atomically persist a complete manifest and mark the exact ingest INDEXED.
+
+        Vector upsert is performed by the worker before this method. This transaction
+        contains database state only; external vector cleanup and SQS acknowledgement
+        remain the worker's responsibility after commit.
+        """
+        normalized = tuple(chunk_ids)
+        if not all((tenant_id, doc_id, event_id, doc_version_hash, index_version)):
+            raise ValueError("tenant, document, event, version and index identities are required")
+        if not normalized or any(not chunk_id for chunk_id in normalized):
+            raise ValueError("chunk_ids must be non-empty")
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("chunk_ids must be unique")
+
+        eligible = (
+            IngestStatus.QUEUED.value,
+            IngestStatus.PARSING.value,
+            IngestStatus.CHUNKING.value,
+            IngestStatus.EMBEDDING.value,
+            IngestStatus.INDEXED.value,
+        )
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT d.status AS document_status,
+                       v.status AS version_status,
+                       j.state AS job_status,
+                       j.doc_version_hash AS job_version_hash
+                FROM documents d
+                JOIN document_versions v
+                  ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
+                JOIN ingest_jobs j
+                  ON j.tenant_id = d.tenant_id AND j.doc_id = d.doc_id
+                WHERE d.tenant_id = %s AND d.doc_id = %s
+                  AND v.doc_version_hash = %s
+                  AND j.event_id = %s
+                FOR UPDATE OF d, v, j
+                """,
+                (tenant_id, doc_id, doc_version_hash, event_id),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError("exact document, version and ingest event were not found")
+            if str(row["job_version_hash"] or "") != doc_version_hash:
+                raise ValueError("ingest event is not bound to the requested document version")
+
+            statuses = (
+                str(row["document_status"]),
+                str(row["version_status"]),
+                str(row["job_status"]),
+            )
+            if any(status in {IngestStatus.DELETING.value, IngestStatus.DELETED.value}
+                   for status in statuses):
+                raise ValueError("cannot complete ingest while document/version is deleting")
+            if any(status not in eligible for status in statuses):
+                raise ValueError("document, version or job is not eligible for INDEXED completion")
+
+            manifest_cursor = await connection.execute(
+                """
+                SELECT tenant_id, doc_id, doc_version_hash, index_version, chunk_ids
+                FROM chunk_manifest
+                WHERE tenant_id = %s AND doc_id = %s
+                  AND doc_version_hash = %s AND index_version = %s
+                FOR UPDATE
+                """,
+                (tenant_id, doc_id, doc_version_hash, index_version),
+            )
+            existing = await manifest_cursor.fetchone()
+            if existing is not None and tuple(existing["chunk_ids"] or ()) != normalized:
+                raise ValueError("conflicting manifest replay for the same document/index version")
+
+            all_indexed = all(status == IngestStatus.INDEXED.value for status in statuses)
+            if all_indexed:
+                if existing is None:
+                    raise ValueError("indexed lifecycle is missing its durable chunk manifest")
+                record = ChunkManifestRecord(
+                    tenant_id=tenant_id,
+                    doc_id=doc_id,
+                    doc_version_hash=doc_version_hash,
+                    index_version=index_version,
+                    chunk_ids=normalized,
+                )
+                await self._close(connection, transaction)
+                return IngestCompletionResult(manifest=record, already_completed=True)
+
+            if any(status == IngestStatus.INDEXED.value for status in statuses):
+                raise ValueError("document/version/job lifecycle is partially INDEXED")
+
+            if existing is None:
+                await connection.execute(
+                    """
+                    INSERT INTO chunk_manifest (
+                        tenant_id, doc_id, doc_version_hash, index_version, chunk_ids
+                    ) VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (tenant_id, doc_id, doc_version_hash, index_version, list(normalized)),
+                )
+
+            document_update = await connection.execute(
+                """
+                UPDATE documents SET status = 'INDEXED', updated_at = now()
+                WHERE tenant_id = %s AND doc_id = %s AND status = ANY(%s)
+                RETURNING doc_id
+                """,
+                (tenant_id, doc_id, list(eligible)),
+            )
+            if await document_update.fetchone() is None:
+                raise ValueError("document status changed before INDEXED completion")
+
+            version_update = await connection.execute(
+                """
+                UPDATE document_versions SET status = 'INDEXED'
+                WHERE tenant_id = %s AND doc_id = %s AND doc_version_hash = %s
+                  AND status = ANY(%s)
+                RETURNING doc_version_hash
+                """,
+                (tenant_id, doc_id, doc_version_hash, list(eligible)),
+            )
+            if await version_update.fetchone() is None:
+                raise ValueError("document version status changed before INDEXED completion")
+
+            job_update = await connection.execute(
+                """
+                UPDATE ingest_jobs SET state = 'INDEXED', updated_at = now()
+                WHERE tenant_id = %s AND doc_id = %s AND event_id = %s
+                  AND doc_version_hash = %s AND state = ANY(%s)
+                RETURNING event_id
+                """,
+                (tenant_id, doc_id, event_id, doc_version_hash, list(eligible)),
+            )
+            if await job_update.fetchone() is None:
+                raise ValueError("ingest job status changed before INDEXED completion")
+
+            record = ChunkManifestRecord(
+                tenant_id=tenant_id,
+                doc_id=doc_id,
+                doc_version_hash=doc_version_hash,
+                index_version=index_version,
+                chunk_ids=normalized,
+            )
+            await self._close(connection, transaction)
+            return IngestCompletionResult(manifest=record, already_completed=False)
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
