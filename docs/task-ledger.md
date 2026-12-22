@@ -638,3 +638,27 @@ QA-0025 resolves the explicit I2 escalations QA-0023 and QA-0024. There is no od
 - PR #55 head at review: `eefc3a30cb9a90411a49aedaeaf92b797933d01e`; PR #56 head: `47745bd38d2b1d9b12a76b2f53b7216cf274f4f9`. PR #56 is stacked on #55. Do not retarget/merge until dependency integration is authorized. I1 should post exact API signatures and handoff on #55; I2 should reapply worker-only paths on the updated #55 base after that handoff.
 - QA-0023/0024 are resolved by QA-0025; ISSUE-0014/0015 now record implementation status. No broad vector filter deletion; no duplicate repository; external vector operations stay outside DB transaction.
 - All tests, lint, type-check, builds, migrations, CI, Helm/CDK validation, deployment and cloud operations remain **NOT RUN / DEFERRED**. No PR merged/force-pushed; no schedules/workflows changed.
+
+
+## SA live reconciliation — post-QA-0025 source handoff (2026-12-22 21:04 +07:00)
+
+**Observed master / Master đã kiểm tra:** `bf73c4ddb42d5253fe2cec3f9e9f2e39fe86ddb5`. This head includes an accidentally committed contract-test file `tests/contracts/test_chunk_manifest_repository_contract.py`; recovery PR #60 removes only that file. Keep #60 Draft/unmerged until reviewed; do not create further direct-to-master source commits. / HEAD này có một file contract test bị commit nhầm; PR #60 chỉ xóa file đó. Giữ Draft/chưa merge cho tới khi review.
+
+**F3.4 dependency has advanced:** I1 has now published the QA-0025 shared APIs on PR #55 at head `04d13c44a33e326ca9fc1010d1da084999626465`: immutable `ChunkManifestRecord`, `IngestCompletionResult`, tenant-scoped `list_chunk_manifests(tenant_id, doc_id)`, and transactional `complete_ingest(...)`; migration 004 binds ingest jobs to document versions. The implementation and authored unit/contract/PostgreSQL test sources are on #55. This is a source handoff only; no validation has run.
+
+**Current assignment / Phân công hiện tại (workload-based; no parity rule):**
+
+| Owner | Priority | PR/task | Next action and acceptance |
+|---|---:|---|---|
+| I1 | P0 | #55 F2.1/F2.3 + F3.4 shared contract | Keep sole ownership of `rag-contracts`, `rag-storage`, migrations and doc-service. Source-review the new API transaction/replay/deletion guards and all repository methods; address review findings on #55 only. No ingest-worker edits. |
+| I2 | P0 | #56 F3.4 worker | Reapply only `services/ingest-worker/**` and its owned tests onto the exact updated #55 head above (or later explicitly handed-off head). Require job `doc_version_hash` and `index_version` before vector upsert; use those values for metadata/manifest; then vector upsert → `complete_ingest` → exact-ID deletion from older manifests for same index only → SQS ack last. Preserve old-index manifests/vectors; retries after completion/cleanup failure must be safe. Drop stale QA-0023/0024 and shared package/adapter/migration snapshots. Update #56 base to #55 after safe reapplication; do not merge/retarget to master without authorization. |
+| I2 | P1 | #59 F5.4 | Continue independent streaming/cache source and tests; preserve `generate()`, tenant/principal/ACL/index cache isolation, ordered SSE, upstream cancellation and no false done on error. Do not edit shared document repository or ingest-worker paths while refreshing #56. |
+| I2 | P2 | #58 F4.3; #57 F6.3 | Keep narrow isolated hardening PRs; no shared auth/storage/worker files. |
+| I1 | P1 | #52 auth/OTel; #53 infra | Continue isolated source-only work after #55 review checkpoint. #52 must keep separate inbound Cognito and downstream resource-capable M2M issuers per QA-0021 and avoid ISSUE-0011 filename collision (use ISSUE-0013). F7.3 is not end-to-end until I2 F7.2 consumes the auth port. #53 retains EKS/task 0.5 and operator-owned DNS/ACM gates. |
+| SA | P0 | #60 recovery | Review the one-file removal against master and feature branch; no source rollback. Keep Draft until safe cleanup is confirmed. |
+
+**Dependency order / Thứ tự phụ thuộc:** #55 shared contract (now published; source review ongoing) → #56 worker-only reapplication/integration → F2.2 ACL worker and F2.4 deletion coordinator using the same shared port/manifest. I2 may continue #59 independently while #56 is being reconciled, but must not create overlapping edits. After #56 handoff, I2 proceeds F2.2 before F2.4 because deletion depends on durable manifest cleanup. F7.2 follows I1's auth port and must use documented typed backend routes only.
+
+**Branch freshness / Độ mới branch:** compared against current master, #55 is 33 ahead / 7 behind, #56 is 30 ahead / 7 behind and still stacked on an older #55 base, #59 is 17 ahead / 5 behind, and #60 is 1 ahead / 0 behind. These counts indicate divergence/freshness, not proof of source conflicts. The seven behind commits include master documentation and the accidental test file. Inspect exact changed paths before any reapplication; never overwrite concurrent source. #55 source files are separate from #59 query/provider paths. #56 must be rebuilt from worker-owned paths only.
+
+**Execution guardrail:** no runtime environment. Tests, lint, type-check, builds, migrations, CI, Helm/CDK validation, deployments and cloud operations remain **NOT RUN / DEFERRED**. No PR merge/force-push; no schedule/workflow changes. Historical odd/even statements in older ledger sections are superseded by QA-0022 and this workload-based assignment.
