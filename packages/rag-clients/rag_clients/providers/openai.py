@@ -7,6 +7,7 @@ from typing import AsyncIterator, Literal, Sequence
 
 import httpx
 
+from rag_contracts.ports.errors import ProviderError
 from rag_contracts.ports.interfaces import Embedding, LlmResult, LlmStreamDelta, LlmStreamFinal
 from rag_clients.providers.http_utils import map_transport_error, raise_provider_error
 
