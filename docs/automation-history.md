@@ -20,7 +20,7 @@ Logging starts with the first scheduled run after 2026-12-23 06:01 +07:00. Earli
 
 | Run ID | Started (ICT, UTC+07:00) | Finished (ICT, UTC+07:00) | Status | Summary / handoff |
 |---|---|---|---|---|
-| — | — | — | Awaiting first logged run | — |
+| unavailable | 2026-12-23T06:18:08+07:00 | 2026-12-23T06:20:19+07:00 | completed | Implemented fresh-master F3.4 worker refresh in Draft PR #77 (`feat/rag-f3-4-worker-refresh-run6-20261223`, head `3c2b1f99afc438824dbe583c40bff762e702def9`), stacked on I1 tracing helper PR #73 / shared-storage PR #71. Preserves immutable manifest completion, exact same-index stale-vector cleanup, ACK-last; integrates best-effort `sqs_consumer_span`. PR #63 is superseded; I2 F2.2 PR #64 must be refreshed onto #77 next. Tests/lint/type/build/CI/runtime NOT RUN / DEFERRED. |
 
 ## Logging rules
 
