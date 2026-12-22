@@ -37,3 +37,10 @@ Trạng thái ban đầu đã cũ một phần: Helm chart và staging values đ
 PR #41 is the current F9.1 network-source candidate, 12 ahead / 0 behind master at review. It adds the CDK app skeleton and isolated VPC/network foundation only. EKS cluster/node groups, load-balancer controller, CSI and IRSA remain excluded until task 0.5's compatibility decision. CDK tests/synth/deploy and cloud operations are NOT RUN / DEFERRED. See QA-0017.
 
 PR #41 là candidate source F9.1, chỉ bổ sung CDK app và VPC/network foundation. Không thêm EKS trước quyết định task 0.5. Không chạy CDK validation hoặc cloud operation.
+
+
+## Implementer 1 F9.2 source progress — 2026-12-22 / Tiến độ source F9.2 của Implementer 1 — 2026-12-22
+
+A fresh-master source branch `feat/rag-mvp-implementer-1-f9-2-data-stack` reapplies the reviewed F9.1 network construct and adds F9.2 data resources: private encrypted PostgreSQL with generated Secrets Manager credentials; restricted application-to-database security-group ingress; versioned encrypted raw/processed S3 buckets with public access blocked; SQS ingest + DLQ; and immutable/scanned ECR. CDK assertion source covers each resource boundary.
+
+Cognito scope/client setup remains excluded until SA resolves QA-0017 and task 0.3 issuer verification. EKS remains excluded pending task 0.5. F9.6 observability is separate. No tests, synth, bootstrap, diff, deployment or cloud operation was run.
