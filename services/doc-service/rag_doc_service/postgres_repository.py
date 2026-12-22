@@ -1074,7 +1074,7 @@ class PostgresDocumentRepository:
                 if dataset is None:
                     raise ValueError("persisted CSV dataset registry is required before deletion")
                 expected_digest = hashlib.sha256(
-                    f"{tenant_id}\\0{dataset_id}".encode("utf-8")
+                    f"{tenant_id}\0{dataset_id}".encode("utf-8")
                 ).hexdigest()[:24]
                 if view_name != f"csv_dataset_{expected_digest}":
                     raise ValueError("CSV registry contains unexpected generated table identity")
@@ -1134,7 +1134,7 @@ class PostgresDocumentRepository:
             if registry is not None:
                 dataset_id = str(registry["dataset_id"])
                 expected_digest = hashlib.sha256(
-                    f"{tenant_id}\\0{dataset_id}".encode("utf-8")
+                    f"{tenant_id}\0{dataset_id}".encode("utf-8")
                 ).hexdigest()[:24]
                 expected_base = f"csv_data_{expected_digest}"
                 expected_view = f"csv_dataset_{expected_digest}"
