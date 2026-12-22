@@ -755,6 +755,18 @@ class PostgresDocumentRepository:
                     FROM document_outbox
                     WHERE tenant_id = %s AND event_type = %s AND delivered_at IS NULL
                       AND (lease_until IS NULL OR lease_until <= now())
+                      AND (
+                          event_type <> 'document.ingest.requested'
+                          OR (
+                              jsonb_typeof(payload) = 'object'
+                              AND payload ? 'doc_version_hash'
+                              AND jsonb_typeof(payload->'doc_version_hash') = 'string'
+                              AND payload->>'doc_version_hash' <> ''
+                              AND payload ? 'index_version'
+                              AND jsonb_typeof(payload->'index_version') = 'string'
+                              AND payload->>'index_version' <> ''
+                          )
+                      )
                     ORDER BY created_at, event_id
                     FOR UPDATE SKIP LOCKED
                     LIMIT %s
