@@ -986,10 +986,11 @@ class PostgresDocumentRepository:
                 raise PermissionError("only the document owner or tenant admin can delete")
             if str(document["status"]) == IngestStatus.DELETED.value:
                 raise ValueError("document is already deleted")
+            if str(document["status"]) == IngestStatus.DELETING.value:
+                raise ValueError("document already has an active deletion operation")
             if str(document["status"]) not in {
                 IngestStatus.INDEXED.value,
                 IngestStatus.FAILED.value,
-                IngestStatus.DELETING.value,
             }:
                 raise ValueError("document is not in a deletable state")
 
@@ -1168,8 +1169,8 @@ class PostgresDocumentRepository:
             "object": "object_deleted",
         }
         column = columns.get(step)
-        if column is None:
-            raise ValueError("unknown deletion step")
+        if column is None or step == "csv_dataset":
+            raise ValueError("CSV deletion must use delete_csv_dataset_atomic")
         connection, transaction = await self._tenant_connection(tenant_id)
         try:
             cursor = await connection.execute(
