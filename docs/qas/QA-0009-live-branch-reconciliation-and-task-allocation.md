@@ -143,3 +143,19 @@ PR #25 still has only the older process-local lock implementation in the inspect
 PR #32 head `45b232f05872cf26e2715c834ea6c3df9d7dc35b` vẫn giữ nguyên; hiện chậm master 7 commit do SA thêm tài liệu. I1 cần refresh an toàn, giữ source implementation và bỏ bản sao QA/issue/ledger đã cũ. Không force-push.
 
 PR #25 vẫn chỉ có process-local lock trong ACL worker đã review; chưa thấy call distributed lease. Compare của branch F5.4 chỉ có file F2.1 port/adapter/ledger kế thừa, không có query-api/provider-stream source. Đây chưa phải branch implementation F5.4.
+
+
+## Final branch snapshot / Snapshot branch cuối
+
+After the final QA/ledger commits, master is `16e76f87f8ffb95dbc82d9c56c6ee4986bdc35ab`. Fresh compare:
+
+| Branch | Ahead | Behind |
+|---|---:|---:|
+| I1 PR #32 | 32 | 9 |
+| I2 PR #25 | 14 | 62 |
+| I2 PR #23 | 5 | 62 |
+| I2 PR #18 | 16 | 75 |
+| I1 PR #22 | 16 | 69 |
+| I2 F5.4 work branch | 15 | 35 |
+
+These counts are commit-graph comparisons only, not mergeability or validation. Refresh from latest master and reapply only owned source paths; never force-push.
