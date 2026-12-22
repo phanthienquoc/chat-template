@@ -1,0 +1,347 @@
+"""PostgreSQL persistence primitives for tenant-scoped document metadata.
+
+Every public operation opens a transaction and sets app.tenant_id locally so
+FORCE ROW LEVEL SECURITY remains effective on pooled or reused connections.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from uuid import uuid4
+
+from psycopg import AsyncConnection
+from psycopg.rows import dict_row
+
+from rag_contracts.auth import TenantContext
+from rag_contracts.events import IngestStatus, SourceType
+from rag_contracts.models import AclUpdate, DocumentIngestContext
+from rag_contracts.ports.document_repository import (
+    DocumentCreate,
+    DocumentSnapshot,
+)
+
+
+class PostgresDocumentRepository:
+    """Initial durable document/version/ACL adapter slice.
+
+    The adapter deliberately exposes only implemented persistence operations in
+    this increment. Production injection is deferred until the remaining port
+    operations (outbox, deletion, leases and principal-group resolution) land.
+    """
+
+    def __init__(self, *, database_url: str) -> None:
+        if not database_url:
+            raise ValueError("database_url is required")
+        self.database_url = database_url
+
+    async def _tenant_connection(self, tenant_id: str):
+        if not tenant_id:
+            raise ValueError("tenant_id is required")
+        connection = await AsyncConnection.connect(
+            self.database_url, row_factory=dict_row
+        )
+        transaction = connection.transaction()
+        await transaction.__aenter__()
+        try:
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+        except BaseException:
+            await transaction.__aexit__(*__import__("sys").exc_info())
+            await connection.close()
+            raise
+        return connection, transaction
+
+    async def _close(self, connection, transaction, error=None) -> None:
+        import sys
+
+        if error is None:
+            await transaction.__aexit__(None, None, None)
+        else:
+            await transaction.__aexit__(type(error), error, error.__traceback__)
+        await connection.close()
+
+    @staticmethod
+    def _snapshot(row: dict[str, object]) -> DocumentSnapshot:
+        return DocumentSnapshot(
+            tenant_id=str(row["tenant_id"]),
+            doc_id=str(row["doc_id"]),
+            owner_id=str(row["owner_id"]),
+            filename=str(row["filename"]),
+            source_type=SourceType(str(row["source_type"])),
+            object_key=str(row["object_key"]),
+            checksum_sha256=str(row["doc_version_hash"]),
+            size_bytes=int(row["size_bytes"]),
+            status=IngestStatus(str(row["status"])),
+            event_id=str(row["event_id"]) if row.get("event_id") else None,
+            visibility=str(row["visibility"]),
+            allowed_users=tuple(row["allowed_users"] or ()),
+            allowed_groups=tuple(row["allowed_groups"] or ()),
+            classification=str(row["classification"]),
+            acl_revision=int(row["acl_revision"]),
+            doc_version_hash=str(row["doc_version_hash"]),
+        )
+
+    async def create_document(self, document: DocumentCreate) -> DocumentSnapshot:
+        if document.size_bytes <= 0:
+            raise ValueError("size_bytes must be positive")
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", document.checksum_sha256):
+            raise ValueError("checksum_sha256 must be a SHA-256 hex digest")
+        connection, transaction = await self._tenant_connection(document.tenant_id)
+        try:
+            await connection.execute(
+                "INSERT INTO tenants (tenant_id) VALUES (%s) ON CONFLICT DO NOTHING",
+                (document.tenant_id,),
+            )
+            await connection.execute(
+                """
+                INSERT INTO documents (
+                    tenant_id, doc_id, owner_id, filename, source_type, status
+                ) VALUES (%s, %s, %s, %s, %s, 'UPLOADED')
+                """,
+                (
+                    document.tenant_id,
+                    document.doc_id,
+                    document.owner_id,
+                    document.filename,
+                    document.source_type.value,
+                ),
+            )
+            await connection.execute(
+                """
+                INSERT INTO document_versions (
+                    tenant_id, doc_id, doc_version_hash, object_key, size_bytes, status
+                ) VALUES (%s, %s, %s, %s, %s, 'UPLOADED')
+                """,
+                (
+                    document.tenant_id,
+                    document.doc_id,
+                    document.checksum_sha256.lower(),
+                    document.object_key,
+                    document.size_bytes,
+                ),
+            )
+            await connection.execute(
+                """
+                INSERT INTO document_acl (
+                    tenant_id, doc_id, visibility, owner_id,
+                    allowed_users, allowed_groups, classification, acl_revision
+                ) VALUES (%s, %s, 'private', %s, '{}', '{}', 'internal', 0)
+                """,
+                (document.tenant_id, document.doc_id, document.owner_id),
+            )
+            cursor = await connection.execute(
+                """
+                SELECT d.tenant_id, d.doc_id, d.owner_id, d.filename, d.source_type,
+                       d.status, v.object_key, v.doc_version_hash, v.size_bytes,
+                       a.visibility, a.allowed_users, a.allowed_groups,
+                       a.classification, a.acl_revision
+                FROM documents d
+                JOIN document_versions v
+                  ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
+                JOIN document_acl a
+                  ON a.tenant_id = d.tenant_id AND a.doc_id = d.doc_id
+                WHERE d.tenant_id = %s AND d.doc_id = %s
+                  AND v.doc_version_hash = %s
+                """,
+                (
+                    document.tenant_id,
+                    document.doc_id,
+                    document.checksum_sha256.lower(),
+                ),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise RuntimeError("created document could not be read in its transaction")
+            await self._close(connection, transaction)
+            return self._snapshot(row)
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def get_document(
+        self, tenant_id: str, doc_id: str
+    ) -> DocumentSnapshot | None:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT d.tenant_id, d.doc_id, d.owner_id, d.filename, d.source_type,
+                       d.status, v.object_key, v.doc_version_hash, v.size_bytes,
+                       a.visibility, a.allowed_users, a.allowed_groups,
+                       a.classification, a.acl_revision,
+                       (SELECT j.event_id FROM ingest_jobs j
+                        WHERE j.tenant_id = d.tenant_id AND j.doc_id = d.doc_id
+                        ORDER BY j.created_at DESC LIMIT 1) AS event_id
+                FROM documents d
+                JOIN document_versions v
+                  ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
+                JOIN document_acl a
+                  ON a.tenant_id = d.tenant_id AND a.doc_id = d.doc_id
+                WHERE d.tenant_id = %s AND d.doc_id = %s
+                ORDER BY v.created_at DESC
+                LIMIT 1
+                """,
+                (tenant_id, doc_id),
+            )
+            row = await cursor.fetchone()
+            await self._close(connection, transaction)
+            return self._snapshot(row) if row else None
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def get_ingest_context(
+        self, tenant_id: str, doc_id: str
+    ) -> DocumentIngestContext:
+        snapshot = await self.get_document(tenant_id, doc_id)
+        if snapshot is None or snapshot.status in {
+            IngestStatus.DELETING,
+            IngestStatus.DELETED,
+        }:
+            raise KeyError("document not found")
+        index_version = await self.get_active_index(tenant_id)
+        return DocumentIngestContext(
+            tenant_id=snapshot.tenant_id,
+            doc_id=snapshot.doc_id,
+            owner_id=snapshot.owner_id,
+            filename=snapshot.filename,
+            object_key=snapshot.object_key,
+            doc_version_hash=snapshot.doc_version_hash,
+            source_type=snapshot.source_type.value,
+            visibility=snapshot.visibility,
+            allowed_users=snapshot.allowed_users,
+            allowed_groups=snapshot.allowed_groups,
+            classification=snapshot.classification,
+            index_version=index_version,
+        )
+
+    async def get_status(self, tenant_id: str, doc_id: str) -> IngestStatus:
+        snapshot = await self.get_document(tenant_id, doc_id)
+        if snapshot is None:
+            raise KeyError("document not found")
+        return snapshot.status
+
+    async def transition_status(
+        self,
+        *,
+        tenant_id: str,
+        doc_id: str,
+        expected: Sequence[IngestStatus],
+        target: IngestStatus,
+    ) -> bool:
+        if not expected:
+            return False
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                UPDATE documents
+                   SET status = %s, updated_at = now()
+                 WHERE tenant_id = %s AND doc_id = %s AND status = ANY(%s)
+                """,
+                (target.value, tenant_id, doc_id, [state.value for state in expected]),
+            )
+            changed = cursor.rowcount == 1
+            await self._close(connection, transaction)
+            return changed
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def get_active_index(self, tenant_id: str) -> str:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                "SELECT active_index FROM tenants WHERE tenant_id = %s",
+                (tenant_id,),
+            )
+            row = await cursor.fetchone()
+            await self._close(connection, transaction)
+            if row is None:
+                raise KeyError("tenant not found")
+            return str(row["active_index"])
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def set_active_index(
+        self, tenant_id: str, index_version: str, *, expected: str | None = None
+    ) -> bool:
+        if not index_version:
+            raise ValueError("index_version is required")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            if expected is None:
+                cursor = await connection.execute(
+                    """
+                    UPDATE tenants SET active_index = %s, updated_at = now()
+                    WHERE tenant_id = %s
+                    """,
+                    (index_version, tenant_id),
+                )
+            else:
+                cursor = await connection.execute(
+                    """
+                    UPDATE tenants SET active_index = %s, updated_at = now()
+                    WHERE tenant_id = %s AND active_index = %s
+                    """,
+                    (index_version, tenant_id, expected),
+                )
+            changed = cursor.rowcount == 1
+            await self._close(connection, transaction)
+            return changed
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def get_chunk_manifest(
+        self, tenant_id: str, doc_id: str, doc_version_hash: str, index_version: str
+    ) -> tuple[str, ...] | None:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT chunk_ids FROM chunk_manifest
+                WHERE tenant_id = %s AND doc_id = %s
+                  AND doc_version_hash = %s AND index_version = %s
+                """,
+                (tenant_id, doc_id, doc_version_hash, index_version),
+            )
+            row = await cursor.fetchone()
+            await self._close(connection, transaction)
+            return tuple(row["chunk_ids"]) if row else None
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def put_chunk_manifest(
+        self,
+        tenant_id: str,
+        doc_id: str,
+        doc_version_hash: str,
+        index_version: str,
+        chunk_ids: Sequence[str],
+    ) -> None:
+        normalized = tuple(chunk_ids)
+        if not index_version or not normalized:
+            raise ValueError("index_version and a complete non-empty chunk manifest are required")
+        if any(not chunk_id for chunk_id in normalized) or len(set(normalized)) != len(normalized):
+            raise ValueError("chunk_ids must be non-empty and unique")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            await connection.execute(
+                """
+                INSERT INTO chunk_manifest (
+                    tenant_id, doc_id, doc_version_hash, index_version, chunk_ids
+                ) VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (tenant_id, doc_id, doc_version_hash, index_version)
+                DO UPDATE SET chunk_ids = EXCLUDED.chunk_ids, updated_at = now()
+                """,
+                (tenant_id, doc_id, doc_version_hash, index_version, list(normalized)),
+            )
+            await self._close(connection, transaction)
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
