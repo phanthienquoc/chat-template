@@ -125,3 +125,12 @@ See [QA-0013](../qas/QA-0013-f7-3-mcp-backend-source-boundary.md). F7.3 remains 
 PR #35 remains the I1 F1.3/F7.3 authentication candidate. PR #40 adds I1 F11.1 audit integration and both change services/mcp-server/rag_mcp_server/main.py. When integrating, preserve the signed identity assertion/downstream auth wiring from #35 and audit wrapper from #40. Compare both against current master; do not take either branch's full file as an overwrite. F7.3 remains IN PROGRESS while the concrete backend consumes the downstream auth client; F7.2 capability/backend ownership remains with I2 and must not duplicate token provider or auth files.
 
 PR #35 vẫn là candidate auth F1.3/F7.3 của I1. PR #40 bổ sung audit F11.1 và cả hai cùng sửa main.py MCP. Khi tích hợp phải giữ signed identity assertion/downstream auth từ #35 và audit wrapper từ #40. So sánh cả hai với master; không lấy nguyên file từ một branch. F7.3 vẫn IN PROGRESS cho tới khi concrete backend dùng downstream auth client; F7.2 thuộc I2 và không được tạo token provider/auth files thứ hai.
+
+
+## Fresh-master auth/audit integration — PR #44 (2026-12-22) / Tích hợp auth/audit fresh-master — PR #44 (2026-12-22)
+
+PR #44 combines the reviewed auth/identity source from PR #35 with the OTel/audit source from PR #43. It is 57 ahead / 7 behind master and contains stale documentation snapshots; do not merge as-is. I1 owns a fresh-master reapplication of auth and observability source paths, preserving both the RS256 identity assertion + server-owned Client Credentials flow and the AuditedMcpBackend/OTel wiring. Do not overwrite MCP main.py wholesale.
+
+The MCP entrypoint still registers UnavailableMcpBackend in the current PR #35 description. F7.3 therefore remains end-to-end incomplete until I2's concrete F7.2 backend consumes I1's downstream auth port. I2 must not create another token provider. Task 0.3 remains issuer-specific operator verification; it does not block provider-neutral code. See QA-0017.
+
+PR #44 gộp auth và observability nhưng branch diverged và chứa tài liệu cũ; không merge nguyên trạng. I1 phải reapply source auth/audit trên master mới nhất, giữ cả identity assertion và audit wrapper. MCP vẫn dùng UnavailableMcpBackend, nên F7.3 chưa end-to-end cho tới khi I2 nối backend F7.2 qua auth port hiện có.
