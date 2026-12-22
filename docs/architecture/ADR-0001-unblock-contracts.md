@@ -160,3 +160,18 @@ Kiểm tra master mới nhất xác nhận schema đã có nhưng ranh giới re
 4. Implementer 2: F2.2 ACL mutation/outbox and metadata sync consumes the same repository and QA-0001 event/revision semantics.
 
 Do not merge a downstream stacked PR before its parent contract is available on master. Never force-push; preserve concurrent commits and rebase/apply changes onto the latest remote branch.
+
+
+## 12. Refreshed shared repository and cross-replica guards / Repository dùng chung được refresh và guard liên replica
+
+- PR #24 is superseded; use PR #26 as the current F2.1 contract candidate. QA-0004's chosen outbox model remains tenant-scoped polling under FORCE RLS: trusted tenant scheduler, transaction-local `app.tenant_id`, `FOR UPDATE SKIP LOCKED`, bounded lease, owner-checked ack/release. No broad RLS bypass.
+- Deletion lifecycle must be atomic at begin (authorization + DELETING + tenant `acl_version` increment + idempotent operation creation/reuse) and terminal only after all source-specific steps are complete. A tenant-scoped idempotency key is bound to one `doc_id`; reuse for another document is a conflict.
+- The shared repository must expose a tenant-scoped deletion context (document/version identity, object key, exact persisted manifest IDs, and CSV dataset/table identity where applicable) and an atomic CSV cleanup operation (drop generated view/table + remove registry row + persist completed step). F2.4 coordinator must not create a second SQL repository.
+- ACL metadata sync requires cross-replica per-document ordering. A process-local lock is insufficient. Use a tenant/document-scoped distributed lease with owner and fencing token (or an equivalent reviewed mechanism); validate the current lease/fence and latest `acl_revision` before every bounded vector batch. Outbox event payload is a wake-up hint, never the authoritative ACL snapshot. Acknowledge only after all manifest IDs are updated to a stable current revision. Authoritative ACL post-check remains mandatory.
+- These are contract decisions/handoffs, not evidence that adapters or runtime wiring exist. PR #26 remains a contract/schema slice; F2.1, F2.2 and F2.4 remain incomplete until implementation and required validation evidence exist.
+
+- PR #24 đã được thay thế; PR #26 là contract candidate hiện tại của F2.1. Mô hình outbox của QA-0004 vẫn là polling theo tenant dưới FORCE RLS: scheduler tin cậy, transaction-local `app.tenant_id`, `FOR UPDATE SKIP LOCKED`, lease có hạn, ack/release kiểm tra owner. Không bypass RLS rộng.
+- Bắt đầu deletion phải atomic (authorize + DELETING + tăng tenant `acl_version` + tạo/reuse operation idempotent); chỉ kết thúc khi mọi bước theo source đã hoàn tất. Idempotency key trong tenant phải gắn với một `doc_id`; dùng lại cho document khác phải conflict.
+- Shared repository phải có deletion context theo tenant (document/version, object key, exact manifest ID, CSV dataset/table nếu có) và atomic CSV cleanup (drop view/table do server tạo + xóa registry row + lưu step complete). F2.4 coordinator không tạo SQL repository thứ hai.
+- ACL metadata sync cần ordering liên replica theo document. Process-local lock không đủ. Dùng distributed lease theo tenant/document có owner và fencing token (hoặc cơ chế tương đương được review); xác thực lease/fence và latest `acl_revision` trước mỗi batch vector. Event outbox chỉ là wake-up hint, không phải ACL snapshot authoritative. Chỉ ack sau khi mọi manifest ID được cập nhật theo revision ổn định. Authoritative ACL post-check vẫn bắt buộc.
+- Đây là quyết định/handoff contract, không phải bằng chứng adapter hoặc runtime wiring đã có. PR #26 chỉ là contract/schema; F2.1, F2.2, F2.4 vẫn chưa hoàn tất.
