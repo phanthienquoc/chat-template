@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import jwt
@@ -25,7 +25,7 @@ class IdentityAssertionConfig:
     audience: str
     actor_subject: str
     key_id: str
-    private_key_pem: str
+    private_key_pem: str = field(repr=False)
     allowed_user_scopes: frozenset[str]
     lifetime_seconds: int = 45
 
