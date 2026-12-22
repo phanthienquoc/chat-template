@@ -30,3 +30,18 @@ Trạng thái ban đầu đã cũ một phần: Helm chart và staging values đ
 - **Implementer 1 owns odd tasks:** isolate EKS cluster construct behind its own stack and continue independent network/data/observability work. F9.1's EKS-specific piece waits on the 0.5 construct compatibility spike; this must not block independent CDK network, data or Helm work.
 - No CDK deploy/bootstrap, cloud provisioning, Helm install/upgrade, image push or production migration.
 - Validation remains NOT RUN / DEFERRED. See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §8.
+
+
+## Implementer 1 source update — 2026-12-22 / Cập nhật source Implementer 1 — 2026-12-22
+
+A first isolated CDK source slice is now authored on branch \`feat/rag-mvp-implementer-1-f9-1-network-stack\`:
+
+- Added the TypeScript CDK application skeleton under \`infra/\`.
+- Added \`RagNetworkStack\`: VPC \`10.40.0.0/16\`, two AZs, public and private-with-egress subnet groups, one NAT gateway, DNS support/hostnames and reusable VPC/subnet outputs.
+- Added CDK assertion test source for VPC CIDR/DNS, four subnets, one NAT gateway, internet gateway and output contract.
+- Deliberately did not create EKS, node groups, LB controller, CSI or IRSA. Those remain isolated behind task 0.5 compatibility decision, as ADR-0001 §8 requires.
+- No data stack (RDS/S3/SQS/ECR/Cognito/Secrets) or observability stack is included in this slice.
+
+**Dependency/toolchain boundary:** current source uses \`aws-cdk-lib@2.279.0\` and CDK CLI \`2.1151.0\` (latest published versions checked 2026-12-22). No \`infra/package-lock.json\` is generated because there is no runnable Node/npm environment. The root \`npm --prefix infra test\` and \`npm --prefix infra run synth:stg\` commands are NOT RUN / DEFERRED. No AWS bootstrap, CDK diff, synth, deploy or cloud operation was executed.
+
+F9.1 remains partial until the EKS construct decision is resolved and the network stack is source-reviewed. F9.2/F9.6 remain open.
