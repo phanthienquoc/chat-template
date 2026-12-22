@@ -73,3 +73,10 @@ PR #22 bổ sung contract `ClientCredentialsTokenProvider`, HTTPX adapter, tham 
 **Handoff / Bàn giao:** Implementer 1 owns F7.3 and should continue adapter wiring against the provider-neutral port using fake issuer fixtures. Keep issuer provisioning/configuration separate until task 0.3 is answered. Implementer 2 must consume the same token-provider contract if MCP capability wiring requires downstream auth; do not implement another credential cache.
 
 Validation: NOT RUN / DEFERRED; no CI or workflows were run.
+
+
+## PR #22 branch freshness — 2026-12-22 / Độ mới branch PR #22 — 2026-12-22
+
+PR #22 remains draft/open for the provider-neutral Client Credentials token provider. The latest compare against master `ba677eaa214cdb18c63461208fbcf4849fa8b975` reports 16 commits ahead / 31 behind (diverged). Its generic token-provider work is still separable from the external operator decision at task 0.3. Implementer 1 must refresh only F1.3-owned files onto current master, preserving the latest task ledger and all even-task changes. Do not select/provision a production issuer or credentials from assumption.
+
+PR #22 vẫn draft/open cho Client Credentials token provider trung lập provider. So sánh mới nhất với master `ba677eaa214cdb18c63461208fbcf4849fa8b975`: 16 ahead / 31 behind, branch diverged. Phần token provider có thể tiếp tục độc lập với quyết định operator task 0.3. Implementer 1 chỉ refresh file F1.3 sở hữu lên master mới nhất, không ghi đè task ledger hoặc thay đổi của Implementer 2. Không tự chọn/provision issuer hoặc credential production.
