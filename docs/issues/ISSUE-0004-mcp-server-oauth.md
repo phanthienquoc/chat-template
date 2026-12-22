@@ -91,3 +91,17 @@ Khoảng trống identity nêu trên PR #34 đã được giải quyết tại Q
 Task 0.3 remains only an issuer-specific operator decision for Cognito RFC 8707/resource support; it does not block provider-neutral F1.3 or this F7.3 contract. Do not invent production issuer or secrets.
 
 Task 0.3 chỉ còn là quyết định operator theo issuer cụ thể về Cognito RFC 8707/resource; không chặn F1.3 provider-neutral hoặc contract F7.3 này. Không tự tạo issuer hay secret production.
+
+
+## Live review — PR #35 and F7.2/F7.3 split — 2026-12-22 / Rà soát trực tiếp — PR #35 và phân tách F7.2/F7.3
+
+PR [#35](https://github.com/phanthienquoc/chat-template/pull/35) is the current I1 F1.3/F7.3-auth candidate, 29 commits ahead / 0 behind master `321ed2ce2c9e52003948bf43db064cdcb6d62ec7`. It adds the provider-neutral Client Credentials provider, RS256 identity assertion signer/verifier, outbound dual-auth headers and query-api dual-auth validation with authored tests. All validation remains NOT RUN / DEFERRED.
+
+PR #35 hiện là candidate F1.3/F7.3-auth của I1, 29 commit ahead / 0 behind master `321ed2ce2c9e52003948bf43db064cdcb6d62ec7`. PR bổ sung Client Credentials provider trung lập, signer/verifier assertion RS256, outbound dual-auth headers và query-api dual-auth validation cùng test source. Mọi validation vẫn NOT RUN / DEFERRED.
+
+**Remaining F7.3 gap / Khoảng trống F7.3 còn lại:** PR description says MCP capability registry still uses `UnavailableMcpBackend`. The current query-api contract identified by the PR is `POST /v1/query`; exact downstream routes/DTOs for the approved PDF/CSV tools and resources are not established in this PR. Do not mark F7.3 complete.
+
+**Decision / Quyết định:** I1 keeps PR #35 limited to F1.3/F7.3 authentication. I2 owns the even F7.2 capability/backend slice after mapping the approved four tools, three resources and two prompts to existing documented downstream contracts. Do not invent routes, DTOs or resource URI templates. Query calls may use the existing `POST /v1/query` contract only. Until PDF/CSV endpoint specs are found in approved docs, I2 may implement typed registry interfaces and fail-closed capability metadata but must not implement guessed HTTP operations. See [QA-0013](../qas/QA-0013-f7-3-mcp-backend-source-boundary.md).
+
+**Handoff / Bàn giao:** I1 resolves PR #35 review findings on auth-owned paths only. I2 continues F5.4 as primary even task, then F7.2 registry/backend source on its own paths; do not edit I1 signer/verifier/token-provider files or F2.1 repository paths. SA must confirm the approved PDF/CSV downstream interface before concrete adapters are written.
+
