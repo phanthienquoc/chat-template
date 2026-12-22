@@ -273,3 +273,64 @@ async def test_list_chunk_manifests_is_tenant_and_document_scoped():
     assert all(manifest.tenant_id == tenant_id for manifest in manifests)
     assert all(manifest.doc_id == doc_id for manifest in manifests)
     assert {manifest.chunk_ids for manifest in manifests} == {("own-v1",), ("own-v2",)}
+
+
+@pytest.mark.asyncio
+async def test_legacy_idempotent_upload_replay_backfills_durable_outbox_identity():
+    tenant_id, doc_id, checksum = f"it-{uuid4().hex}", f"doc-{uuid4().hex}", "7" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    job = await create_queued_job(repository, tenant_id, doc_id, checksum)
+
+    # Simulate a pre-migration event whose database identity and queued payload
+    # do not yet carry the immutable document/index routing fields.
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            await connection.execute(
+                """
+                UPDATE ingest_jobs
+                SET doc_version_hash = NULL, index_version = NULL
+                WHERE tenant_id = %s AND event_id = %s
+                """,
+                (tenant_id, job.event_id),
+            )
+            await connection.execute(
+                """
+                UPDATE document_outbox
+                SET payload = payload - 'doc_version_hash' - 'index_version'
+                WHERE tenant_id = %s AND event_id = %s
+                """,
+                (tenant_id, job.event_id),
+            )
+
+    replay = await repository.complete_upload(
+        tenant=TenantContext(
+            issuer="https://issuer.example.test",
+            subject="owner-1",
+            tenant_id=tenant_id,
+            audience="doc-service",
+            scopes=frozenset({"rag:write"}),
+        ),
+        doc_id=doc_id,
+        schema_version="v1",
+        index_version="index-v1",
+        s3_uri=f"s3://rag-test/{tenant_id}/{doc_id}/source.pdf",
+        expected_size_bytes=128,
+        expected_checksum_sha256=checksum,
+    )
+
+    assert replay.event_id == job.event_id
+    assert replay.doc_version_hash == checksum
+    assert replay.index_version == "index-v1"
+
+    claimed = await repository.claim_outbox(
+        tenant_id=tenant_id,
+        event_type="document.ingest.requested",
+        worker_id=f"worker-{uuid4().hex}",
+    )
+    assert len(claimed) == 1
+    assert claimed[0].event_id == job.event_id
+    assert claimed[0].payload["doc_version_hash"] == checksum
+    assert claimed[0].payload["index_version"] == "index-v1"
