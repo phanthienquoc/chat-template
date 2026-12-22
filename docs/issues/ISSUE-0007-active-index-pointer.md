@@ -39,3 +39,8 @@ No environment is available. Continue source/interface and test-source implement
 Implementer 1 owns only F2.1 repository persistence/read of tenant `active_index`. Implementer 2 owns query-side resolution, SSE and cache integration under F5.4. I2's next isolated branch is `feat/rag-mvp-even-f5-4-query-sse`, created from PR #30 head `82ee291435566d50e9242fcddcc59d246ce462e9` so it can consume the shared repository port without touching I1's doc-service files.
 
 Acceptance: resolve active index per tenant/request (no process-global pointer); include principal_hash, tenant acl_version and active_index in cache identity; invalidate naturally when any component changes; preserve authoritative ACL post-check. Tests are authored only; validation **NOT RUN / DEFERRED**.
+
+
+## QA-0010 decision — query-side projection / Quyết định QA-0010 — projection phía query
+
+The old mixed branch contains a working-shape `TenantConfigStore` read path and tenant-specific index tests. Keep `TenantConfigStore` only as a read-only query-side projection over the same `tenants.active_index` row; it is not a second repository or source of truth. The sole write-side remains `DocumentRepository.set_active_index()` (I1/F2.1). The projection must use `rag_readonly`, transaction-local `app.tenant_id` and RLS, and production query-api must fail closed if the projection or tenant index is missing. Static environment fallback is test-only. See [QA-0010](../qas/QA-0010-f5-4-active-index-streaming-contract.md).
