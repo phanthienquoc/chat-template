@@ -124,3 +124,11 @@ Các thay đổi tài liệu làm master tiến tới `30ba348436443358d5f2aeaaf
 - Upload completion performs S3 HEAD size/checksum verification before DB job+outbox commit; queue publish occurs after commit and outbox ack is lease-checked.
 - Source tests added for deletion idempotency/collision, authorization, exact context, completion gates, retry fail-closed behavior, CSV atomic cleanup, durable upload wiring and checksum mismatch.
 - Validation remains **NOT RUN / DEFERRED**: unit/integration/contract tests, migration, lint, type-check, build, CI and runtime checks were not executed. No deployment/cloud action.
+
+
+### Latest head refresh — 2026-12-22 / Cập nhật HEAD mới nhất
+
+- PR #32 latest head after source/test corrections: `e4669b1fa030cc04a4a3f7c7aad4d3f944d0dbb2`.
+- Live compare against current master `dddb17396002a30ebda05cf6af86c393fdd504ea`: 25 ahead / 0 behind; PR remains draft and GitHub reports mergeable=false (not an acceptance verdict).
+- PR #30 remains open/draft only to preserve the existing I2 stacked-branch ancestry. PR #32 is the fresh F2.1 review candidate; do not merge PR #30 independently.
+- PR #30 and PR #32 received explicit handoff comments with exact changed paths and validation limitations.
