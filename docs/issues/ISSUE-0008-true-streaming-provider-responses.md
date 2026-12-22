@@ -23,3 +23,16 @@ See [ADR-0001](../architecture/ADR-0001-unblock-contracts.md), §7.
 - Implement OpenAI, Anthropic and Bedrock stream adapters behind the same port. Normalize cancellation and provider errors using existing error types.
 - Query SSE order: status → citations → zero or more incremental delta events → exactly one done. On upstream failure/cancellation, emit the defined error path and never emit a false done.
 - The existing non-streaming path is not a blocker for other query work. Tests remain authored/deferred; do not run them in this session.
+
+
+## Task mapping correction — F5.4 / Đính chính task — F5.4
+
+The approved plan §2.2 defines F5.3 as rerank + grounded prompt + generate + citations (odd task, Implementer 1) and F5.4 as SSE `/v1/query` + cache key (even task, Implementer 2). Therefore the incremental SSE/provider streaming work in this issue belongs to **Implementer 2 under F5.4**, not F5.3/Implementer 1. This section supersedes the earlier ownership sentence above.
+
+Plan §2.2 quy định F5.3 là rerank + grounded prompt + generate + citation (task lẻ, Implementer 1), còn F5.4 là SSE `/v1/query` + cache key (task chẵn, Implementer 2). Vì vậy incremental SSE/provider streaming trong issue này thuộc **Implementer 2 theo F5.4**, không thuộc F5.3/Implementer 1. Phần này thay thế câu phân công cũ ở trên.
+
+Implementer 2 must preserve the existing non-streaming `generate()` API and add a compatible incremental stream path for providers used by F5.4. Keep grounded prompt/untrusted-data boundaries and citations intact. SSE sequence must emit status, citation metadata, zero or more ordered deltas, then exactly one done on success; on upstream failure/cancellation, use the defined error path and never emit a false done. Cache keys must include principal_hash, tenant acl_version and tenant active_index. Implement test source, but do not execute it.
+
+Implementer 2 giữ API `generate()` hiện có và bổ sung đường stream incremental tương thích cho provider dùng trong F5.4. Giữ grounded prompt, ranh giới untrusted data và citation. SSE phải có status, citation metadata, các delta đúng thứ tự, rồi đúng một done khi thành công; nếu upstream lỗi/cancel thì dùng error path, không phát done giả. Cache key gồm principal_hash, tenant acl_version và active_index theo tenant. Chỉ viết test source, không chạy test.
+
+No runnable environment is currently available; all tests and validation remain **NOT RUN / DEFERRED**. See [QA-0008](../qas/QA-0008-code-only-implementation-coordination.md).
