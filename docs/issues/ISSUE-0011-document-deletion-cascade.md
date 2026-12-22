@@ -123,3 +123,12 @@ Required sequence remains: atomic begin (authorize + DELETING + tenant acl_versi
 PR #23 is 5 ahead / 39 behind current master `2e8ea05da31ddd689642454be1c4a23893aa5952`. Keep it draft and do not merge as-is. Implementer 2 must reapply only `deletion.py` and its unit-test source onto a fresh branch based on the shared F2.1 integration candidate, replacing its private repository protocol with the shared `DocumentRepository` port.
 
 Implementer 1 owns the seven PostgreSQL deletion methods and production injection in PR #30. Implementer 2 owns orchestration only. Preserve atomic begin (authorization + DELETING + tenant ACL epoch + idempotent operation), exact persisted manifest-ID vector deletion, transactional CSV cleanup, exact object deletion last, durable step progress, retry/idempotency and fail-closed missing manifest. Runtime validation remains **NOT RUN / DEFERRED**.
+
+
+## Current shared repository handoff — PR #33 / Bàn giao repository dùng chung hiện tại — PR #33
+
+PR #33 is the current fresh-master I1 F2.1/F2.3 candidate containing the shared deletion lifecycle/context/CSV cleanup adapter and production wiring. PR #23 remains an I2 coordinator-only source reference; do not merge/rebase it wholesale. I2 re-applies only coordinator and test files against the PR #33 shared port, after F3.4 manifest integration is aligned. No private DeletionRepository or duplicate SQL adapter.
+
+PR #33 là candidate F2.1/F2.3 mới từ master của I1, có shared deletion lifecycle/context/CSV cleanup adapter và production wiring. PR #23 chỉ còn là source tham chiếu coordinator của I2; không merge/rebase nguyên nhánh. I2 chỉ apply lại coordinator và test files trên shared port PR #33, sau khi F3.4 manifest integration đồng bộ. Không tạo DeletionRepository riêng hoặc SQL adapter trùng lặp.
+
+Source/runtime acceptance remains pending. All tests, migrations, static checks, builds and CI are NOT RUN / DEFERRED.
