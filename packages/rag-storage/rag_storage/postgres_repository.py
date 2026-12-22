@@ -434,7 +434,7 @@ class PostgresDocumentRepository:
             existing = await connection.execute(
                 """
                 SELECT j.event_id, j.idempotency_key, j.tenant_id, j.doc_id,
-                       j.doc_version_hash, j.state, j.attempt, o.payload
+                       j.doc_version_hash, j.index_version, j.state, j.attempt, o.payload
                 FROM ingest_jobs j
                 LEFT JOIN document_outbox o ON o.event_id = j.event_id
                 WHERE j.idempotency_key = %s
@@ -448,18 +448,28 @@ class PostgresDocumentRepository:
                 if prior["payload"] is None:
                     raise RuntimeError("durable ingest job is missing its outbox event")
                 prior_version = prior["doc_version_hash"]
-                if prior_version is None:
-                    # Backfill a pre-migration job only when its exact idempotency key
-                    # (which includes this checksum) has already matched above.
+                prior_index = prior["index_version"]
+                if prior_version is None and prior_index is None:
+                    # Backfill a legacy job only after its exact idempotency key
+                    # (including checksum and index version) has matched above.
                     await connection.execute(
                         """
-                        UPDATE ingest_jobs SET doc_version_hash = %s
-                        WHERE event_id = %s AND doc_version_hash IS NULL
+                        UPDATE ingest_jobs
+                        SET doc_version_hash = %s, index_version = %s
+                        WHERE event_id = %s
+                          AND doc_version_hash IS NULL AND index_version IS NULL
                         """,
-                        (expected_checksum_sha256.lower(), prior["event_id"]),
+                        (
+                            expected_checksum_sha256.lower(),
+                            index_version,
+                            prior["event_id"],
+                        ),
                     )
-                elif str(prior_version) != expected_checksum_sha256.lower():
-                    raise ValueError("ingest event is bound to another document version")
+                elif (
+                    str(prior_version or "") != expected_checksum_sha256.lower()
+                    or str(prior_index or "") != index_version
+                ):
+                    raise ValueError("ingest event is bound to another document or index version")
                 job = IngestJob.model_validate(prior["payload"])
                 await self._close(connection, transaction)
                 return job
@@ -476,18 +486,20 @@ class PostgresDocumentRepository:
                 schema_version=schema_version,
                 acl_version=int(row["acl_version"]),
                 attempt=1,
+                doc_version_hash=expected_checksum_sha256.lower(),
+                index_version=index_version,
             )
             payload = json.dumps(job.model_dump(mode="json"))
             await connection.execute(
                 """
                 INSERT INTO ingest_jobs (
                     event_id, idempotency_key, tenant_id, doc_id,
-                    doc_version_hash, state, attempt
-                ) VALUES (%s, %s, %s, %s, %s, 'QUEUED', 1)
+                    doc_version_hash, index_version, state, attempt
+                ) VALUES (%s, %s, %s, %s, %s, %s, 'QUEUED', 1)
                 """,
                 (
                     event_id, idempotency_key, tenant_id, doc_id,
-                    expected_checksum_sha256.lower(),
+                    expected_checksum_sha256.lower(), index_version,
                 ),
             )
             await connection.execute(
@@ -1438,7 +1450,8 @@ class PostgresDocumentRepository:
                 SELECT d.status AS document_status,
                        v.status AS version_status,
                        j.state AS job_status,
-                       j.doc_version_hash AS job_version_hash
+                       j.doc_version_hash AS job_version_hash,
+                       j.index_version AS job_index_version
                 FROM documents d
                 JOIN document_versions v
                   ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
@@ -1456,6 +1469,8 @@ class PostgresDocumentRepository:
                 raise KeyError("exact document, version and ingest event were not found")
             if str(row["job_version_hash"] or "") != doc_version_hash:
                 raise ValueError("ingest event is not bound to the requested document version")
+            if str(row["job_index_version"] or "") != index_version:
+                raise ValueError("ingest event is not bound to the requested index version")
 
             statuses = (
                 str(row["document_status"]),
@@ -1536,10 +1551,11 @@ class PostgresDocumentRepository:
                 """
                 UPDATE ingest_jobs SET state = 'INDEXED', updated_at = now()
                 WHERE tenant_id = %s AND doc_id = %s AND event_id = %s
-                  AND doc_version_hash = %s AND state = ANY(%s)
+                  AND doc_version_hash = %s AND index_version = %s
+                  AND state = ANY(%s)
                 RETURNING event_id
                 """,
-                (tenant_id, doc_id, event_id, doc_version_hash, list(eligible)),
+                (tenant_id, doc_id, event_id, doc_version_hash, index_version, list(eligible)),
             )
             if await job_update.fetchone() is None:
                 raise ValueError("ingest job status changed before INDEXED completion")
