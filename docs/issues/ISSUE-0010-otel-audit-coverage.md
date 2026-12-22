@@ -42,3 +42,17 @@ PR #40 là candidate F11.1 hiện tại của I1, dựa trên master đã kiểm
 Integration warning: PR #40 and PR #35 both change services/mcp-server/rag_mcp_server/main.py. I1 must preserve both PR #40 audit wrapper and PR #35 auth/downstream wiring by reconciling the two diffs against master; do not replace the file wholesale from either branch. Keep Botocore instrumentation disabled pending privacy review. Deletion audit remains dependent on F2.1/F2.3. OTLP endpoint/credentials and cross-service runtime continuity are deployment/runtime acceptance items, not blockers to source work.
 
 Cảnh báo tích hợp: PR #40 và PR #35 cùng sửa main.py của MCP server. I1 phải giữ cả audit wrapper và auth/downstream wiring bằng cách đối chiếu hai diff với master; không thay nguyên file từ một branch. Botocore tiếp tục tắt chờ privacy review. Deletion audit phụ thuộc F2.1/F2.3. OTLP endpoint/credential và trace continuity runtime là acceptance dependency khi có môi trường.
+
+
+## Fresh-master source refresh — 2026-12-22 / Refresh source trên master mới nhất — 2026-12-22
+
+Reapplied the 13 F11.1-owned source/test paths onto master \`d71aa0f854b0ba046a4e26db745131145c1e4406\`; no stale QA/ledger snapshots were copied. The code slice now includes:
+- OpenTelemetry TracerProvider, Resource attributes, BatchSpanProcessor and configurable OTLP/HTTP exporter.
+- Inbound ASGI server spans with validated W3C parent, generated child traceparent and status/error-type attributes.
+- HTTPX outbound spans with URL query/fragment/userinfo and sensitive header redaction.
+- SQS consumer spans; exception messages are not recorded.
+- Audit for document upload create/complete, ACL update, authenticated query failures, MCP backend methods and user analytical SQL (SHA-256 fingerprint only).
+- Verified TenantContext is exposed to request state only after JWT verification.
+- Tests for trace propagation, URL/header redaction, document/MCP/SQL audit and worker spans.
+
+**Remaining gaps:** Botocore/Boto3 (including Bedrock Runtime) remains disabled pending privacy review; deletion lifecycle audit waits for F2.1/F2.3 integration; OTLP endpoint/credentials and runtime cross-service continuity remain deployment/runtime acceptance. F11.1 remains partial. Tests NOT RUN / DEFERRED.
