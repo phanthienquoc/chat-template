@@ -105,3 +105,14 @@ PR #27 đã cung cấp DeletionContext đọc từ dữ liệu durable theo tena
 PR #29 carries the shared `DeletionContext` and `delete_csv_dataset_atomic` port contract, but the PostgreSQL adapter slice does not yet implement deletion lifecycle/progress/context/CSV cleanup. PR #23 is 5 ahead / 19 behind master and diverged. Implementer 2 must reapply only `deletion.py` and its tests against the current shared port; remove any parallel `DeletionRepository`. End-to-end acceptance remains blocked until F2.1 adapter methods and F3.4 durable manifest integration are available and wired. Keep vector deletion by exact manifest IDs, CSV cleanup before object deletion, and DELETED only after all required stores confirm completion.
 
 PR #29 đã mang contract `DeletionContext` và `delete_csv_dataset_atomic`, nhưng adapter chưa implement deletion lifecycle/progress/context/CSV cleanup. PR #23 đang diverged 5 ahead / 19 behind. Implementer 2 chỉ reapply coordinator và tests lên shared port hiện tại, bỏ repository riêng. F2.4 end-to-end vẫn blocked cho tới khi F2.1 adapter và F3.4 manifest tích hợp. Giữ thứ tự xóa vector theo manifest → CSV → object; chỉ DELETED khi mọi store xác nhận.
+
+
+## Current F2.4 handoff — shared port on PR #30 / Bàn giao F2.4 hiện tại — shared port PR #30
+
+PR #30's shared `DocumentRepository` port already declares the deletion operations: `begin_deletion`, `get_deletion_progress`, `load_deletion_context`, `delete_csv_dataset_atomic`, `record_deletion_step`, `fail_deletion`, and `complete_deletion`. The PR #30 PostgreSQL adapter does not implement these methods yet; Implementer 1 owns that adapter work.
+
+PR #23 (`feat/rag-mvp-even-f2-4-coordinator-refresh`) is 5 ahead / 27 behind current master and diverged. Implementer 2 must create a fresh branch based on PR #30 and reapply only `deletion.py` plus its unit-test source. Replace the private `DeletionRepository` protocol with the shared `DocumentRepository` port; use fakes matching those exact methods. Do not add SQL or another repository abstraction to the coordinator.
+
+PR #30 shared port đã khai báo các method deletion nhưng PostgreSQL adapter chưa implement; phần adapter thuộc Implementer 1. PR #23 đang diverged 5 ahead / 27 behind. Implementer 2 tạo branch mới từ PR #30, chỉ apply lại `deletion.py` và unit-test source, thay protocol `DeletionRepository` riêng bằng shared `DocumentRepository`. Coordinator chỉ dùng fake theo đúng method; không viết SQL hoặc tạo repository thứ hai.
+
+Required sequence remains: atomic begin (authorize + DELETING + tenant acl_version bump + idempotent operation); delete vectors by exact manifest IDs; transactional CSV cleanup; delete exact object last; persist every step; complete only when all required steps succeed. Missing/incomplete manifest fails closed. No environment is available, so implement coordinator/adapter code and test source only; validation **NOT RUN / DEFERRED**.
