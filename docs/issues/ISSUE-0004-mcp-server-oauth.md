@@ -118,3 +118,10 @@ Current doc-service routes do not cover source listing, document metadata/page o
 Doc-service routes hiện chưa cover list source, document metadata/page hoặc CSV schema. Query-api `POST /v1/query` trả SSE và không phải typed replacement trực tiếp cho các method `McpSearchOutput`. I2/F7.2 phải bổ sung typed downstream DTO/routes hoặc tìm interface đã duyệt; không tự tạo route path và không nhận tenant ID từ tool input. Downstream adapter phải truyền service bearer cộng signed identity assertion theo QA-0012; doc-service phải tự enforce tenant/document ACL.
 
 See [QA-0013](../qas/QA-0013-f7-3-mcp-backend-source-boundary.md). F7.3 remains incomplete until the concrete backend consumes the auth adapter and all approved capabilities have working, typed downstream mappings.
+
+
+## F7.3/F11.1 same-file integration handoff — PR #35 and #40 / Bàn giao tích hợp cùng file
+
+PR #35 remains the I1 F1.3/F7.3 authentication candidate. PR #40 adds I1 F11.1 audit integration and both change services/mcp-server/rag_mcp_server/main.py. When integrating, preserve the signed identity assertion/downstream auth wiring from #35 and audit wrapper from #40. Compare both against current master; do not take either branch's full file as an overwrite. F7.3 remains IN PROGRESS while the concrete backend consumes the downstream auth client; F7.2 capability/backend ownership remains with I2 and must not duplicate token provider or auth files.
+
+PR #35 vẫn là candidate auth F1.3/F7.3 của I1. PR #40 bổ sung audit F11.1 và cả hai cùng sửa main.py MCP. Khi tích hợp phải giữ signed identity assertion/downstream auth từ #35 và audit wrapper từ #40. So sánh cả hai với master; không lấy nguyên file từ một branch. F7.3 vẫn IN PROGRESS cho tới khi concrete backend dùng downstream auth client; F7.2 thuộc I2 và không được tạo token provider/auth files thứ hai.
