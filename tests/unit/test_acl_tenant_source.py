@@ -23,6 +23,8 @@ async def test_tenant_source_strips_duplicates_and_returns_process_snapshot():
         ("tenant-a", None),
         "tenant-a",
         b"tenant-a",
+        None,
+        123,
     ],
 )
 def test_tenant_source_fails_closed_for_empty_or_malformed_allowlist(configured):
