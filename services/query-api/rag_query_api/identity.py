@@ -10,6 +10,7 @@ from jwt import PyJWKClient
 from jwt.exceptions import InvalidTokenError, PyJWKClientError
 
 from rag_contracts.auth import TenantContext
+from rag_contracts.cognito_scopes import CognitoScopeMapper
 from rag_core.auth.identity_assertion import (
     IdentityAssertionReplayRejected,
     IdentityAssertionReplayStoreUnavailable,
@@ -38,6 +39,7 @@ class DualCredentialTenantProvider:
         service_jwks_url: str,
         assertion_verifier: IdentityAssertionVerifier,
         service_jwks_client: PyJWKClient | None = None,
+        service_scope_mapper: CognitoScopeMapper | None = None,
     ) -> None:
         if not all((service_issuer, service_audience, service_client_id, service_jwks_url)):
             raise ValueError("service token verifier configuration is incomplete")
@@ -46,6 +48,7 @@ class DualCredentialTenantProvider:
         self.service_client_id = service_client_id
         self._service_jwks = service_jwks_client or PyJWKClient(service_jwks_url, cache_keys=True)
         self._assertion_verifier = assertion_verifier
+        self._service_scope_mapper = service_scope_mapper
 
     async def __call__(self, request: Request) -> TenantContext:
         service_token = self._bearer(request.headers.get("authorization"))
@@ -67,7 +70,14 @@ class DualCredentialTenantProvider:
             if service_claims.get("client_id") != self.service_client_id:
                 raise InvalidTokenError("Unexpected service client")
             scopes = service_claims.get("scope")
-            if not isinstance(scopes, str) or "rag:query" not in scopes.split():
+            if not isinstance(scopes, str):
+                raise InvalidTokenError("Service token scope must be a space-delimited string")
+            canonical_scopes = (
+                self._service_scope_mapper.to_canonical(scopes.split())
+                if self._service_scope_mapper is not None
+                else frozenset(scopes.split())
+            )
+            if "rag:query" not in canonical_scopes:
                 raise InvalidTokenError("Missing service scope")
             tenant = await self._assertion_verifier.verify(assertion)
         except IdentityAssertionReplayRejected as exc:
