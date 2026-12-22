@@ -89,8 +89,17 @@ def _httpx_request_hook(span: Any, request: tuple[Any, ...]) -> None:
     try:
         method, raw_url = request[0], request[1]
         method_text = method.decode("ascii", errors="replace") if isinstance(method, bytes) else str(method)
-        parsed = urlsplit(str(raw_url))
-        safe_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+        if isinstance(raw_url, tuple) and len(raw_url) == 4:
+            scheme, host, port, target = raw_url
+            scheme_text = scheme.decode("ascii", errors="replace")
+            host_text = host.decode("ascii", errors="replace")
+            target_text = target.decode("ascii", errors="replace").split("?", 1)[0].split("#", 1)[0]
+            authority = host_text + (f":{port}" if port is not None else "")
+            safe_url = f"{scheme_text}://{authority}{target_text}"
+        else:
+            parsed = urlsplit(str(raw_url))
+            authority = parsed.netloc.rsplit("@", 1)[-1]
+            safe_url = urlunsplit((parsed.scheme, authority, parsed.path, "", ""))
         span.set_attribute("url.full", safe_url)
         span.set_attribute("http.url", safe_url)
         span.set_attribute("url.query", "")
@@ -313,7 +322,7 @@ class RequestContextMiddleware:
         response_body = bytearray()
         upload_create = method == "POST" and path == "/v1/documents/uploads"
         upload_body_overflow = False
-        context_token = None
+        context_token: contextvars.Token[RequestContext | None] | None = None
         if self.tracer is None:
             raise RuntimeError("OpenTelemetry tracer is not configured")
         with self.tracer.start_as_current_span(
