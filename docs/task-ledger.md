@@ -439,3 +439,15 @@ Branch F5.4 của I2 chưa phải candidate PR: compare với master chỉ chứ
 
 
 Final compare after SA docs commits: master `16e76f87f8ffb95dbc82d9c56c6ee4986bdc35ab`; PR #32 32/9, PR #25 14/62, PR #23 5/62, PR #18 16/75, PR #22 16/69, I2 F5.4 work branch 15/35 (ahead/behind). These are branch graph counts only. Refresh safely; no force-push and no runtime validation.
+
+
+## Live SA cycle — PR #33/#34 and F7.3 identity delegation — 2026-12-22
+
+- Latest master rechecked before edits: `b56f5f76308be78e1dbf76d95aaea6645f508909`. New PRs: #33 (I1 F2.1 outbox routing), #34 (I1 F1.3 Client Credentials + F7.3 escalation), #31 (separate mobile foundation). Compare: #33 10 ahead/0 behind; #34 9 ahead/0 behind; #31 21 ahead/16 behind (diverged). All draft/unmerged.
+- PR #33 replaces PR #32 as fresh-master F2.1/F2.3 candidate. Source review confirms required non-empty event_type, SQL filter before SKIP LOCKED, ingest-only doc-service dispatcher and event-isolation test source. I1 owns port/migration/doc-service; I2 only calls `claim_outbox(event_type="document.acl.sync.requested")`.
+- PR #34 provides provider-neutral Client Credentials with RFC 8707 resource, scopes, Basic/Post auth, expiry skew, single-flight refresh and separate QUERY_API_RESOURCE_URL. F1.3 progresses without operator task 0.3; that task gates only issuer-specific Cognito choice.
+- F7.3 explicit escalation resolved in QA-0012 / ADR-0001 §15: dual credential request (server-owned Client Credentials bearer + separate RS256 short-lived signed identity assertion); assertion carries verified sub/tenant_id/allowlisted user scopes, fixed MCP iss, query-api aud, iat/nbf/exp <=60s, random jti, act.sub. Query-api validates both independently and enforces one-time jti with Redis SET-NX (fail-closed 503 on replay-store outage). No user bearer forwarding, unsigned headers, groups or acl_version in assertion. I1 owns signer/verifier/config/outbound wiring/tests; I2 has no auth file ownership.
+- I1 queue: (1) keep PR #33 as F2.1/F2.3 candidate and finish source review/hardening; (2) continue PR #34 F1.3 + implement F7.3 per QA-0012; (3) F5.3; (4) F11.1 and independent F9 network/data/observability source.
+- I2 queue: (1) F5.4 incremental SSE + tenant active-index/cache on fresh master branch, query-api/cache/provider-stream paths only; (2) F3.4 manifest worker on shared F2.1 contract; (3) F2.2 ACL worker with event-type outbox + distributed lease; (4) F2.4 coordinator on shared deletion port; (5) independent F4.3/F6.3/F8.2/F10.2/F11.2.
+- PR #31 mobile foundation is isolated and non-connected. No auth/chat/upload until PKCE, upload/list and SSE payload/transport contracts are approved. It is not in the current backend critical path.
+- No runnable environment: source/contracts/schema/test authoring continues. Tests, migrations, lint, type-check, build, CI, Helm/CDK validation, deployment and cloud operations remain **NOT RUN / DEFERRED**. No workflows, automation schedules or cadence changed; no PR merged or force-pushed.
