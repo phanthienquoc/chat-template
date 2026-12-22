@@ -470,7 +470,10 @@ class PostgresDocumentRepository:
                     or str(prior_index or "") != index_version
                 ):
                     raise ValueError("ingest event is bound to another document or index version")
-                job = IngestJob.model_validate(prior["payload"])
+                prior_payload = dict(prior["payload"])
+                prior_payload["doc_version_hash"] = expected_checksum_sha256.lower()
+                prior_payload["index_version"] = index_version
+                job = IngestJob.model_validate(prior_payload)
                 await self._close(connection, transaction)
                 return job
             if str(row["status"]) not in {IngestStatus.UPLOADED.value, IngestStatus.FAILED.value}:
