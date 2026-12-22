@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 from dataclasses import dataclass
@@ -62,6 +63,29 @@ class RagQueryService:
             raise PermissionError("tenant active index is unavailable")
         return active_index
 
+    async def _retrieve(
+        self,
+        question: str,
+        *,
+        tenant: TenantContext,
+        top_k: int,
+        filters: dict[str, Any],
+        active_index: str,
+    ) -> list[RetrievedItem]:
+        retriever = self.retriever
+        if hasattr(retriever, "active_index"):
+            # Copy the lightweight orchestrator; never mutate a shared instance
+            # while concurrent requests may be using different tenant indexes.
+            retriever = copy.copy(retriever)
+            retriever.active_index = active_index
+            return await retriever.retrieve(
+                question, tenant=tenant, top_k=top_k, metadata_filters=filters
+            )
+        return await retriever.retrieve(
+            question, tenant=tenant, top_k=top_k,
+            metadata_filters=filters, active_index=active_index,
+        )
+
     async def query(
         self,
         question: str,
@@ -112,12 +136,9 @@ class RagQueryService:
             await self._cache_result(cache_key, result)
             return result
 
-        items = await self.retriever.retrieve(
-            question,
-            tenant=tenant,
-            top_k=top_k,
-            metadata_filters=normalized_filters,
-            active_index=active_index,
+        items = await self._retrieve(
+            question, tenant=tenant, top_k=top_k,
+            filters=normalized_filters, active_index=active_index,
         )
         if not items:
             result = QueryResult(
