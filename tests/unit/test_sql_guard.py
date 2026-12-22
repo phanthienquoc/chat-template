@@ -32,6 +32,8 @@ def test_limit_is_capped():
         "SELECT * FROM sales CROSS JOIN LATERAL generate_series(1, 100) AS generated",
         "WITH removed AS (DELETE FROM sales RETURNING *) SELECT * FROM removed",
         "SELECT * FROM sales LIMIT ALL",
+        "SELECT nextval('invoice_seq') FROM sales",
+        "SELECT * FROM sales WHERE id = nextval('invoice_seq')",
         "SELECT * FROM sales; SELECT 1",
     ],
 )
