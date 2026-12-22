@@ -6,8 +6,8 @@ module contains no SQL or database connection code.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from rag_contracts.vector_record import VectorRecord
 
