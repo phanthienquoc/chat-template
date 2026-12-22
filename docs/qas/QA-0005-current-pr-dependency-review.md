@@ -1,0 +1,52 @@
+# QA-0005 — Current PR dependency and shared repository integration review
+# QA-0005 — Rà soát dependency PR và tích hợp repository dùng chung
+
+- **Status / Trạng thái:** CHANGES REQUESTED for cross-task contract alignment; F2.1 foundation is useful but not accepted / YÊU CẦU CHỈNH SỬA để đồng bộ contract liên task; nền tảng F2.1 có tiến triển nhưng chưa nghiệm thu.
+- **Review date / Ngày review:** 2026-12-22
+- **Master inspected / Master đã kiểm tra:** `e1dd08da108026f3513c56b598aa3e6530523312`
+- **Related:** F2.1, F2.2, F2.4, F3.4, F1.3/F7.3; ISSUE-0002, ISSUE-0004, ISSUE-0006, ISSUE-0011, ISSUE-0012; ADR-0001; QA-0001/0004.
+
+## Current repository and PR state / Trạng thái repository và PR
+
+- PR #24 is closed unmerged and explicitly superseded by PR #26. Do not use its branch as a dependency.
+- PR #26 is the refreshed F2.1 contract/schema foundation, based on master `e1dd08d`, draft/open, GitHub reports mergeable=true. It adds atomic deletion lifecycle methods and tenant-scoped leased outbox claim/ack/release. It still has no PostgreSQL adapter, executable transactions, production injection or behavioral PostgreSQL integration coverage.
+- PR #25 (F2.2) is draft/open but based on the superseded PR #24 branch. It must be refreshed onto the agreed PR #26 contract. Its processor has only process-local `asyncio.Lock`; this is not cross-replica serialization.
+- PR #23 (F2.4) is a refreshed draft/open branch from older master `c1e2a249`. Its coordinator defines a second `DeletionRepository` whose method names/signatures do not match PR #26's `DocumentRepository`. It also needs a shared contract for trusted deletion context and atomic CSV dataset cleanup.
+- PR #18 (F3.4) remains draft on an older master base and depends on durable document-version creation. PR #20 remains stacked on PR #18 and is not the refreshed PR #23.
+- PR #22 (F1.3) remains draft on older master `a0385964`; generic token-provider slice is separate from F7.3 wiring and task 0.3 issuer verification.
+
+## Findings / Phát hiện
+
+### QA-0005-01 — F2.4 coordinator and F2.1 shared port do not align (BLOCKER)
+
+PR #23's coordinator expects `begin_delete`, `load_deletion_context`, `mark_step_complete`, `delete_csv_dataset`, and `complete_delete`. PR #26 exposes `begin_deletion`, `get_document`, `get_chunk_manifest`, `record_deletion_step`, and `complete_deletion`, but no atomic trusted deletion-context read or CSV cleanup operation.
+
+**Required handoff:** Implementer 1 adds the narrow shared repository contract for tenant-scoped deletion context and atomic CSV table/view + registry cleanup + progress recording. Implementer 2 adapts PR #23 coordinator to that exact port and removes its parallel `DeletionRepository` abstraction. Keep Pinecone deletion by persisted manifest IDs, CSV cleanup before object deletion, and S3/object deletion last. Do not put SQL in the coordinator.
+
+PR #23 dùng `begin_delete`, `load_deletion_context`, `mark_step_complete`, `delete_csv_dataset`, `complete_delete`; PR #26 dùng tên/signature khác và thiếu method đọc deletion context cùng cleanup CSV nguyên tử. Implementer 1 bổ sung contract dùng chung tối thiểu; Implementer 2 chuyển coordinator sang đúng port, bỏ abstraction repository thứ hai. Giữ thứ tự vector → CSV → object và không viết SQL trong coordinator.
+
+### QA-0005-02 — Deletion idempotency key must bind to document identity (HIGH)
+
+The migration has `UNIQUE (tenant_id, idempotency_key)`. The adapter contract must explicitly reject reuse of the same tenant-scoped key for a different `doc_id`; it must not return an operation belonging to another document. Replays for the same tenant/doc/key return the existing operation.
+
+Migration có `UNIQUE (tenant_id, idempotency_key)`. Adapter phải reject nếu cùng tenant/key được dùng cho doc_id khác; không được trả operation thuộc document khác. Replay cùng tenant/doc/key mới được reuse operation.
+
+### QA-0005-03 — F2.2 needs cross-replica per-document ordering (BLOCKER)
+
+PR #25's `asyncio.Lock` only serializes one process. Distinct outbox events for the same tenant/document may be processed by separate replicas and overwrite newer Pinecone metadata with an older revision. Add a tenant/document-scoped distributed lease/serialization contract with owner identity and fencing token (or an equivalently reviewed mechanism). The consumer must check ownership/fence before every bounded vector batch, re-read the latest ACL/revision, and only ack the outbox after stable completion. The existing authoritative post-check remains mandatory.
+
+`asyncio.Lock` của PR #25 chỉ khóa trong một process. Các event khác nhau của cùng tenant/document có thể chạy ở nhiều replica và ghi đè metadata revision mới bằng revision cũ. Cần lease/serialization phân tán theo tenant/document, có owner và fencing token (hoặc cơ chế tương đương được review). Consumer kiểm tra lease/fence trước mỗi batch, đọc lại ACL/revision mới nhất và chỉ ack outbox sau khi hoàn tất ổn định. Authoritative post-check luôn bắt buộc.
+
+## Explicit handoffs / Bàn giao cụ thể
+
+- **Implementer 1 — odd:** continue PR #26; add deletion-context/CSV cleanup contract and cross-replica ACL sync lease contract; bind deletion idempotency to tenant+doc; then implement PostgreSQL adapter, transaction semantics, production injection and behavioral coverage. F2.1 remains IN PROGRESS.
+- **Implementer 2 — even:** refresh PR #25 from superseded PR #24 to PR #26 after the contract is agreed; implement the distributed ACL sync guard and runtime dispatcher/consumer integration. Refresh PR #23 onto the same shared port; remove duplicate repository interface. Keep PR #18/#20 stacked work separate until F2.1/F3.4 parent integration is ready.
+- **F3.4:** preserve document-version FK; only mark indexed after all manifest IDs are persisted. Old-version cleanup remains an explicit acceptance item.
+- **F1.3/F7.3:** refresh PR #22 onto latest master; implement downstream server credential wiring separately; operator must answer task 0.3 (Cognito RFC 8707/resource/audience support) or choose the documented Keycloak fallback.
+- No tests, migrations, static checks, builds, GitHub Actions or deployments were run. All validation remains NOT RUN / DEFERRED.
+
+- **Implementer 1 — task lẻ:** tiếp tục PR #26; bổ sung contract deletion context/CSV cleanup và lease ACL sync liên replica; ràng buộc idempotency tenant+doc; sau đó làm PostgreSQL adapter, transaction, production injection và behavioral coverage. F2.1 vẫn IN PROGRESS.
+- **Implementer 2 — task chẵn:** chuyển PR #25 từ base PR #24 đã superseded sang PR #26 sau khi contract thống nhất; làm distributed ACL guard và dispatcher/consumer runtime. Chuyển PR #23 sang shared port, bỏ repository interface trùng. Giữ PR #18/#20 riêng cho tới khi parent F2.1/F3.4 tích hợp.
+- **F3.4:** giữ FK document-version; chỉ INDEXED sau khi persist đủ manifest ID. Old-version cleanup vẫn là acceptance item.
+- **F1.3/F7.3:** cập nhật PR #22 theo master mới; triển khai downstream credential wiring riêng; operator phải trả lời task 0.3 về Cognito RFC 8707/resource/audience hoặc chọn Keycloak fallback đã ghi.
+- Không chạy tests, migration, static checks, build, GitHub Actions hoặc deployment. Validation vẫn NOT RUN / DEFERRED.
