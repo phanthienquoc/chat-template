@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import jwt
@@ -37,11 +37,14 @@ class DualCredentialTenantProvider:
         service_audience: str,
         service_client_id: str,
         service_jwks_url: str,
+        service_client_id_claim: Literal["azp", "client_id"] = "azp",
         assertion_verifier: IdentityAssertionVerifier,
         service_jwks_client: PyJWKClient | None = None,
     ) -> None:
         if not all((service_issuer, service_audience, service_client_id, service_jwks_url)):
             raise ValueError("service token verifier configuration is incomplete")
+        if service_client_id_claim not in {"azp", "client_id"}:
+            raise ValueError("service_client_id_claim must be azp or client_id")
         for name, value in (
             ("service_issuer", service_issuer),
             ("service_audience", service_audience),
@@ -53,6 +56,7 @@ class DualCredentialTenantProvider:
         self.service_issuer = service_issuer
         self.service_audience = service_audience
         self.service_client_id = service_client_id
+        self.service_client_id_claim = service_client_id_claim
         self._service_jwks = service_jwks_client or PyJWKClient(service_jwks_url, cache_keys=True)
         self._assertion_verifier = assertion_verifier
 
@@ -73,8 +77,8 @@ class DualCredentialTenantProvider:
             )
             if service_claims.get("aud") != self.service_audience:
                 raise InvalidTokenError("Service token audience must be the exact query-api resource")
-            if service_claims.get("client_id") != self.service_client_id:
-                raise InvalidTokenError("Unexpected service client")
+            if service_claims.get(self.service_client_id_claim) != self.service_client_id:
+                raise InvalidTokenError("Unexpected service client actor")
             scopes = service_claims.get("scope")
             if not isinstance(scopes, str):
                 raise InvalidTokenError("Service token scope must be a space-delimited string")
