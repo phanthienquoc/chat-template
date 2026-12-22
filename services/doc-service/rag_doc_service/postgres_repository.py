@@ -16,12 +16,14 @@ from uuid import uuid4
 from psycopg import AsyncConnection, AsyncTransaction, sql
 from psycopg.rows import dict_row
 
+from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob, IngestStatus, SourceType
 from rag_contracts.models import AclUpdate
 from rag_contracts.ports.document_repository import (
     AclSyncLease,
     DeletionContext,
     DeletionProgress,
+    DeletionStep,
     DocumentCreate,
     DocumentSnapshot,
     OutboxRecord,
@@ -29,11 +31,10 @@ from rag_contracts.ports.document_repository import (
 
 
 class PostgresDocumentRepository:
-    """Initial durable document/version/ACL adapter slice.
+    """Durable tenant-scoped document, ACL, outbox and deletion adapter.
 
-    The adapter deliberately exposes only implemented persistence operations in
-    this increment. Production injection is deferred until the remaining port
-    operations (outbox, deletion, leases and principal-group resolution) land.
+    Every public operation owns a transaction with transaction-local tenant RLS.
+    External object/vector/queue side effects remain outside database transactions.
     """
 
     def __init__(self, *, database_url: str) -> None:
@@ -915,7 +916,7 @@ class PostgresDocumentRepository:
             raise
 
     async def begin_deletion(
-        self, *, tenant, doc_id: str, idempotency_key: str
+        self, *, tenant: TenantContext, doc_id: str, idempotency_key: str
     ) -> DeletionProgress:
         if not idempotency_key or len(idempotency_key) > 255:
             raise ValueError("idempotency_key must contain 1..255 characters")
@@ -1117,6 +1118,8 @@ class PostgresDocumentRepository:
                 result = self._deletion_progress(operation)
                 await self._close(connection, transaction)
                 return result
+            if str(operation["state"]) != "DELETING":
+                raise ValueError("deletion operation must be active before CSV cleanup")
             registry_cursor = await connection.execute(
                 """
                 SELECT dataset_id, table_name
@@ -1170,7 +1173,7 @@ class PostgresDocumentRepository:
             raise
 
     async def record_deletion_step(
-        self, *, tenant_id: str, operation_id: str, step
+        self, *, tenant_id: str, operation_id: str, step: DeletionStep
     ) -> DeletionProgress:
         columns = {
             "vectors": "vectors_deleted",
