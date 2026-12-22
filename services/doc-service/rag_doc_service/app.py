@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Callable
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Body, Depends, FastAPI, HTTPException, Request, status
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob
@@ -108,6 +108,24 @@ def create_app(
         require_internal(request)
         snapshot = await service.resolve_acl(tenant_id, principal_id)
         return {"groups": sorted(snapshot.groups), "acl_version": snapshot.acl_version}
+
+    @app.put(
+        "/internal/v1/tenants/{tenant_id}/principals/{principal_id}/groups"
+    )
+    async def set_principal_groups(
+        tenant_id: str,
+        principal_id: str,
+        groups: list[str] = Body(...),
+        request: Request = None,
+    ) -> dict[str, int]:
+        require_internal(request)
+        try:
+            version = await service.set_principal_groups(
+                tenant_id, principal_id, tuple(groups)
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"acl_version": version}
 
     @app.get(
         "/internal/v1/tenants/{tenant_id}/principals/{principal_id}"
