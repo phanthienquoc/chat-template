@@ -88,13 +88,14 @@ def _httpx_request_hook(span: Any, request: tuple[Any, ...]) -> None:
         return
     try:
         method, raw_url = request[0], request[1]
+        method_text = method.decode("ascii", errors="replace") if isinstance(method, bytes) else str(method)
         parsed = urlsplit(str(raw_url))
         safe_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
         span.set_attribute("url.full", safe_url)
         span.set_attribute("http.url", safe_url)
         span.set_attribute("url.query", "")
         span.set_attribute("url.fragment", "")
-        span.update_name(f"HTTP {str(method).upper()}")
+        span.update_name(f"HTTP {method_text.upper()}")
     except (IndexError, TypeError, ValueError):
         pass
     context = current_request_context()
