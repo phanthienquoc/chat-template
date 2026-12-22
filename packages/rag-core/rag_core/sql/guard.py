@@ -15,6 +15,9 @@ _FORBIDDEN_NODES = (
     exp.Insert, exp.Update, exp.Delete, exp.Create, exp.Drop, exp.Alter,
     exp.Command, exp.Copy, exp.Merge, exp.Transaction, exp.Commit, exp.Rollback,
 )
+_FORBIDDEN_FUNCTION_NODE_NAMES = frozenset({"nextvalue"})
+
+
 _ALLOWED_ANONYMOUS_FUNCTIONS = {
     "abs", "ceil", "coalesce", "date_part", "date_trunc", "floor", "greatest",
     "least", "lower", "nullif", "round", "substring", "trim", "upper",
@@ -43,8 +46,13 @@ def guard_readonly_sql(
     tree = parsed[0]
     if not isinstance(tree, exp.Select):
         raise SqlGuardError("only SELECT statements are allowed")
-    if any(isinstance(node, _FORBIDDEN_NODES) for node in tree.walk()):
+    nodes = tuple(tree.walk())
+    if any(isinstance(node, _FORBIDDEN_NODES) for node in nodes):
         raise SqlGuardError("mutating or administrative SQL is forbidden")
+    # SQLGlot represents PostgreSQL nextval() as a dedicated expression node,
+    # not exp.Anonymous; it mutates sequence state despite appearing in SELECT.
+    if any(type(node).__name__.casefold() in _FORBIDDEN_FUNCTION_NODE_NAMES for node in nodes):
+        raise SqlGuardError("side-effecting sequence functions are forbidden")
     if tree.args.get("locks") or tree.args.get("into"):
         raise SqlGuardError("locking clauses and SELECT INTO are forbidden")
 
