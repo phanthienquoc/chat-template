@@ -609,3 +609,26 @@ Seven behind commits are SA documentation updates after the common base; they do
 
 
 Final compare after the last ISSUE-0005/ISSUE-0010 SA commits: master `58eedd933c5a5adad8b22fe3d1943674454d0bca`; PR #51 = 20/10, #52 = 42/10, #53 = 11/10, #47 = 24/10, #49 = 3/10, #50 = 2/10 (ahead/behind). The ten behind commits are SA documentation-only commits after their common base. Refresh/reapply source-only paths safely; this is not evidence of source conflict. QA-0020 and QA-0021 remain the binding decisions. No PR merged or force-pushed.
+
+
+
+## Implementer 2 — F3.4 deterministic manifest DTO slice (2026-12-22 18:19 +07:00)
+
+- Re-read current master task allocation, QA-0020, QA-0021, ISSUE-0011 (deletion cascade), ISSUE-0013 (Cognito M2M audience), PR #47 F5.4 SA handoff, PR #51 F2.1 package-extraction handoff, and PR #18 historical F3.4 findings before changes.
+- Current master inspected: `7f4941cf862f9695faa8af5090098eb433c50669`. PR #51 is still Draft/unmerged and its changed-file list does not yet contain `packages/rag-storage`; I1's package extraction is not yet published.
+- Following QA-0020, added only the I2-owned deterministic manifest DTO/processor/test slice:
+  - `services/ingest-worker/rag_ingest_worker/manifest.py`: immutable `ChunkManifest`, composite tenant/document/version/index identity, canonical sorted chunk IDs, and validation against mixed identity, empty and duplicate IDs.
+  - `processor.py`: creates the DTO only after all vector upsert batches succeed and returns it with `IngestResult`.
+  - `tests/unit/test_chunk_manifest.py`: DTO identity, canonical ordering and invalid-input edge cases.
+  - `tests/unit/test_ingest_processor.py`: asserts processor manifest identity and ID set.
+- No SQL, private repository, duplicate persistence protocol, doc-service import, shared migration or root workspace change was added. `rag-storage` dependency and production manifest persistence remain intentionally deferred until I1 publishes the QA-0020 package path/API.
+- F3.4 remains **IN PROGRESS / unchecked**. The current slice does not yet persist the manifest and does not satisfy the before-INDEXED acceptance gate. Next action after I1 package handoff: add ingest-worker workspace dependency, construct the shared adapter from worker DB config, call `put_chunk_manifest` after successful vector upsert, read the prior manifest with `get_chunk_manifest`, and delete only exact old-version IDs after replacement succeeds. Keep missing adapter fail-closed and ensure worker does not acknowledge before durable manifest persistence.
+- Unit/contract/integration tests, lint, type-check, build and migration execution are **NOT RUN / DEFERRED**. Later commands:
+  ```bash
+  uv run pytest tests/unit/test_chunk_manifest.py tests/unit/test_ingest_processor.py
+  uv run pytest tests/integration/test_chunk_manifest_postgres.py
+  uv run pytest
+  uv run --all-packages ruff check .
+  uv run --all-packages mypy packages services jobs
+  ```
+- No workflow, CI, migration, deployment, production/cloud resource or other repository was touched. No PR merged or force-pushed.
