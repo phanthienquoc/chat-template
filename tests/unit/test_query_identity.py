@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -44,7 +46,7 @@ async def test_valid_service_bearer_and_assertion_produce_asserted_tenant_contex
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     token = jwt.encode({
         "iss":"https://issuer.example","aud":"https://query.example","sub":"mcp",
-        "client_id":"mcp-server","scope":"rag:query","iat":2000000000,"exp":2000000060,
+        "client_id":"mcp-server","scope":"rag:query","iat":int(time.time()),"exp":int(time.time()) + 60,
     }, private, algorithm="RS256")
     provider = DualCredentialTenantProvider(
         service_issuer="https://issuer.example", service_audience="https://query.example",
