@@ -49,7 +49,7 @@ export class RagDataStack extends cdk.Stack {
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
       securityGroups: [databaseSecurityGroup],
       databaseName: "rag",
-      credentials: rds.Credentials.fromGeneratedSecret("rag_app"),
+      credentials: rds.Credentials.fromGeneratedSecret("rag"),
       allocatedStorage: 20,
       maxAllocatedStorage: 100,
       storageEncrypted: true,
