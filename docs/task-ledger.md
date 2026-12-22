@@ -789,3 +789,39 @@ This checkpoint supersedes the 01:09 snapshot where refs/ownership have changed.
 - #52 must remove the worker overlap before source review; #53 needs source-only refresh; #66 needs source review.
 - Unit/integration tests, lint, type-check, builds, CI, migrations, CDK/Helm validation, deployments, cloud operations and runtime remain **NOT RUN / DEFERRED**. Do not make them prerequisites for continued source implementation.
 - No force-push, whole-file overwrite, workflow changes or schedule changes.
+
+
+## SA live reconciliation — 2026-12-23 04:05 +07
+
+Latest master inspected: `758c2c7922ed5e8bf7c3dc0e18464c20061f971e`. Re-read current task ledger, all master QAs, all issues, ADR-0001 and live PRs/implementer handoffs. Ownership remains workload/dependency based; there is no odd/even rule.
+
+### Verified changes since the 03:10 checkpoint
+
+| PR | Current status | SA finding |
+|---|---|---|
+| #69 | Draft, fresh-master auth/observability | QA-0027 source ownership is now addressed: 28 I1-owned paths, no worker.py/test_ingest_worker.py, new `rag_core.sqs_tracing.sqs_consumer_span` helper and helper tests. I2 owns integration into final worker composition. |
+| #70 | Draft, fresh-master F9.1/F9.2 | Ten infra-only paths, preserves canonical `rag` RDS username and assertion, excludes stale QA/issue/ledger snapshots and out-of-scope EKS/Cognito/Route53/ACM/F9.6. |
+| #55 | Draft, 38 commits, 20 paths | Still the P0 dependency. It has Settings field and migration role audit, but is not refreshed to current master. Must source-reapply its owned paths onto 758c2c7 before #63/#64 refresh. |
+| #63 / #64 | Draft, stacked on stale #55/#63 refs | Keep unchanged until #55 fresh-master handoff. Then I2 refreshes #63 and #64 in order, preserving helper integration and ACL logger fix. |
+| #66 | Draft, 17 F5.4 paths, fresh-master branch | Independent stream. Source review found a Bedrock cancellation race; decision recorded in QA-0029 / ISSUE-0019 below. |
+| #52 / #53 / #59 | Historical candidates | Superseded by #69, #70 and #66 respectively; do not continue these stale PRs. |
+
+### Decisive blocker resolution — F5.4 Bedrock cancellation
+
+QA-0029 decides a single-owner blocking iterator pump for Bedrock: exactly one worker thread may call `next(iterator)`; on consumer cancellation, request transport interruption by invoking the stream's `close()` exactly once, then await/shield the in-flight read thread to terminate before returning cancellation. Never start a second iterator read or a second close concurrently; suppress cleanup exceptions only while preserving the original cancellation. Normal exhaustion must close once and emit exactly one `LlmStreamFinal` only after `messageStop`; provider errors and cancellation emit no final event. Add deterministic blocking-iterator tests proving close unblocks the read, no concurrent next/close duplication, and cancellation propagates without leaking the worker. If the SDK stream close cannot interrupt a blocked read in a supported botocore transport, use an explicit finite read timeout and document bounded cancellation rather than detaching a thread. No runtime test is run now.
+
+### Rebalanced explicit queue
+
+1. **I1 P0 — PR #55:** create fresh-master source-only reapplication of the 20 shared-storage/contract/migration/Settings/doc-service paths onto master 758c2c7. Preserve current master docs/ledger/QAs/issues. Re-review 28-method parity, transaction-local FORCE RLS, event-type outbox, lease/fencing, deletion/idempotency, QA-0025 atomic completion/manifest APIs, QA-0026 typed tenant allowlist and QA-0028 `rag` grants. Do not touch I2 worker paths. Publish exact head/path list; no merge.
+2. **I1 P1 — PR #69:** source review helper/auth boundaries; keep helper outside worker paths. No additional worker edits. Once accepted at source level, hand helper contract to I2 (already documented in PR body).
+3. **I1 P2 — PR #70:** source review ten infra paths and QA-0028 username assertion. Keep explicit scope exclusions. No CDK synth/tests/cloud.
+4. **I2 P0 after #55 — #63 then #64:** refresh seven worker paths onto exact fresh #55 head, integrate #69 helper at caller-owned operation boundaries, preserve upsert → complete_ingest → exact prior-version/same-index cleanup → ACK-last and independent ACL poller. Then refresh ACL/Pinecone-only #64 on exact new #63, preserving logger initialization and fail-closed allowlist/fencing/revision behavior. No shared Settings or whole-file overwrite.
+5. **I2 P1 — #66:** implement QA-0029 cancellation design and deterministic test source, then complete source review of provider terminal/error mapping, SSE exactly-one-done, completed-only cache, lazy quota and tenant/principal/ACL epoch/active-index cache identity.
+6. **I2 P1 — F2.4:** proceed on a separate branch against the published DocumentRepository/manifest contracts without editing shared adapter/migrations/doc-service. Trusted DeletionContext, owner/admin authorization before DELETING, tenant+doc-bound idempotency, exact manifest IDs, retry-safe vectors → atomic CSV cleanup → object storage → DELETED, ACL epoch invalidation; create bilingual QA if an interface gap exists and continue another independent item rather than duplicate SQL.
+
+### Acceptance and guardrails
+
+- #55 → #63 → #64 is still the dependency chain; #69 helper is integrated by I2 into I2-owned worker composition.
+- No PR is authorized to merge. Source review does not equal runtime acceptance.
+- Unit/integration tests, lint, type-check, builds, CI, migrations, CDK/Helm validation, deployments, cloud operations and runtime remain **NOT RUN / DEFERRED**.
+- No force-push, overwrite, workflow changes or schedule changes.
