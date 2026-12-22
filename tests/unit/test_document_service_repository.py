@@ -1,0 +1,184 @@
+from __future__ import annotations
+
+from unittest.mock import AsyncMock
+
+import pytest
+
+from rag_contracts.auth import TenantContext
+from rag_contracts.events import IngestJob, IngestStatus, SourceType
+from rag_contracts.models import UploadRequest
+from rag_contracts.ports.document_repository import DocumentSnapshot
+from rag_contracts.ports.interfaces import ObjectInfo
+from rag_doc_service.service import DocumentService
+
+
+class StubObjectStore:
+    def __init__(self) -> None:
+        self.info = ObjectInfo(size_bytes=32, checksum_sha256="a" * 64)
+
+    async def create_upload_url(self, key, **kwargs):
+        return "https://uploads.example.test/signed"
+
+    async def head(self, key):
+        return self.info
+
+
+def tenant() -> TenantContext:
+    return TenantContext(
+        issuer="https://issuer.example.test",
+        subject="owner-1",
+        tenant_id="tenant-a",
+        audience="doc-service",
+        scopes=frozenset({"rag:write", "rag:read"}),
+    )
+
+
+@pytest.mark.asyncio
+async def test_create_upload_persists_document_before_returning_signed_url():
+    repository = AsyncMock()
+    repository.create_document.return_value = DocumentSnapshot(
+        tenant_id="tenant-a",
+        doc_id="doc-1",
+        owner_id="owner-1",
+        filename="policy.pdf",
+        source_type=SourceType.PDF,
+        object_key="tenant-a/doc-1/policy.pdf",
+        checksum_sha256="a" * 64,
+        size_bytes=32,
+        status=IngestStatus.UPLOADED,
+        event_id=None,
+        visibility="private",
+        allowed_users=(),
+        allowed_groups=(),
+        classification="internal",
+        acl_revision=0,
+        doc_version_hash="a" * 64,
+    )
+    service = DocumentService(
+        object_store=StubObjectStore(),
+        job_queue=AsyncMock(),
+        repository=repository,
+        bucket="rag-bucket",
+    )
+
+    result = await service.create_upload(
+        UploadRequest(
+            filename="policy.pdf",
+            content_type="application/pdf",
+            size_bytes=32,
+            checksum_sha256="a" * 64,
+        ),
+        tenant=tenant(),
+    )
+
+    repository.create_document.assert_awaited_once()
+    document = repository.create_document.await_args.args[0]
+    assert document.tenant_id == "tenant-a"
+    assert document.owner_id == "owner-1"
+    assert result.document_id.startswith("doc_")
+
+
+@pytest.mark.asyncio
+async def test_complete_upload_verifies_object_before_committing_job():
+    repository = AsyncMock()
+    repository.get_document.return_value = DocumentSnapshot(
+        tenant_id="tenant-a",
+        doc_id="doc-1",
+        owner_id="owner-1",
+        filename="policy.pdf",
+        source_type=SourceType.PDF,
+        object_key="tenant-a/doc-1/policy.pdf",
+        checksum_sha256="a" * 64,
+        size_bytes=32,
+        status=IngestStatus.UPLOADED,
+        event_id=None,
+        visibility="private",
+        allowed_users=(),
+        allowed_groups=(),
+        classification="internal",
+        acl_revision=0,
+        doc_version_hash="a" * 64,
+    )
+    repository.get_active_index.return_value = "v1"
+    job = IngestJob(
+        event_id="evt-1",
+        idempotency_key="tenant-a:doc-1",
+        tenant_id="tenant-a",
+        doc_id="doc-1",
+        source_type=SourceType.PDF,
+        s3_uri="s3://rag-bucket/tenant-a/doc-1/policy.pdf",
+        schema_version="v1",
+        acl_version=0,
+        attempt=1,
+    )
+    repository.complete_upload.return_value = job
+    repository.claim_outbox.return_value = []
+    queue = AsyncMock()
+    service = DocumentService(
+        object_store=StubObjectStore(),
+        job_queue=queue,
+        repository=repository,
+        bucket="rag-bucket",
+    )
+
+    result = await service.complete_upload("doc-1", tenant=tenant())
+
+    assert result.event_id == "evt-1"
+    repository.complete_upload.assert_awaited_once()
+    queue.publish.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_complete_upload_fails_closed_on_checksum_mismatch():
+    repository = AsyncMock()
+    repository.get_document.return_value = DocumentSnapshot(
+        tenant_id="tenant-a",
+        doc_id="doc-1",
+        owner_id="owner-1",
+        filename="policy.pdf",
+        source_type=SourceType.PDF,
+        object_key="tenant-a/doc-1/policy.pdf",
+        checksum_sha256="a" * 64,
+        size_bytes=32,
+        status=IngestStatus.UPLOADED,
+        event_id=None,
+        visibility="private",
+        allowed_users=(),
+        allowed_groups=(),
+        classification="internal",
+        acl_revision=0,
+        doc_version_hash="a" * 64,
+    )
+    object_store = StubObjectStore()
+    object_store.info = ObjectInfo(size_bytes=32, checksum_sha256="b" * 64)
+    service = DocumentService(
+        object_store=object_store,
+        job_queue=AsyncMock(),
+        repository=repository,
+        bucket="rag-bucket",
+    )
+
+    with pytest.raises(ValueError, match="checksum"):
+        await service.complete_upload("doc-1", tenant=tenant())
+    repository.complete_upload.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_principal_group_sync_uses_durable_repository_and_returns_tenant_epoch():
+    repository = AsyncMock()
+    repository.set_principal_groups.return_value = 12
+    service = DocumentService(
+        object_store=StubObjectStore(),
+        job_queue=AsyncMock(),
+        repository=repository,
+        bucket="rag-bucket",
+    )
+
+    version = await service.set_principal_groups(
+        "tenant-a", "principal-1", ("finance", "ops")
+    )
+
+    assert version == 12
+    repository.set_principal_groups.assert_awaited_once_with(
+        tenant_id="tenant-a", principal_id="principal-1", groups=("finance", "ops")
+    )

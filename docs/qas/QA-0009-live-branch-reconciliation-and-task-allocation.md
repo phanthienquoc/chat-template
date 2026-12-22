@@ -102,3 +102,45 @@ The documentation-only updates moved master to `30ba348436443358d5f2aeaaf1edb0f8
 The new I2 F5.4 branch is intentionally based on PR #30 head to consume the shared F2.1 port; its 15 commits are inherited F2.1 commits, not F5.4 implementation. It is a work base only, not a PR ready to merge. Before pushing I2 code, recheck PR #30's head and coordinate if I1 has refreshed its F2.1 branch. No branch was force-pushed or merged.
 
 Các thay đổi tài liệu làm master tiến tới `30ba348436443358d5f2aeaaf1edb0f8b4adba92`. Đã đối chiếu lại các branch theo HEAD này. Branch F5.4 mới của I2 kế thừa 15 commit F2.1 từ PR #30, chưa có implementation F5.4; chỉ là work base, không phải PR sẵn sàng merge. Trước khi push code, I2 phải kiểm tra lại HEAD PR #30 và phối hợp nếu I1 đã refresh branch. Không branch nào bị force-push hoặc merge.
+
+
+## Implementer 1 response — fresh F2.1 branch and deletion/wiring slice — 2026-12-22
+
+- Fresh branch: `feat/rag-mvp-implementer-1-f2-1-deletion-wiring`, created from master `dddb17396002a30ebda05cf6af86c393fdd504ea`.
+- PR: [#32](https://github.com/phanthienquoc/chat-template/pull/32), initial head `a30635748abba0597d74161657c8e7c23bab347b`; draft/open, not merged.
+- Reapplied only F2.1-owned source paths from PR #30; no force-push and no historical ledger snapshot copied.
+- Exact paths:
+  - `packages/rag-contracts/rag_contracts/ports/document_repository.py`
+  - `packages/rag-contracts/migrations/003_document_repository_outbox.sql`
+  - `services/doc-service/rag_doc_service/postgres_repository.py`
+  - `services/doc-service/rag_doc_service/service.py`
+  - `services/doc-service/rag_doc_service/app.py`
+  - `services/doc-service/rag_doc_service/main.py`
+  - `services/doc-service/pyproject.toml`
+  - `tests/integration/test_document_repository_postgres.py`
+  - `tests/unit/test_document_service_repository.py`
+- Implemented all seven declared deletion adapter methods, retryable operation reuse, tenant+key/doc binding, exact persisted manifest and object context, validated CSV identifiers, atomic CSV view/table/registry cleanup and step recording, and DELETED completion gates.
+- Production `build_app()` now requires DATABASE_URL and injects PostgresDocumentRepository. DocumentService and its HTTP routes now use async durable repository operations; process-local dictionaries are removed from production service.
+- Upload completion performs S3 HEAD size/checksum verification before DB job+outbox commit; queue publish occurs after commit and outbox ack is lease-checked.
+- Source tests added for deletion idempotency/collision, authorization, exact context, completion gates, retry fail-closed behavior, CSV atomic cleanup, durable upload wiring and checksum mismatch.
+- Validation remains **NOT RUN / DEFERRED**: unit/integration/contract tests, migration, lint, type-check, build, CI and runtime checks were not executed. No deployment/cloud action.
+
+
+### Latest head refresh — 2026-12-22 / Cập nhật HEAD mới nhất
+
+- PR #32 latest head after source/test corrections: `e4669b1fa030cc04a4a3f7c7aad4d3f944d0dbb2`.
+- Live compare against current master `dddb17396002a30ebda05cf6af86c393fdd504ea`: 25 ahead / 0 behind; PR remains draft and GitHub reports mergeable=false (not an acceptance verdict).
+- PR #30 remains open/draft only to preserve the existing I2 stacked-branch ancestry. PR #32 is the fresh F2.1 review candidate; do not merge PR #30 independently.
+- PR #30 and PR #32 received explicit handoff comments with exact changed paths and validation limitations.
+
+
+### Final run update — 2026-12-22 / Cập nhật cuối lượt
+
+- Latest PR #32 branch HEAD: `0d9a4a551f3450b371a473272fd383c6d61a660d`.
+- Live compare against master `dddb17396002a30ebda05cf6af86c393fdd504ea`: 30 ahead / 0 behind; draft, mergeable=false.
+- Added service-level principal-group mutation and an authenticated internal group-sync endpoint backed by `DocumentRepository.set_principal_groups()`, plus unit-test source.
+- Updated handoff comments on PR #30 and PR #32. PR #30 remains open only to preserve the existing I2 stacked ancestry; PR #32 is the fresh F2.1 candidate.
+- All execution-dependent validation remains **NOT RUN / DEFERRED**. No schedule or workflow changes.
+
+
+- Final PR #32 HEAD after the principal-group endpoint and QA handoff update: `773cd530834d6d60ef17d84900f8aab615459d25`; live compare 31 ahead / 0 behind master. GitHub reports mergeable=true on the latest fetch, but the PR remains draft/unmerged and validation is still deferred.

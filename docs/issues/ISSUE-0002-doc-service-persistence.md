@@ -111,3 +111,19 @@ Latest master is `2e8ea05da31ddd689642454be1c4a23893aa5952`. PR #30 head `82ee29
 Implementer 1 must finish the seven deletion methods already declared by the shared port and wire `PostgresDocumentRepository` into production `build_app()/DocumentService`. No new repository abstraction or contract redesign is needed unless a concrete missing use case is evidenced. Keep in-memory state only as an explicit test fake. Add source tests for rollback, idempotency collision, authorization, RLS, deletion retry and dependency injection; do not execute them.
 
 Implementer 2 must not edit these doc-service repository/adapter paths. It may consume the PR #30 port from its isolated even-task branch. All runtime validation remains **NOT RUN / DEFERRED**.
+
+
+## Fresh F2.1 implementation branch — 2026-12-22 / Branch triển khai F2.1 mới
+
+PR [#32](https://github.com/phanthienquoc/chat-template/pull/32) is the fresh current-master-based implementation candidate. It re-applies the reviewed F2.1 shared port, migration, PostgreSQL adapter and integration coverage without carrying stale task-ledger snapshots from PR #30.
+
+**Implemented in this branch / Đã triển khai trên branch này**
+- All seven declared deletion repository methods, including tenant-local RLS, owner/admin authorization, tenant+idempotency-key/document binding, retry reuse, persisted exact chunk/object context, CSV generated-identifier validation, atomic CSV DDL + registry + progress, and legal completion gates.
+- Production `build_app()` requires DATABASE_URL and injects `PostgresDocumentRepository`.
+- `DocumentService` no longer owns process-local document, job, ACL or group dictionaries; it uses the async repository port for durable document creation, status, ACL, authorization and ingest-context reads.
+- S3 HEAD size/checksum verification remains outside PostgreSQL; ingest job+outbox commit precedes SQS publication and lease-checked outbox acknowledgement.
+
+**Still not accepted / Chưa nghiệm thu**
+- Runtime behavior, PostgreSQL migration execution, actual SQS delivery/retry and app startup are not verified because no runnable environment exists.
+- No test, lint, type-check, build, migration, CI or runtime command was executed. All validation is **NOT RUN / DEFERRED**.
+- Keep F2.1/F2.3 unchecked until code review and later environment-backed validation.
