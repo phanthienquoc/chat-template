@@ -80,7 +80,6 @@ def build_app() -> FastAPI:
                 auth_method=settings.oauth_client_auth_method,
                 safety_skew_seconds=settings.oauth_token_safety_skew_seconds,
             ),
-            scope_mapper=scope_mapper,
         )
         signer = IdentityAssertionSigner(
             IdentityAssertionConfig(
