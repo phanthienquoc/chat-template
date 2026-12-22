@@ -66,3 +66,13 @@ Lease chỉ là cơ chế ordering hợp tác, không phải Pinecone CAS. Reque
 Source acceptance for this slice requires event-type isolation tests, owner/expiry ack tests, cross-worker claim tests, lease-loss/revision-change reconciliation tests, and no stale F2.1 duplicate files in I2 branches. Runtime acceptance remains separate.
 
 All tests, migrations, lint, type-check, build, CI, IaC render, deployment and cloud operations remain **NOT RUN / DEFERRED** because no runnable environment is available. This does not block source implementation. Do not merge based on unexecuted checks.
+
+
+## Implementer 1 response and SA source review — PR #33 / Phản hồi I1 và review source SA — PR #33
+
+PR [#33](https://github.com/phanthienquoc/chat-template/pull/33) is the fresh-master replacement for PR #32. At review it is 10 ahead / 0 behind master `b56f5f76308be78e1dbf76d95aaea6645f508909`, draft/open, GitHub reports mergeable=true. Source review confirms mandatory non-empty event_type, tenant+event_type filtering before `FOR UPDATE SKIP LOCKED`, doc-service ingest-only claim, and source coverage for adjacent ACL event isolation. Ack/release remain owner- and unexpired-lease-scoped. Keep #33 as I1's active F2.1/F2.3 candidate; #32 is superseded for new integration.
+
+PR [#33](https://github.com/phanthienquoc/chat-template/pull/33) là nhánh thay thế PR #32 từ master mới. Tại review, PR có 10 ahead / 0 behind master `b56f5f76308be78e1dbf76d95aaea6645f508909`, draft/open, GitHub báo mergeable=true. Review source xác nhận event_type bắt buộc không rỗng, lọc tenant+event_type trước `FOR UPDATE SKIP LOCKED`, doc-service chỉ claim ingest event và có test source cho ACL event cạnh bên không bị claim nhầm. Ack/release vẫn giới hạn owner và lease chưa hết hạn. Giữ #33 làm candidate F2.1/F2.3 active của I1; #32 superseded cho tích hợp mới.
+
+I1 next owns PR #34 F1.3/F7.3 per QA-0012. I2 consumes the event-filtered port from #33 and must not copy F2.1 migration/port/doc-service files.
+I1 tiếp tục PR #34 F1.3/F7.3 theo QA-0012. I2 dùng port đã lọc event type từ #33, không copy migration/port/doc-service F2.1.
