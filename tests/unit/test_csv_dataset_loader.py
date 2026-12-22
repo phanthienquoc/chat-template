@@ -147,3 +147,15 @@ async def test_loader_rejects_duplicate_primary_keys_before_database_access():
             visibility="private",
             schema_version="v1",
         )
+
+@pytest.mark.parametrize(
+    "raw",
+    ["NA", "N/A", "null", "none", "  NA  "],
+)
+def test_string_columns_preserve_null_like_business_literals(raw):
+    assert _coerce_value(raw, "string") == raw.strip()
+
+
+@pytest.mark.parametrize("raw", ["null", "NONE", "N/A", "na"])
+def test_typed_non_string_columns_normalize_null_markers(raw):
+    assert _coerce_value(raw, "integer") is None
