@@ -78,3 +78,14 @@ No environment is currently available. Implement the worker/dispatcher interface
 PR #25 is still based on the superseded F2.1 port branch and compares 14 ahead / 39 behind current master `2e8ea05da31ddd689642454be1c4a23893aa5952`. It must not be merged or rebased wholesale. Implementer 2 should later reapply only the Pinecone metadata updater, ACL worker, F2.2 tests and ISSUE-0012 onto the stable shared-port integration base.
 
 F2.2 remains sequenced after durable F3.4 manifest and F2.1 outbox/lease integration. Preserve QA-0006: per-document distributed lease is a cooperative ordering guard, not Pinecone CAS; validate lease/revision before and after each batch, do not ack stale events, reconcile from latest authoritative ACL, and retain mandatory retrieval ACL post-check. No runtime environment is required to author worker/adapter/test source; validation is **NOT RUN / DEFERRED**.
+
+
+## Current F2.2 source gap — PR #25 / Khoảng trống source F2.2 hiện tại — PR #25
+
+PR #25's current processor still uses process-local `asyncio.Lock`; it does not acquire/validate/release the shared PostgreSQL per-document lease. This is not safe across replicas and does not satisfy QA-0006. I2 must reapply only F2.2-owned files onto a fresh branch and implement lease/fencing checks before and after each bounded vector batch. On lease loss or revision change, stop and do not acknowledge the stale event; reconcile from latest DB ACL. Lease is not Pinecone CAS and authoritative retrieval post-check remains mandatory.
+
+The shared outbox claim must be event-type scoped (QA-0011): F2.2 claims only `document.acl.sync.requested`. I1 owns the required port/adapter filter; I2 owns the consumer call and ACL worker. PR #25's stale F2.1 port/migration files must not be copied.
+
+Processor hiện tại của PR #25 vẫn chỉ dùng `asyncio.Lock` trong process; chưa acquire/validate/release PostgreSQL lease theo document. Cách này không an toàn liên replica và chưa đáp ứng QA-0006. I2 phải chỉ reapply file F2.2 lên branch mới, implement lease/fencing trước và sau từng vector batch. Khi mất lease hoặc revision đổi, dừng và không ack event cũ; reconcile từ ACL DB mới nhất. Lease không phải Pinecone CAS và authoritative retrieval post-check vẫn bắt buộc.
+
+Outbox claim phải lọc event type (QA-0011): F2.2 chỉ claim `document.acl.sync.requested`. I1 sở hữu filter port/adapter; I2 sở hữu call của consumer và ACL worker. Không copy port/migration F2.1 cũ từ PR #25.
