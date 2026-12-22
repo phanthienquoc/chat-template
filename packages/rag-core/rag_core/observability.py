@@ -231,8 +231,12 @@ def _service_name(app: Any) -> str:
     return os.getenv("OTEL_SERVICE_NAME", "rag-service")
 
 
-def _document_mutation(method: str, path: str) -> tuple[str, tuple[str, ...]] | None:
+def _document_mutation(
+    method: str, path: str, *, status_code: int
+) -> tuple[str, tuple[str, ...]] | None:
     parts = [part for part in path.split("/") if part]
+    if method == "POST" and path == "/v1/query" and status_code >= 400:
+        return "query.execute", ()
     if method == "POST" and parts == ["v1", "documents", "uploads"]:
         return "document.upload.create", ()
     if len(parts) == 4 and parts[:2] == ["v1", "documents"]:
@@ -259,6 +263,7 @@ def _emit_document_audit(
     spec = _document_mutation(
         str(scope.get("method", "")).upper(),
         str(scope.get("path", "")),
+        status_code=status_code,
     )
     if spec is None:
         return
