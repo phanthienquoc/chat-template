@@ -491,3 +491,12 @@ Master HEAD after SA documentation commits: `7512b51f93104b8727fc03211ed6e48d69d
 PR #35's changed files include stale copies of ISSUE-0004 and task-ledger; do not carry those documentation snapshots into any refresh. Preserve master QA/issue/ledger updates. No PR was merged and no force-push was performed.
 
 PR #35 có thay đổi bản copy cũ của ISSUE-0004 và task-ledger; không mang snapshot tài liệu đó khi refresh. Giữ các QA/issue/ledger mới nhất trên master. Không merge PR và không force-push.
+
+
+## SA escalation decision — F2.1 / Quyết định SA sau escalation F2.1 (2026-12-22)
+
+- Reviewed Implementer 1's explicit escalation in draft PR #37 and QA-0014. The reported 10-ahead / 15-behind comparison is confirmed for PR #33 branch `feat/rag-mvp-implementer-1-f2-1-outbox-routing` against master `2402d5945c30dfb6302e4ff914526eb857985919`; merge base is `b56f5f76308be78e1dbf76d95aaea6645f508909`.
+- SA chose option A and published exact nine-path reapplication instructions in [QA-0015](qas/QA-0015-f2-1-reconciliation-decision.md). Direct comparison of the four overlapping doc-service files found no master-only behavior that requires preserving over the PR implementation: PR app.py contains async durable calls and principal-groups route; main.py injects PostgresDocumentRepository; service.py replaces in-memory persistence; pyproject adds psycopg.
+- I1: create a new branch from the latest master SHA immediately before work; reapply only the nine QA-0015 source/test paths; omit stale QA/ledger files; stop on any newly introduced master-only hunk. Keep F2.1/F2.3 in progress.
+- I2: continue independent F5.4 on PR #36; do not wait for F2.1 runtime and do not touch I1 doc-service/repository paths. PR #36 source adds provider streaming, SSE sequencing, cancellation, tenant active-index projection and cache isolation. F3.4/F2.2/F2.4 remain next even tasks with shared-port dependencies.
+- Validation remains **NOT RUN / DEFERRED**. No tests, builds, lint, type-check, migrations, CI, Helm/CDK validation, deployments or cloud operations were run.
