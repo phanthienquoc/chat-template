@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 import pytest
 
 from rag_contracts.vector_record import VectorMetadata, VectorRecord
