@@ -78,3 +78,14 @@ This is contract/schema progress only. F2.1 remains IN PROGRESS until Implemente
 Implementer 2 must now target PR #27's exact `DocumentRepository` port; do not define a parallel repository. Keep F2.2 and F2.4 implementation isolated in their own paths. Validation remains NOT RUN / DEFERRED.
 
 PR #27 là candidate F2.1 hiện tại, đã có tiến triển contract/schema nhưng chưa có adapter PostgreSQL, transaction thực thi, production injection hoặc behavioral PostgreSQL coverage. F2.1 chưa hoàn thành. Implementer 2 phải dùng đúng shared port của PR #27; không tạo repository song song.
+
+
+## PR #29 PostgreSQL adapter progress — 2026-12-22 / Tiến độ PostgreSQL adapter PR #29 — 2026-12-22
+
+PR #29 (`feat/rag-mvp-implementer-1-f2-1-postgres-adapter`, HEAD `60b76790a6465253ec9a088ff15d6c6d6becc4c4`) is based on inspected master `bf873025c3e48fc4c6eb522914df6d2d689a3eb5`, 14 commits ahead / 0 behind, draft/open. It adds the first executable PostgreSQL adapter slice: atomic document/version/owner-ACL creation; tenant-scoped document/status/ingest-context reads; status CAS; tenant active-index get/set; full-key chunk-manifest read/write; transaction-local `app.tenant_id`; constrained `rag` DML grants; and PostgreSQL integration-test source.
+
+Đây là tiến độ implementation thực chất, vì vậy các nhận định cũ “chưa có adapter” chỉ còn đúng đối với **master**, chưa đúng với branch PR #29. Tuy nhiên PR chưa merge và production `DocumentService/build_app()` vẫn chưa được inject adapter.
+
+**Remaining / Còn thiếu:** `complete_upload` + job/outbox transaction; ACL mutation + `acl_revision` + tenant `acl_version` + outbox; `set_principal_groups/resolve_acl/can_access`; outbox claim/ack/release; distributed ACL lease; deletion lifecycle/context/CSV cleanup; production injection; behavioral PostgreSQL coverage. Migration có bảng `tenant_principal_groups` nhưng chưa đủ nếu port methods chưa có implementation.
+
+**Handoff:** Implementer 1 tiếp tục PR #29 theo [QA-0007](../qas/QA-0007-pr29-postgres-adapter-review.md). Implementer 2 chỉ consume shared port; không tạo repository khác. F2.1/F2.3 vẫn IN PROGRESS. Validation NOT RUN / DEFERRED; migration không được chạy trong lượt review này.
