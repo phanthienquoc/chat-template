@@ -152,7 +152,7 @@ def create_mcp_app(
         async with session_manager.run():
             yield
 
-    app = FastAPI(lifespan=lifespan)
+    app = FastAPI(title="RAG MCP Server", version="1.0.0", lifespan=lifespan)
     authenticated_mcp_app = BearerAuthMiddleware(
         mcp_asgi_app,
         verifier=verifier,
