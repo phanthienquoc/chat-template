@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import cast
 
-from typing import cast
-
 from fastapi import FastAPI
 from mcp.server.fastmcp import FastMCP
 
@@ -14,7 +12,6 @@ from rag_clients.auth.client_credentials import ClientCredentialsConfig, ClientC
 from rag_core.auth.identity_assertion import IdentityAssertionConfig, IdentityAssertionSigner
 from rag_core.auth.jwt_verifier import JwtVerifier
 from rag_mcp_server.app import ProtectedResourceConfig, create_mcp_app
-from rag_mcp_server.audit_backend import AuditedMcpBackend
 from rag_mcp_server.audit_backend import AuditedMcpBackend
 from rag_mcp_server.capabilities import McpBackend, McpCapabilities, UnavailableMcpBackend
 from rag_mcp_server.downstream_auth import McpDownstreamAuth
