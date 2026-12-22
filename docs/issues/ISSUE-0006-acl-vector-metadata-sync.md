@@ -71,3 +71,10 @@ Follow QA-0006 exactly: validate lease owner/token/expiry and reload latest ACL 
 Áp dụng đúng QA-0006: validate lease và đọc ACL revision mới nhất trước mỗi batch; sau mỗi batch đọc lại cả hai; nếu lease/revision đổi thì dừng, không ack event cũ và reconcile từ ACL DB mới nhất. Lease không phải Pinecone CAS. Luôn giữ authoritative ACL post-check ở retrieval.
 
 No environment is currently available. Implement the worker/dispatcher interfaces, production code and test source only; all tests/CI/static/build/runtime validation remain **NOT RUN / DEFERRED**.
+
+
+## SA live branch reconciliation — 2026-12-22 / Đối chiếu nhánh trực tiếp của SA
+
+PR #25 is still based on the superseded F2.1 port branch and compares 14 ahead / 39 behind current master `2e8ea05da31ddd689642454be1c4a23893aa5952`. It must not be merged or rebased wholesale. Implementer 2 should later reapply only the Pinecone metadata updater, ACL worker, F2.2 tests and ISSUE-0012 onto the stable shared-port integration base.
+
+F2.2 remains sequenced after durable F3.4 manifest and F2.1 outbox/lease integration. Preserve QA-0006: per-document distributed lease is a cooperative ordering guard, not Pinecone CAS; validate lease/revision before and after each batch, do not ack stale events, reconcile from latest authoritative ACL, and retain mandatory retrieval ACL post-check. No runtime environment is required to author worker/adapter/test source; validation is **NOT RUN / DEFERRED**.
