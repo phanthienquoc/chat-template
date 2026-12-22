@@ -152,3 +152,17 @@ def test_signer_rejects_missing_identity_or_empty_allowlisted_scopes():
     invalid = tenant().model_copy(update={"scopes": frozenset({"profile"})})
     with pytest.raises(ValueError):
         signer.sign(invalid)
+
+def test_signing_config_repr_never_exposes_private_key_material():
+    _, private_pem = key_pair()
+    config = IdentityAssertionConfig(
+        issuer="https://mcp.example",
+        audience="https://query.example",
+        actor_subject="mcp-server",
+        key_id="k1",
+        private_key_pem=private_pem,
+        allowed_user_scopes=frozenset({"rag:read"}),
+    )
+
+    assert private_pem not in repr(config)
+    assert "BEGIN PRIVATE KEY" not in repr(config)
