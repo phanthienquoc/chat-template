@@ -132,3 +132,8 @@ PR #35 vẫn là candidate auth F1.3/F7.3 của I1. PR #40 bổ sung audit F11.1
 A fresh branch from master preserves the F11.1 audited MCP backend wrapper while reapplying I1's provider-neutral Client Credentials and RS256 identity assertion wiring. Query-api uses the dual-credential tenant provider; after both credentials and the signed assertion are verified, it stores the verified TenantContext on request.state so F11.1 audit middleware can record the actor/tenant without accepting unsigned identity headers. The user bearer is never forwarded.
 
 The MCP package declares its direct rag-clients dependency and valid multiline TOML. Test source asserts the verified delegated TenantContext is attached to request.state. MCP still registers UnavailableMcpBackend; F7.3 remains IN PROGRESS until the backend consumes downstream_auth. F7.2 endpoint/DTO ownership remains with Implementer 2; no guessed routes were added. All tests/runtime checks NOT RUN / DEFERRED.
+
+
+## Cognito scope-format dependency — QA-0017 / Phụ thuộc định dạng scope Cognito — QA-0017
+
+QA-0017 records a provider-specific contract mismatch: QA-0012 and current F7.3 code use colon-form canonical scopes such as `rag:query`, while Cognito emits custom scopes as `resourceServerIdentifier/scopeName` (for example `rag/query`). SA must choose exact normalization or a revised canonical scope contract before Cognito-specific F7.3 acceptance. Generic Client Credentials and signed identity assertion source remain provider-neutral. No Cognito issuer/client/secret/API was provisioned; tests/runtime NOT RUN / DEFERRED.
