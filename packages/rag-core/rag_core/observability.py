@@ -260,13 +260,17 @@ class RequestContextMiddleware:
 
     def __init__(self, app: Any, *, tracer: Any | None = None) -> None:
         self.app = app
-        configure_telemetry(service_name=_service_name(app))
-        self.tracer = tracer or trace.get_tracer("rag-core.observability")
+        self.tracer = tracer
+        self._telemetry_configured = tracer is not None
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
+        if not self._telemetry_configured:
+            configure_telemetry(service_name=_service_name(scope.get("app", self.app)))
+            self.tracer = trace.get_tracer("rag-core.observability")
+            self._telemetry_configured = True
         headers = {key.lower(): value for key, value in scope.get("headers", [])}
         request_id = headers.get(b"x-request-id", b"").decode("ascii", errors="ignore")
         incoming_traceparent = headers.get(b"traceparent", b"").decode(
@@ -293,6 +297,8 @@ class RequestContextMiddleware:
 
         status_code = 500
         context_token = None
+        if self.tracer is None:
+            raise RuntimeError("OpenTelemetry tracer is not configured")
         with self.tracer.start_as_current_span(
             f"HTTP {method}",
             context=parent_context,
