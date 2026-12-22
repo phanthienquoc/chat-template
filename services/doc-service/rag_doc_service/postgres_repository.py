@@ -6,11 +6,11 @@ FORCE ROW LEVEL SECURITY remains effective on pooled or reused connections.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Sequence
 from typing import Any
 from uuid import uuid4
-import json
 
 from psycopg import AsyncConnection, AsyncTransaction
 from psycopg.rows import dict_row
@@ -403,6 +403,8 @@ class PostgresDocumentRepository:
                 raise KeyError("document version not found")
             if row["owner_id"] != tenant.subject and "rag:admin" not in tenant.scopes:
                 raise PermissionError("only the document owner or tenant admin can complete upload")
+            if s3_uri.rsplit("/", 1)[-1] != str(row["object_key"]).rsplit("/", 1)[-1]:
+                raise ValueError("S3 URI does not identify the registered object")
             if int(row["size_bytes"]) != expected_size_bytes:
                 raise ValueError("uploaded object size does not match the declared size")
             if str(row["doc_version_hash"]).lower() != expected_checksum_sha256.lower():
