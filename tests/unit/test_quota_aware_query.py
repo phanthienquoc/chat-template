@@ -2,7 +2,7 @@ import pytest
 from fastapi import HTTPException
 
 from rag_contracts.auth import TenantContext
-from rag_contracts.ports.interfaces import LlmResult
+from rag_contracts.ports.interfaces import LlmResult, LlmStreamDelta, LlmStreamFinal
 from rag_core.quotas import QuotaUsage, TenantQuotaManager
 from rag_core.retrieval.router import QueryIntent
 from rag_query_api.quota import QuotaAwareLlmProvider, QuotaAwareRagQueryService
@@ -39,6 +39,11 @@ class FakeLlm:
     ):
         return LlmResult(text="grounded answer", model="test")
 
+    async def stream(self, prompt, *, system_prompt=None, temperature=0.0, max_tokens=2048):
+        yield LlmStreamDelta(text="grounded ")
+        yield LlmStreamDelta(text="answer")
+        yield LlmStreamFinal(model="test", input_tokens=3, output_tokens=2)
+
 
 class FakeDelegate:
     def __init__(self, llm):
@@ -48,6 +53,14 @@ class FakeDelegate:
         self.analytical_handler = None
         self.cache = None
         self.cache_ttl_seconds = 0
+        self.tenant_config_store = None
+
+    async def stream_query(self, question, *, tenant, top_k=5, filters=None):
+        async for event in self.llm.stream(question, system_prompt="system", temperature=0, max_tokens=10):
+            if isinstance(event, LlmStreamDelta):
+                yield ("delta", {"text": event.text})
+            else:
+                yield ("done", {"model": event.model})
 
     async def query(self, question, *, tenant, top_k=5, filters=None):
         await self.llm.generate(
@@ -119,3 +132,21 @@ async def test_query_wrapper_returns_429_before_llm_when_tpm_is_exhausted():
         await service.query("question", tenant=tenant())
     assert error.value.status_code == 429
     assert error.value.headers["Retry-After"] == "60"
+
+
+@pytest.mark.asyncio
+async def test_stream_query_wrapper_counts_request_and_stream_tokens():
+    store = FakeQuotaStore()
+    manager = TenantQuotaManager(
+        store=store, rpm_limit=5, tpm_limit=1000, clock=lambda: 120.0
+    )
+    llm = QuotaAwareLlmProvider(delegate=FakeLlm(), quota_manager=manager)
+    service = QuotaAwareRagQueryService(
+        delegate=FakeDelegate(llm), quota_manager=manager
+    )
+
+    events = [event async for event in service.stream_query("question", tenant=tenant())]
+
+    assert [name for name, _ in events] == ["delta", "delta", "done"]
+    assert any(key.startswith("quota:rpm:") for key in store.counters)
+    assert any(key.startswith("quota:tpm:") for key in store.counters)
