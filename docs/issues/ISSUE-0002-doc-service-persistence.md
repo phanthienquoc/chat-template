@@ -178,3 +178,15 @@ Code commit: `e2ece0ad57060b88fced551307067de9d06ca4f2`.
 Test-source commit: `116558b45165487fd94c1d028c5939281b484e53`.
 
 Validation remains NOT RUN / DEFERRED. No migration, database, test, build, CI, deployment or cloud operation was executed.
+
+
+## QA-0016 follow-up — retry-state consistency / Bổ sung QA-0016 — tính nhất quán trạng thái retry
+
+A second deletion-state gap was found in `fail_deletion()`: it could mark the operation RETRYABLE without locking and confirming that the associated document remained DELETING. The method now locks both operation and document rows, verifies the document state, and updates only a DELETING operation in the same transaction. A mismatch raises and leaves the operation unchanged.
+
+Added PostgreSQL integration test source `test_fail_deletion_rejects_document_status_drift_without_mutating_operation`.
+
+Code commit: `324d8ae30692e5771a0d9ad0bfed70ae01314a18`.
+Test-source commit: `14454135c4a8d25075d8da5110b56bc6930e8b3d`.
+
+Validation remains NOT RUN / DEFERRED.
