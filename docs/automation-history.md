@@ -15,6 +15,7 @@ Logging starts with the first scheduled run after 2026-12-23 06:01 +07:00. Earli
 | Run ID | Started (ICT, UTC+07:00) | Finished (ICT, UTC+07:00) | Status | Summary / handoff |
 |---|---|---|---|---|
 | — | — | — | Awaiting first logged run | — |
+| a361356f-c7f8-832b-b72c-3fa545752330 | 2026-12-23T06:49:41+07:00 | 2026-12-23T06:51:29+07:00 | completed | I1: fixed QA-0025 immutable `put_chunk_manifest` replay on PR #71 (source commit `3bff7f214167c8e20c8f470a70f757377918960f`) and added integration regression source (commit `2204d9394c9166393ef3ba66257ace4c77031e9a`). Reviewed QA-0027 helper/Cognito scope boundary on PR #73; left scoped SA review handoff. PR #71 still needs SA decision for QA-0030 all-version/all-index deletion context and safe reconciliation (3 ahead / 5 behind master). Tests/build/lint/type/CI/migrations/runtime NOT RUN / DEFERRED. |
 
 ## RAG Implementer 2
 
