@@ -32,3 +32,10 @@ The approved plan §2.2 defines task 5.4 as SSE `/v1/query` plus cache key `prin
 Plan §2.2 quy định task 5.4 là SSE `/v1/query` và cache key gồm `principal_hash`, `acl_version`, `active_index`; task 5.4 là task chẵn, thuộc **Implementer 2**, không phải Implementer 1. Implementer 1 chỉ sở hữu repository F2.1 để lưu/đọc active_index theo tenant (đã có trên PR #30). Implementer 2 sở hữu query-side resolution, cache key và consistency với index version khi ingestion.
 
 No environment is available. Continue source/interface and test-source implementation only; do not execute validation or runtime commands. See [QA-0008](../qas/QA-0008-code-only-implementation-coordination.md).
+
+
+## SA task allocation — F5.4 query-side owner / Phân công SA — owner phía query F5.4
+
+Implementer 1 owns only F2.1 repository persistence/read of tenant `active_index`. Implementer 2 owns query-side resolution, SSE and cache integration under F5.4. I2's next isolated branch is `feat/rag-mvp-even-f5-4-query-sse`, created from PR #30 head `82ee291435566d50e9242fcddcc59d246ce462e9` so it can consume the shared repository port without touching I1's doc-service files.
+
+Acceptance: resolve active index per tenant/request (no process-global pointer); include principal_hash, tenant acl_version and active_index in cache identity; invalidate naturally when any component changes; preserve authoritative ACL post-check. Tests are authored only; validation **NOT RUN / DEFERRED**.
