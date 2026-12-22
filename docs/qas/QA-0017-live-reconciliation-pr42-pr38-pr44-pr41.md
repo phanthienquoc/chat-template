@@ -90,3 +90,12 @@ No file/task overlap: I1 owns document repository/migration/doc-service, auth pr
 All unit/contract/integration tests, lint, type-check, build, migrations, GitHub Actions/CI, Helm/CDK validation, deployment and cloud operations remain **NOT RUN / DEFERRED** because no runnable environment is available and the user explicitly prohibits these operations. No PR was merged, no force-push was performed, no workflow or schedule was changed.
 
 Mọi kiểm tra và thao tác phụ thuộc môi trường đều **NOT RUN / DEFERRED**. Không merge PR, không force-push, không thay đổi workflow hoặc lịch automation.
+
+
+## Focused source spot-check — PR #42 / Kiểm tra source trọng điểm — PR #42
+
+Directly fetched the PR #42 shared port and PostgreSQL adapter. The current protocol declares **28 public async methods** (not 27 as stated in the PR description), and the adapter exposes matching method names: no missing or extra public method names were found by source inventory. `get_ingest_context()` delegates to `get_document()` and `get_active_index()`; `get_status()` delegates to `get_document()`, so these two composed methods inherit tenant-scoped transactions from their callees. The remaining adapter methods open the transaction-local tenant helper directly. This is a name/signature inventory only, not proof of semantic correctness or runtime behavior.
+
+Đã fetch trực tiếp shared port và adapter PR #42. Port hiện khai báo **28 public async methods** (không phải 27 như mô tả PR); adapter có đủ tên method tương ứng. Hai method `get_ingest_context()` và `get_status()` gọi các method đọc đã có transaction tenant-scoped; các method còn lại gọi helper transaction tenant-local. Đây chỉ là kiểm kê method/source, không chứng minh behavior hoặc runtime.
+
+**Required PR description correction / Yêu cầu sửa mô tả PR:** update the count from 27 to 28, or explain explicitly if one method is intentionally excluded from the claimed count. Keep this correction source-only; no validation command is needed.
