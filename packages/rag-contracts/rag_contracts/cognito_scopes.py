@@ -29,7 +29,7 @@ class CognitoScopeMapper:
         if (
             not isinstance(identifier, str)
             or not 1 <= len(identifier) <= 256
-            or re.fullmatch(r"[\\x21\\x23-\\x5B\\x5D-\\x7E]+", identifier) is None
+            or re.fullmatch(r"[\x21\x23-\x5B\x5D-\x7E]+", identifier) is None
             or identifier.casefold() == "aws.cognito"
             or identifier.casefold().startswith("aws.cognito/")
         ):
