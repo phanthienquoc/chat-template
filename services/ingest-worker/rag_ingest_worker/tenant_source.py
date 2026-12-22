@@ -12,7 +12,11 @@ class ConfiguredTenantIdSource:
     """Expose only operator-configured tenant IDs; never discover IDs from events."""
 
     def __init__(self, tenant_ids: Sequence[str]) -> None:
-        if tenant_ids is None or isinstance(tenant_ids, (str, bytes)) or not isinstance(tenant_ids, Sequence):
+        if (
+            tenant_ids is None
+            or isinstance(tenant_ids, (str, bytes))
+            or not isinstance(tenant_ids, Sequence)
+        ):
             raise ValueError("ACL_SYNC_TENANT_IDS must be a sequence of tenant IDs")
         normalized: list[str] = []
         seen: set[str] = set()
