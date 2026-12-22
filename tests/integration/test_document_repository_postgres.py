@@ -741,3 +741,64 @@ async def test_force_rls_hides_rows_and_blocks_updates_without_tenant_context():
     stored = await repository.get_document(tenant_id, doc_id)
     assert stored is not None
     assert stored.filename == "source.pdf"
+
+
+@pytest.mark.asyncio
+async def test_complete_deletion_rolls_back_operation_when_document_is_not_deleting():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "8" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id,
+            doc_id=doc_id,
+            owner_id="owner-1",
+            filename="source.pdf",
+            source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/source.pdf",
+            checksum_sha256=checksum,
+            size_bytes=64,
+        )
+    )
+    await repository.transition_status(
+        tenant_id=tenant_id,
+        doc_id=doc_id,
+        expected=(IngestStatus.UPLOADED,),
+        target=IngestStatus.INDEXED,
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("chunk-a",))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id),
+        doc_id=doc_id,
+        idempotency_key="delete-state-conflict",
+    )
+    await repository.record_deletion_step(
+        tenant_id=tenant_id, operation_id=operation.operation_id, step="vectors"
+    )
+    await repository.record_deletion_step(
+        tenant_id=tenant_id, operation_id=operation.operation_id, step="object"
+    )
+
+    # Simulate a concurrent or out-of-band status transition before finalization.
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", (tenant_id,)
+            )
+            await connection.execute(
+                "UPDATE documents SET status = 'UPLOADED' WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+
+    with pytest.raises(ValueError, match="document must remain DELETING"):
+        await repository.complete_deletion(
+            tenant_id=tenant_id, operation_id=operation.operation_id
+        )
+
+    progress = await repository.get_deletion_progress(
+        tenant_id=tenant_id, doc_id=doc_id, idempotency_key="delete-state-conflict"
+    )
+    assert progress is not None
+    assert progress.state == "DELETING"
+    assert await repository.get_status(tenant_id, doc_id) is IngestStatus.UPLOADED
