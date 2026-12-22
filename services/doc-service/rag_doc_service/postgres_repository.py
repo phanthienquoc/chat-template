@@ -1069,8 +1069,14 @@ class PostgresDocumentRepository:
             dataset = await dataset_cursor.fetchone()
             dataset_id = str(dataset["dataset_id"]) if dataset else None
             view_name = str(dataset["table_name"]) if dataset else None
-            if str(row["source_type"]) == SourceType.CSV.value and dataset is None:
-                raise ValueError("persisted CSV dataset registry is required before deletion")
+            if str(row["source_type"]) == SourceType.CSV.value:
+                if dataset is None:
+                    raise ValueError("persisted CSV dataset registry is required before deletion")
+                expected_digest = hashlib.sha256(
+                    f"{tenant_id}\\0{dataset_id}".encode("utf-8")
+                ).hexdigest()[:24]
+                if view_name != f"csv_dataset_{expected_digest}":
+                    raise ValueError("CSV registry contains unexpected generated table identity")
             result = DeletionContext(
                 tenant_id=tenant_id,
                 doc_id=str(row["doc_id"]),
@@ -1095,10 +1101,12 @@ class PostgresDocumentRepository:
         try:
             op_cursor = await connection.execute(
                 """
-                SELECT operation_id, tenant_id, doc_id, idempotency_key, state,
-                       vectors_deleted, csv_dataset_deleted, object_deleted, last_error
-                FROM document_deletion_operations
-                WHERE tenant_id = %s AND operation_id = %s FOR UPDATE
+                SELECT o.operation_id, o.tenant_id, o.doc_id, o.idempotency_key, o.state,
+                       o.vectors_deleted, o.csv_dataset_deleted, o.object_deleted, o.last_error,
+                       d.source_type
+                FROM document_deletion_operations o
+                JOIN documents d ON d.tenant_id = o.tenant_id AND d.doc_id = o.doc_id
+                WHERE o.tenant_id = %s AND o.operation_id = %s FOR UPDATE OF o
                 """,
                 (tenant_id, operation_id),
             )
@@ -1118,6 +1126,8 @@ class PostgresDocumentRepository:
                 (tenant_id, operation["doc_id"]),
             )
             registry = await registry_cursor.fetchone()
+            if operation["source_type"] == SourceType.CSV.value and registry is None:
+                raise ValueError("CSV dataset registry is required for atomic deletion")
             if registry is not None:
                 dataset_id = str(registry["dataset_id"])
                 expected_digest = hashlib.sha256(
