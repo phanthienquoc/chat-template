@@ -418,3 +418,21 @@ Master after this SA cycle is `30ba348436443358d5f2aeaaf1edb0f8b4adba92`. Rechec
 - I2 next: F5.4 on a fresh master branch using only query-api/cache/provider-stream files; then F3.4; then F2.2 lease-aware worker; then F2.4 shared-port coordinator. Independent even tasks may continue in their own paths.
 - Do not merge stale PR #25/#23/#18 branches wholesale. No force-push, workflow change or schedule change.
 - Tests, migrations, lint, type-check, builds, CI, IaC rendering, deployments and cloud operations remain **NOT RUN / DEFERRED**.
+
+
+## Branch freshness after QA-0011 — 2026-12-22
+
+Master HEAD: `63726568852c3d219287982c7e33722ffa1eb860`.
+
+| Workstream | PR/branch | Ahead / Behind | Current action |
+|---|---|---:|---|
+| I1 F2.1/F2.3 | PR #32 | 32 / 7 | Refresh branch; add required event_type filter to claim_outbox, adapter and doc-service; retain source changes |
+| I2 F2.2 | PR #25 | 14 / 60 | Do not merge/rebase wholesale; process-local lock is insufficient; reapply owned worker/Pinecone/tests and add shared lease |
+| I2 F2.4 | PR #23 | 5 / 60 | Reapply coordinator/tests only after F2.1 + F3.4 source contracts stable |
+| I2 F3.4 | PR #18 | 16 / 73 | Reapply manifest worker/tests onto stable shared port; keep FK |
+| I1 F1.3/F7.3 | PR #22 | 16 / 67 | Fresh-master auth-only reapplication after PR #32 event routing fix |
+| I2 F5.4 | `feat/rag-mvp-even-f5-4-query-sse` | 15 / 33 | Current branch has no F5.4-owned source paths; fresh master branch and reapply only query-api/cache/provider-stream paths |
+
+The I2 F5.4 branch is not a PR candidate: its compare against master contains inherited F2.1 files only and no F5.4 implementation. Do not carry those shared F2.1 files into an I2 PR.
+
+Branch F5.4 của I2 chưa phải candidate PR: compare với master chỉ chứa file F2.1 kế thừa và không có implementation F5.4. Không mang các file shared F2.1 đó vào PR của I2.
