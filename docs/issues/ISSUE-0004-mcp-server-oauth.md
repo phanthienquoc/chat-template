@@ -125,3 +125,10 @@ See [QA-0013](../qas/QA-0013-f7-3-mcp-backend-source-boundary.md). F7.3 remains 
 PR #35 remains the I1 F1.3/F7.3 authentication candidate. PR #40 adds I1 F11.1 audit integration and both change services/mcp-server/rag_mcp_server/main.py. When integrating, preserve the signed identity assertion/downstream auth wiring from #35 and audit wrapper from #40. Compare both against current master; do not take either branch's full file as an overwrite. F7.3 remains IN PROGRESS while the concrete backend consumes the downstream auth client; F7.2 capability/backend ownership remains with I2 and must not duplicate token provider or auth files.
 
 PR #35 vẫn là candidate auth F1.3/F7.3 của I1. PR #40 bổ sung audit F11.1 và cả hai cùng sửa main.py MCP. Khi tích hợp phải giữ signed identity assertion/downstream auth từ #35 và audit wrapper từ #40. So sánh cả hai với master; không lấy nguyên file từ một branch. F7.3 vẫn IN PROGRESS cho tới khi concrete backend dùng downstream auth client; F7.2 thuộc I2 và không được tạo token provider/auth files thứ hai.
+
+
+## QA-0012 + QA-0016 auth/audit integration candidate — fresh-master branch / Candidate tích hợp auth/audit QA-0012 + QA-0016 — branch fresh-master
+
+A fresh branch from master preserves the F11.1 audited MCP backend wrapper while reapplying I1's provider-neutral Client Credentials and RS256 identity assertion wiring. Query-api uses the dual-credential tenant provider; after both credentials and the signed assertion are verified, it stores the verified TenantContext on request.state so F11.1 audit middleware can record the actor/tenant without accepting unsigned identity headers. The user bearer is never forwarded.
+
+The MCP package declares its direct rag-clients dependency and valid multiline TOML. Test source asserts the verified delegated TenantContext is attached to request.state. MCP still registers UnavailableMcpBackend; F7.3 remains IN PROGRESS until the backend consumes downstream_auth. F7.2 endpoint/DTO ownership remains with Implementer 2; no guessed routes were added. All tests/runtime checks NOT RUN / DEFERRED.

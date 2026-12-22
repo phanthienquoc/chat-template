@@ -42,3 +42,10 @@ PR #40 là candidate F11.1 hiện tại của I1, dựa trên master đã kiểm
 Integration warning: PR #40 and PR #35 both change services/mcp-server/rag_mcp_server/main.py. I1 must preserve both PR #40 audit wrapper and PR #35 auth/downstream wiring by reconciling the two diffs against master; do not replace the file wholesale from either branch. Keep Botocore instrumentation disabled pending privacy review. Deletion audit remains dependent on F2.1/F2.3. OTLP endpoint/credentials and cross-service runtime continuity are deployment/runtime acceptance items, not blockers to source work.
 
 Cảnh báo tích hợp: PR #40 và PR #35 cùng sửa main.py của MCP server. I1 phải giữ cả audit wrapper và auth/downstream wiring bằng cách đối chiếu hai diff với master; không thay nguyên file từ một branch. Botocore tiếp tục tắt chờ privacy review. Deletion audit phụ thuộc F2.1/F2.3. OTLP endpoint/credential và trace continuity runtime là acceptance dependency khi có môi trường.
+
+
+## F7.3 + F11.1 same-file integration — fresh-master candidate / Tích hợp auth F7.3 + audit F11.1 — candidate fresh-master
+
+The integrated MCP entrypoint retains the F11.1 AuditedMcpBackend wrapper and composes it with the F7.3 Client Credentials token provider, RS256 identity assertion signer and downstream-auth app state. Query-api's dual-credential dependency writes the successfully verified TenantContext to request.state, preserving the audit middleware's verified actor/tenant context. No user token, prompt, content, secret or raw SQL is added to audit payloads.
+
+Botocore instrumentation remains disabled pending privacy review. Deletion audit still depends on durable deletion integration. Tests and trace continuity remain NOT RUN / DEFERRED.
