@@ -865,11 +865,14 @@ class PostgresDocumentRepository:
     ) -> bool:
         connection, transaction = await self._tenant_connection(tenant_id)
         try:
+            # Keep the row as the monotonic fencing-token counter. Deleting it
+            # would let a later INSERT restart at token 1 and revive stale owners.
             cursor = await connection.execute(
                 """
-                DELETE FROM document_acl_sync_leases
-                WHERE tenant_id = %s AND doc_id = %s AND owner_id = %s
-                  AND fencing_token = %s
+                UPDATE document_acl_sync_leases
+                   SET lease_until = now(), updated_at = now()
+                 WHERE tenant_id = %s AND doc_id = %s AND owner_id = %s
+                   AND fencing_token = %s AND lease_until > now()
                 """,
                 (tenant_id, doc_id, owner_id, fencing_token),
             )
