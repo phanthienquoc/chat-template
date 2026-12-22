@@ -4,6 +4,7 @@ import time
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from rag_contracts.auth import TenantContext
@@ -45,9 +46,9 @@ class ReplayStore:
 def key_pair():
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     private_pem = private.private_bytes(
-        encoding=__import__("cryptography").hazmat.primitives.serialization.Encoding.PEM,
-        format=__import__("cryptography").hazmat.primitives.serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=__import__("cryptography").hazmat.primitives.serialization.NoEncryption(),
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
     ).decode()
     return private, private_pem
 
