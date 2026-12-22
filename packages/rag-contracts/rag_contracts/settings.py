@@ -56,18 +56,9 @@ class Settings(BaseSettings):
     service_token_safety_skew_seconds: int = Field(default=30, ge=0, le=300)
     query_api_audience: str | None = None
     query_api_resource_url: str | None = None
-    oauth_token_endpoint: str | None = None
-    oauth_client_id: str | None = None
-    oauth_client_secret: SecretStr | None = None
-    oauth_client_auth_method: Literal[
-        "client_secret_basic", "client_secret_post"
-    ] = "client_secret_basic"
-    oauth_client_scopes: tuple[str, ...] = ("rag:query",)
     oauth_scope_provider: Literal["generic", "cognito"] = "generic"
     cognito_resource_server_identifier: str | None = None
     cognito_scope_mappings: tuple[str, ...] = ()
-    oauth_token_safety_skew_seconds: int = Field(default=30, ge=0, le=300)
-    query_api_service_client_id: str | None = None
     identity_assertion_issuer: str | None = None
     identity_assertion_jwks_url: str | None = None
     identity_assertion_actor: str | None = None
