@@ -500,3 +500,17 @@ PR #35 có thay đổi bản copy cũ của ISSUE-0004 và task-ledger; không m
 - I1: create a new branch from the latest master SHA immediately before work; reapply only the nine QA-0015 source/test paths; omit stale QA/ledger files; stop on any newly introduced master-only hunk. Keep F2.1/F2.3 in progress.
 - I2: continue independent F5.4 on PR #36; do not wait for F2.1 runtime and do not touch I1 doc-service/repository paths. PR #36 source adds provider streaming, SSE sequencing, cancellation, tenant active-index projection and cache isolation. F3.4/F2.2/F2.4 remain next even tasks with shared-port dependencies.
 - Validation remains **NOT RUN / DEFERRED**. No tests, builds, lint, type-check, migrations, CI, Helm/CDK validation, deployments or cloud operations were run.
+
+
+## SA live reconciliation — fresh-master PR candidates #39, #38 and #40 (2026-12-22)
+
+Master base inspected: 8e300fcc64d2354d85df608967000d36aec80d86. Branch comparisons show PR #39 (F2.1/F2.3) 9 ahead / 0 behind, PR #38 (F5.4) 17 ahead / 0 behind, and PR #40 (F11.1) 37 ahead / 0 behind at comparison time. These are source candidates only; all remain draft/unmerged and validation remains NOT RUN / DEFERRED.
+
+- I1 F2.1/F2.3: PR #39 replaces PR #33 as fresh-master integration candidate and matches all nine QA-0015 paths. Continue full port/adapter/service call-site review and source tests for RLS, rollback, idempotency, outbox event filtering, deletion retries and production injection. Do not merge PR #33.
+- I2 F5.4: PR #38 is the fresh-master candidate. Review typed provider stream terminal/error semantics, cancellation cleanup, SSE done-on-success, lazy quota accounting and tenant/principal/ACL/index cache identity. Keep generate() compatibility and read-only active-index projection.
+- I1 F11.1: PR #40 adds OTel SDK/exporter and broad audit coverage. It overlaps PR #35 at services/mcp-server/rag_mcp_server/main.py. I1 must reconcile both diffs against master and preserve both auth wiring and audit wrapper; no whole-file overwrite. Botocore instrumentation remains disabled pending privacy review. Deletion audit depends on F2.1/F2.3.
+- I1 odd queue: PR #39, PR #35, PR #40 (same-file integration owned by I1), then F5.3 and independent F9.
+- I2 even queue: PR #38, then F3.4 manifest, F2.2 ACL worker and F2.4 deletion coordinator against the shared F2.1 port; F7.2 remains isolated from I1 auth files.
+- QA-0016 is the current bilingual source-level coordination record. Earlier ledger snapshots naming PR #32/#33/#36 as active are superseded by #39/#38 for fresh-master work.
+
+Không có môi trường chạy. Không chạy tests, build, lint, type-check, migration, CI, Helm/CDK validation, deployment hoặc cloud operations. Không thay đổi lịch automation/workflow; không force-push hoặc merge.
