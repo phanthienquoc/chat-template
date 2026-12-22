@@ -452,19 +452,49 @@ class PostgresDocumentRepository:
                 if prior_version is None and prior_index is None:
                     # Backfill a legacy job only after its exact idempotency key
                     # (including checksum and index version) has matched above.
-                    await connection.execute(
+                    job_identity_cursor = await connection.execute(
                         """
                         UPDATE ingest_jobs
                         SET doc_version_hash = %s, index_version = %s
                         WHERE event_id = %s
+                          AND tenant_id = %s AND doc_id = %s
                           AND doc_version_hash IS NULL AND index_version IS NULL
+                        RETURNING event_id
                         """,
                         (
                             expected_checksum_sha256.lower(),
                             index_version,
                             prior["event_id"],
+                            tenant_id,
+                            doc_id,
                         ),
                     )
+                    if await job_identity_cursor.fetchone() is None:
+                        raise RuntimeError("legacy ingest job identity changed during replay")
+
+                    # The dispatcher publishes the durable outbox payload, not this
+                    # method's return value. Keep both representations in sync so a
+                    # legacy replay cannot enqueue a job without immutable routing identity.
+                    outbox_identity_cursor = await connection.execute(
+                        """
+                        UPDATE document_outbox
+                        SET payload = payload || jsonb_build_object(
+                            'doc_version_hash', %s,
+                            'index_version', %s
+                        )
+                        WHERE tenant_id = %s AND event_id = %s
+                          AND event_type = 'document.ingest.requested'
+                        RETURNING event_id
+                        """,
+                        (
+                            expected_checksum_sha256.lower(),
+                            index_version,
+                            tenant_id,
+                            prior["event_id"],
+                        ),
+                    )
+                    if await outbox_identity_cursor.fetchone() is None:
+                        raise RuntimeError("legacy ingest job is missing its durable outbox event")
                 elif (
                     str(prior_version or "") != expected_checksum_sha256.lower()
                     or str(prior_index or "") != index_version
