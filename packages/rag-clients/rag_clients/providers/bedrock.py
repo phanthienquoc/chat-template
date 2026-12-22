@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any, Sequence
+from typing import Any, AsyncIterator, Sequence
 
 from botocore.exceptions import BotoCoreError, ClientError
 
@@ -14,7 +14,9 @@ from rag_contracts.ports.errors import (
     ProviderRateLimited,
     ProviderUnavailable,
 )
-from rag_contracts.ports.interfaces import Embedding, LlmResult, RankedDocument
+from rag_contracts.ports.interfaces import (
+    Embedding, LlmResult, LlmStreamDelta, LlmStreamFinal, RankedDocument,
+)
 
 
 def _map_bedrock_error(error: Exception) -> Exception:
@@ -67,6 +69,55 @@ class BedrockLlmProvider:
             model=self.model,
             input_tokens=int(usage.get("inputTokens", 0)),
             output_tokens=int(usage.get("outputTokens", 0)),
+        )
+
+
+    async def stream(
+        self,
+        prompt: str,
+        *,
+        system_prompt: str | None = None,
+        temperature: float = 0.0,
+        max_tokens: int = 2048,
+    ) -> AsyncIterator[LlmStreamDelta | LlmStreamFinal]:
+        arguments: dict[str, Any] = {
+            "modelId": self.model,
+            "messages": [{"role": "user", "content": [{"text": prompt}]}],
+            "inferenceConfig": {"temperature": temperature, "maxTokens": max_tokens},
+        }
+        if system_prompt:
+            arguments["system"] = [{"text": system_prompt}]
+        try:
+            response = await asyncio.to_thread(self.client.converse_stream, **arguments)
+            stream = response["stream"]
+            iterator = iter(stream)
+            sentinel = object()
+            input_tokens = output_tokens = 0
+            while True:
+                event = await asyncio.to_thread(next, iterator, sentinel)
+                if event is sentinel:
+                    break
+                delta = (
+                    event.get("contentBlockDelta", {})
+                    .get("delta", {})
+                    .get("text")
+                )
+                if isinstance(delta, str) and delta:
+                    yield LlmStreamDelta(text=delta)
+                metadata = event.get("metadata", {}).get("usage", {})
+                if metadata:
+                    input_tokens = int(metadata.get("inputTokens", input_tokens))
+                    output_tokens = int(metadata.get("outputTokens", output_tokens))
+        except (ClientError, BotoCoreError) as exc:
+            raise _map_bedrock_error(exc) from exc
+        finally:
+            close = getattr(locals().get("stream"), "close", None)
+            if callable(close):
+                await asyncio.to_thread(close)
+        yield LlmStreamFinal(
+            model=self.model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
         )
 
 
