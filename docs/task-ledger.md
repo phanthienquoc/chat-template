@@ -551,3 +551,16 @@ After the SA commits on master (latest commit `e1fe862ee6e48d3fdbffdcf3ecf296199
 | #41 | I1 F9.1 | 12 / 7 | Reapply network source only if branch freshness is required; keep EKS gated. |
 
 The behind commits are SA documentation commits after the shared base, not a source-conflict diagnosis. Implementers must inspect latest master before any reapplication and stop on any new source hunk they cannot reconcile. No force-push or whole-file overwrite.
+
+
+## Implementer 1 F9.2 source progress — 2026-12-22 / Tiến độ source F9.2 của Implementer 1 — 2026-12-22
+
+Fresh-master branch `feat/rag-mvp-implementer-1-f9-2-data-stack` starts at master `50ac0cf7323244612daddb29f892f177d4e8aa58`. It reapplies the isolated F9.1 network foundation and adds the F9.2 data stack source:
+- Private single-AZ PostgreSQL db.t4g.small with encrypted storage, generated credentials in Secrets Manager, no public access and deletion protection.
+- PostgreSQL ingress restricted to a dedicated application security group exported for later approved workload attachment.
+- Separate versioned, encrypted, public-access-blocked raw and processed S3 buckets.
+- SQS ingest queue with SQS-managed encryption and DLQ redrive.
+- Immutable, AES-256 encrypted ECR repository with scan-on-push.
+- CDK assertion-test source for network, database, security-group ingress, buckets, queue/DLQ and ECR.
+
+Cognito user-pool app client/resource-server scope configuration is deliberately excluded pending unresolved QA-0017/task 0.3 provider verification. EKS remains excluded pending task 0.5; observability remains a separate F9.6 slice. F9.2 source tests and synth are NOT RUN / DEFERRED. No cloud resources, bootstrap, deployment or production changes.
