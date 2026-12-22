@@ -757,3 +757,35 @@ This section supersedes earlier task snapshots above. Current master was inspect
 - Source acceptance is not runtime acceptance. PRs remain Draft until review and explicit merge authorization.
 - No unit/integration tests, lint, type-check, builds, CI, migrations, CDK/Helm validation, deployment, cloud operation or runtime validation were run. All remain **NOT RUN / DEFERRED**.
 - No workflow or automation schedule changes; no force-push, merge or overwrite of concurrent work.
+
+
+## SA live reconciliation — 2026-12-23 03:10 +07
+
+This checkpoint supersedes the 01:09 snapshot where refs/ownership have changed. Latest master inspected: `9ece3beca300fafc9ece4960657c47f57ae15927`. All ownership remains workload/dependency based; no odd/even task rule.
+
+### Verified live PR state
+
+| PR | Current head / base | Status | SA finding |
+|---|---|---|---|
+| #55 shared storage | `754ae7a0c2801d11f9e2cc39c9cc6cdb4fa09401` / master `7f4941c` | Draft, 38 commits, 20 files, mergeable=true | Contains typed `acl_sync_tenant_ids` and QA-0028 role/grant audit. Still 32 commits behind current master; source-only refresh required. |
+| #63 F3.4 | branch `feat/rag-mvp-f3-4-worker-current-storage-refresh` / #55 old head | Draft, 7 files | Wait for refreshed #55; reapply only seven worker-owned paths. |
+| #64 F2.2 | branch `feat/rag-mvp-f2-2-acl-sync-tenant-allowlist-refresh` / #63 old head | Draft, 8 files, 13 commits | Settings dependency is source-resolved; refresh after #63. Preserve logger fix and ACL lifecycle. |
+| #66 F5.4 | `6302359c21a99d9cf47062c426ce9a47e77a869a` / master `9ece3be` | Draft, 17 files, mergeable=true | Fresh-master candidate supersedes stale #59 for current review. Source review pending; no runtime acceptance. |
+| #52 auth/OTel | branch `feat/rag-mvp-implementer-1-auth-observability-refresh-20261222` / old master | Draft, 32 files, mergeable=false | Still contains I2-owned worker.py and test_ingest_worker.py; QA-0027 not yet implemented in source. |
+| #53 infra | branch `feat/rag-mvp-implementer-1-infra-refresh-20261222` / old master | Draft, 12 files, mergeable=false | QA-0028 source alignment is present; still needs infra-only fresh-master refresh. |
+
+### Rebalanced assignments and exact handoffs
+
+1. **I1 P0 — #55:** create a fresh-master source-only branch/reapplication of the 20 shared-storage/contract/migration/Settings/doc-service paths. Preserve all current master docs/ledger and unrelated source. Re-review 28-method parity, QA-0025 atomic completion/manifest enumeration, legacy outbox replay/claim guard, tenant-local FORCE RLS, event-type claims, ACL lease/fencing, and canonical `rag` grants. Do not touch I2 worker paths. Publish new head and exact path list.
+2. **I1 P1 — #52:** extract SQS/W3C OTel propagation into an I1-owned reusable helper outside worker.py/test_ingest_worker.py, author helper tests, then remove both I2-owned paths from #52. Helper must not own scheduling, retry, ACK or business ordering. Refresh I1-owned auth/helper paths onto current master after removing overlap.
+3. **I2 P0 after #55 — #63 then #64:** refresh seven F3.4 worker paths onto exact new #55 head, then refresh ACL/Pinecone-only #64 on top of new #63. I2 remains sole owner of worker.py/test_ingest_worker.py. Preserve upsert → complete_ingest → exact prior-version/same-index cleanup → ACK-last, old-index retention, typed allowlist fail-closed, independent ACL poller, tenant/event-scoped claims, fencing/revision rechecks and no ACK on failed sync. Integrate I1 helper only after API/path handoff.
+4. **I2 P1 — #66:** source-review F5.4 provider stream terminal/error handling, cancellation/close (especially Bedrock iterator), SSE exactly-one-done, completed-stream-only cache writes, lazy quota, and tenant/principal/ACL epoch/active-index cache identity. Keep tests NOT RUN / DEFERRED.
+5. **I2 P1 next independent implementation — F2.4:** start a separate branch against the published DocumentRepository port, without editing shared adapter/migrations/doc-service. Use trusted DeletionContext and exact manifest IDs; authorize before DELETING; bind idempotency to tenant+doc; persist retry-safe vectors → atomic CSV cleanup → object storage → DELETED progress; preserve ACL epoch invalidation and fail closed on missing context. If a required API is absent, create/update bilingual QA and continue another independent task; do not duplicate SQL.
+6. **I1 P2 — #53:** refresh only infra source/config/test paths onto current master, retain `rag` username assertion, exclude branch-local stale QA/issue docs, EKS, Cognito provisioning, Route53/ACM and F9.6.
+
+### Validation and integration gates
+
+- #55 → #63 → #64 remains the required dependency order. No PR is authorized to merge by this checkpoint.
+- #52 must remove the worker overlap before source review; #53 needs source-only refresh; #66 needs source review.
+- Unit/integration tests, lint, type-check, builds, CI, migrations, CDK/Helm validation, deployments, cloud operations and runtime remain **NOT RUN / DEFERRED**. Do not make them prerequisites for continued source implementation.
+- No force-push, whole-file overwrite, workflow changes or schedule changes.
