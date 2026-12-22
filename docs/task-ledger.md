@@ -825,3 +825,48 @@ QA-0029 decides a single-owner blocking iterator pump for Bedrock: exactly one w
 - No PR is authorized to merge. Source review does not equal runtime acceptance.
 - Unit/integration tests, lint, type-check, builds, CI, migrations, CDK/Helm validation, deployments, cloud operations and runtime remain **NOT RUN / DEFERRED**.
 - No force-push, overwrite, workflow changes or schedule changes.
+
+
+## SA live coordination checkpoint — 2026-12-23 05:07 +07
+
+Latest master inspected: `ce3ad79e5ea9817f495c9b2f0eae99bf6eb63822`. This checkpoint supersedes the 04:05 queue where PR refs have advanced. No odd/even task ownership rule; SA assigns by workload, dependency, expertise, risk and file boundaries.
+
+### Live branch/PR reconciliation
+
+| PR | Owner / scope | Current relationship | SA finding |
+|---|---|---|---|
+| #71 | I1 shared storage/F2.1/F3.4 contracts | Fresh master `ce3ad79`; Draft, mergeable=true | Replaces stale #55/#67. Includes 20 shared contract/storage/migration/Settings/doc-service paths, QA-0025 APIs, QA-0026 setting and QA-0028 canonical `rag` role. Primary dependency for I2. |
+| #73 | I1 auth/OTel + QA-0027 helper | Stacked on exact #71 head `6ddc961`; Draft, mergeable=true | Replaces #52/#69 as current auth candidate. 30 paths, helper outside worker files; no I2-owned worker.py or test_ingest_worker.py. |
+| #74 | I1 F9.1/F9.2 infra | Fresh master `ce3ad79`; Draft, mergeable=true | Replaces #53/#70. Infra-only, canonical RDS username `rag`, preserves QA-0028. |
+| #63 | I2 F3.4 worker | Still based on old #55 handoff `76eb619`; Draft | Do not merge or refresh blindly. Reapply only its seven ingest-worker paths onto exact #71 head after source-diff inspection. |
+| #64 | I2 F2.2 ACL | Stacked on old #63; Draft | After #63 refresh, reapply only ACL/Pinecone paths on exact new #63. Settings dependency is now present in #71. |
+| #66 | I2 F5.4 | Fresh-master branch from prior master snapshot; Draft, mergeable=true | QA-0029 implementation reported in source: Bedrock single-owner iterator pump, one close, waits for outstanding read, deterministic test source. Continue source review; no runtime claim. |
+| #68 | I2 F2.4 deletion coordinator | Stacked on #67 (not #71); Draft, mergeable=true | Source orchestration exists against shared port but is stale-stack and has no HTTP delete endpoint in current in-memory composition. Refresh/reapply only F2.4-owned paths onto #71; keep service exposure separate and do not invent an endpoint without existing contract. |
+
+Historical candidates #55/#52/#53/#67/#69/#70 and #59 are superseded by #71/#73/#74/#66 for active review. Do not continue stale PRs or close them unless the replacement has been checked and closure is safe.
+
+### Existing decisions — no duplicate QA
+
+- QA-0022: workload-based ownership, no parity rule.
+- QA-0025: atomic manifest completion and exact prior-version/same-index cleanup; old-index retention.
+- QA-0026: typed deployment allowlist `acl_sync_tenant_ids`, fail-closed and process-start snapshot.
+- QA-0027: I2 owns final `worker.py` and `test_ingest_worker.py`; I1 publishes only reusable W3C SQS tracing helper.
+- QA-0028: canonical application login `rag`; `rag_readonly` remains NOLOGIN/query-only; FORCE RLS and tenant-local context remain mandatory.
+- QA-0029: Bedrock one-owner iterator pump, bounded handoff, exactly-once close, wait for in-flight read before propagating cancellation; finite timeout if close cannot interrupt supported transport.
+
+All decisions are already present in master QA/issue docs. Do not create duplicate QA or issue records.
+
+### Explicit assignments and sequencing
+
+1. **I1 P0 — #71:** source-review shared adapter and contract. Verify all 28 repository methods, tenant-local FORCE RLS, event-type outbox filtering, lease/fencing, deletion guards/idempotency, QA-0025 atomic completion/manifest enumeration, QA-0026 typed settings and QA-0028 role/grants. Own only shared contracts, rag-storage, migrations, root workspace, Settings and doc-service paths. Publish exact source handoff to I2. No worker paths.
+2. **I2 P0 after #71 — #63 then #64:** refresh #63 onto exact #71 head using only seven I2-owned ingest-worker paths; integrate #73's `sqs_consumer_span` at caller-owned processor boundary without changing ACK/retry ordering. Then refresh #64 on exact new #63, using only ACL/Pinecone-owned paths. Preserve vector upsert → complete_ingest → exact prior-version/same-index cleanup → SQS ACK last; old-index retention; tenant allowlist fail-closed; independent ACL poller; tenant/event-scoped claim; lease/fencing/revision checks; no ACK on sync failure. Do not edit shared Settings or I1 helper.
+3. **I2 P1 — #66:** finish source review of QA-0029 implementation and tests, including one iterator owner, no concurrent next/close, exactly-once close, backpressure, cancellation propagation and bounded termination. Then review SSE exactly-one-done, provider error/final mapping, client disconnect cancellation, completed-stream-only cache, lazy quota and tenant/principal/ACL epoch/active-index cache identity. If transport close cannot interrupt read, ensure finite documented read timeout.
+4. **I2 P1 — #68:** refresh F2.4 only after #71 is the exact base. Preserve trusted DeletionContext and authorization before DELETING; tenant+document-bound idempotency; exact manifest IDs; retry-safe vectors → atomic CSV cleanup → object storage → DELETED; persisted step progress and ACL epoch invalidation. Do not add private repository/SQL, edit adapter/migrations/doc-service, or expose a new HTTP route without an approved interface contract.
+5. **I1 P1 — #73:** source-review auth/OTel on top of #71. Keep Cognito inbound issuer separate from resource-capable M2M issuer, exact query-api audience/client actor/scope, signed delegated assertion and replay protection. Ensure helper is best-effort tracing only, no sensitive payloads and no worker ownership. Hand exact helper usage to I2.
+6. **I1 P2 — #74:** source-review infra-only CDK and QA-0028 `rag` username assertion; retain EKS/task 0.5, Cognito provisioning, Route53/ACM/domain and F9.6 exclusions.
+
+### Acceptance and guardrails
+
+- Source acceptance is separate from runtime acceptance. All PRs remain Draft/unmerged; no merge authorized.
+- No unit/integration tests, lint, type-check, builds, CI, migrations, CDK/Helm validation, deployments, cloud operations or runtime checks were run. All remain **NOT RUN / DEFERRED**.
+- No force-push, overwrite, workflow changes or automation schedule changes. Implementers continue source/test authoring without waiting for an environment.
