@@ -89,3 +89,16 @@ PR #29 (`feat/rag-mvp-implementer-1-f2-1-postgres-adapter`, HEAD `60b76790a64652
 **Remaining / Còn thiếu:** `complete_upload` + job/outbox transaction; ACL mutation + `acl_revision` + tenant `acl_version` + outbox; `set_principal_groups/resolve_acl/can_access`; outbox claim/ack/release; distributed ACL lease; deletion lifecycle/context/CSV cleanup; production injection; behavioral PostgreSQL coverage. Migration có bảng `tenant_principal_groups` nhưng chưa đủ nếu port methods chưa có implementation.
 
 **Handoff:** Implementer 1 tiếp tục PR #29 theo [QA-0007](../qas/QA-0007-pr29-postgres-adapter-review.md). Implementer 2 chỉ consume shared port; không tạo repository khác. F2.1/F2.3 vẫn IN PROGRESS. Validation NOT RUN / DEFERRED; migration không được chạy trong lượt review này.
+
+
+## Current PR #30 reconciliation — 2026-12-22 / Đối chiếu PR #30 hiện tại
+
+PR #30 (`feat/rag-mvp-implementer-1-f2-1-outbox-acl`, HEAD `82ee291435566d50e9242fcddcc59d246ce462e9`) is the current F2.1 implementation candidate, 15 commits ahead / 0 behind inspected master `48c69d4686b3deca70a54870982b8bb9a1634ee3`, draft/open. PR #29 is closed/superseded; do not merge it independently.
+
+**Implemented on PR #30:** shared DocumentRepository port; PostgreSQL document/version/owner-ACL persistence; status CAS; active-index and manifest read/write; transactional complete_upload + ingest job + outbox; ACL mutation + document acl_revision + tenant acl_version + ACL outbox; principal-group resolution/access; tenant-scoped outbox claim/ack/release; distributed ACL sync lease/fencing. Integration test source is authored but NOT RUN / DEFERRED.
+
+**Remaining F2.1:** the shared port already declares seven deletion methods, but the PostgreSQL adapter does not yet implement them: get_deletion_progress, begin_deletion, load_deletion_context, delete_csv_dataset_atomic, record_deletion_step, fail_deletion, complete_deletion. Production main.py does not inject PostgresDocumentRepository; DocumentService still owns in-memory dictionaries. Complete these in PR #30; do not create a second repository or alter the shared port without a demonstrated gap.
+
+**Implementer 1 handoff:** finish deletion adapter semantics and production DocumentService/build_app wiring; add behavioral test source for authorization, idempotency conflict, transaction rollback, RLS, deletion retries and adapter injection. Preserve S3 HEAD/checksum verification outside the DB transaction; persist job+outbox atomically; publish SQS only after commit. Keep F2.1/F2.3 unchecked until implementation is complete; runtime acceptance remains pending.
+
+**Current phase / Giai đoạn hiện tại:** no runnable environment is available. Continue interface/schema/SQL-source/production-code/test-source work. Do NOT run tests, lint, type-check, build, Docker Compose, migrations, CI, Helm/CDK validation, deployment or cloud operations. All validation remains **NOT RUN / DEFERRED**.
