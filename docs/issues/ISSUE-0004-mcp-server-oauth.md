@@ -91,3 +91,22 @@ Khoảng trống identity nêu trên PR #34 đã được giải quyết tại Q
 Task 0.3 remains only an issuer-specific operator decision for Cognito RFC 8707/resource support; it does not block provider-neutral F1.3 or this F7.3 contract. Do not invent production issuer or secrets.
 
 Task 0.3 chỉ còn là quyết định operator theo issuer cụ thể về Cognito RFC 8707/resource; không chặn F1.3 provider-neutral hoặc contract F7.3 này. Không tự tạo issuer hay secret production.
+
+## Implementer 1 source implementation — QA-0012 / Implementation source Implementer 1 — QA-0012
+
+**Date / Ngày:** 2026-12-22
+
+QA-0012 is now DECISION RECORDED on master. A fresh-master I1 branch `feat/rag-mvp-implementer-1-f7-3-identity-assertion` re-applies F1.3 and adds the first F7.3 dual-credential source slice.
+
+Implemented / Đã implement:
+- Provider-neutral Client Credentials HTTPX provider with RFC 8707 `resource`, scopes, Basic/Post auth, expiry skew and single-flight token refresh.
+- RS256 identity assertion signer in `rag_core.auth.identity_assertion`: fixed configured issuer, exact query-api audience, protected typ/kid, verified subject/tenant, allowlisted scopes only, actor, random jti and <=60s lifetime.
+- Query-api assertion verifier using a dedicated delegation JWKS, exact audience, actor/time/scope checks and tenant context built only from verified assertion.
+- Atomic Redis SET-NX replay protection; replay is rejected and replay-store errors map to fail-closed 503.
+- Query-api requires both the server bearer (issuer/JWKS, exact audience, client_id, `rag:query`) and identity assertion.
+- MCP downstream credential builder returns only service Authorization plus `X-RAG-Identity-Assertion`; no inbound user bearer is accepted or forwarded.
+- MCP production wiring requires signer and Client Credentials configuration in stg/prod; no unsigned fallback.
+
+**Remaining / Còn lại:** The MCP capability registry still uses `UnavailableMcpBackend`; the signed headers builder is available but not yet consumed by a concrete HTTP backend. The current query-api exposes only `POST /v1/query`; resource/SQL/list operations need a documented endpoint mapping before implementing a complete `McpBackend`. F7.3 remains IN PROGRESS, not complete. Do not invent endpoints or bypass the approved MCP capability contracts.
+
+**Tests:** authored under `tests/unit/test_identity_assertion.py`, `tests/unit/test_query_identity.py`, and `services/mcp-server/tests/test_downstream_auth.py`; **NOT RUN / DEFERRED**. Runtime, lint, type-check, build and CI are also **NOT RUN / DEFERRED**.
