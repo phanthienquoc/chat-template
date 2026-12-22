@@ -166,3 +166,15 @@ PR #42 replaces PR #39 as the active I1 F2.1/F2.3 review candidate. It is based 
 - existing idempotency collision, event-type isolation and deletion retry coverage remains in the integration source.
 
 All tests/migrations/static/build/runtime validation remain NOT RUN / DEFERRED. F2.1/F2.3 remain IN PROGRESS; PR #42 must remain draft/unmerged until review and runtime acceptance. PR #39 is superseded; PR #33 remains a source reference only.
+
+
+## QA-0016 source hardening — deletion finalization consistency / Gia cố source QA-0016 — tính nhất quán khi hoàn tất deletion
+
+PR #42 source review found that `complete_deletion()` updated the operation row to DELETED, then updated the document row with a status predicate but did not verify that the document update matched a row. In a concurrent/out-of-band status conflict, the transaction could commit a DELETED operation while the document remained in another state.
+
+The adapter now uses `UPDATE ... RETURNING doc_id` and raises before commit when no DELETING document row matches. The exception rolls back the preceding operation-state update in the same transaction. Added PostgreSQL integration test source `test_complete_deletion_rolls_back_operation_when_document_is_not_deleting`.
+
+Code commit: `e2ece0ad57060b88fced551307067de9d06ca4f2`.
+Test-source commit: `116558b45165487fd94c1d028c5939281b484e53`.
+
+Validation remains NOT RUN / DEFERRED. No migration, database, test, build, CI, deployment or cloud operation was executed.
