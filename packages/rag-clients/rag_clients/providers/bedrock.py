@@ -117,34 +117,68 @@ class BedrockLlmProvider:
         try:
             response = await asyncio.to_thread(self.client.converse_stream, **arguments)
             stream = response["stream"]
+            # A single executor thread owns all iterator reads. Only one read is
+            # outstanding at a time, which also bounds the async handoff to one event.
+            from concurrent.futures import ThreadPoolExecutor
+
             iterator = iter(stream)
             sentinel = object()
+            loop = asyncio.get_running_loop()
+            executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="bedrock-stream")
+            close_started = False
+
+            async def close_once() -> None:
+                nonlocal close_started
+                if close_started:
+                    return
+                close_started = True
+                close = getattr(stream, "close", None)
+                if callable(close):
+                    await asyncio.to_thread(close)
+
             input_tokens = output_tokens = 0
             completed = False
-            while True:
-                event = await asyncio.to_thread(next, iterator, sentinel)
-                if event is sentinel:
-                    break
-                _raise_bedrock_stream_error(event)
-                if "messageStop" in event:
-                    completed = True
-                delta = (
-                    event.get("contentBlockDelta", {})
-                    .get("delta", {})
-                    .get("text")
-                )
-                if isinstance(delta, str) and delta:
-                    yield LlmStreamDelta(text=delta)
-                metadata = event.get("metadata", {}).get("usage", {})
-                if metadata:
-                    input_tokens = int(metadata.get("inputTokens", input_tokens))
-                    output_tokens = int(metadata.get("outputTokens", output_tokens))
+            try:
+                while True:
+                    read = loop.run_in_executor(executor, next, iterator, sentinel)
+                    try:
+                        event = await asyncio.shield(read)
+                    except asyncio.CancelledError:
+                        # close() is the transport interrupt for the one in-flight read.
+                        # Do not submit another next() or issue a second close.
+                        try:
+                            await asyncio.shield(asyncio.create_task(close_once()))
+                        except Exception:
+                            pass  # Preserve the original cancellation.
+                        try:
+                            await asyncio.shield(read)
+                        except BaseException:
+                            pass
+                        raise
+                    if event is sentinel:
+                        break
+                    _raise_bedrock_stream_error(event)
+                    if "messageStop" in event:
+                        completed = True
+                    delta = (
+                        event.get("contentBlockDelta", {})
+                        .get("delta", {})
+                        .get("text")
+                    )
+                    if isinstance(delta, str) and delta:
+                        yield LlmStreamDelta(text=delta)
+                    metadata = event.get("metadata", {}).get("usage", {})
+                    if metadata:
+                        input_tokens = int(metadata.get("inputTokens", input_tokens))
+                        output_tokens = int(metadata.get("outputTokens", output_tokens))
+            finally:
+                try:
+                    await close_once()
+                finally:
+                    # wait=True prevents an unbounded detached iterator thread.
+                    await asyncio.to_thread(executor.shutdown, wait=True)
         except (ClientError, BotoCoreError) as exc:
             raise _map_bedrock_error(exc) from exc
-        finally:
-            close = getattr(locals().get("stream"), "close", None)
-            if callable(close):
-                await asyncio.to_thread(close)
         if not completed:
             raise ProviderUnavailable("Bedrock stream ended before messageStop")
         yield LlmStreamFinal(
