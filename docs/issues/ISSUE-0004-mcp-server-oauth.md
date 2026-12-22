@@ -118,3 +118,12 @@ Current doc-service routes do not cover source listing, document metadata/page o
 Doc-service routes hiện chưa cover list source, document metadata/page hoặc CSV schema. Query-api `POST /v1/query` trả SSE và không phải typed replacement trực tiếp cho các method `McpSearchOutput`. I2/F7.2 phải bổ sung typed downstream DTO/routes hoặc tìm interface đã duyệt; không tự tạo route path và không nhận tenant ID từ tool input. Downstream adapter phải truyền service bearer cộng signed identity assertion theo QA-0012; doc-service phải tự enforce tenant/document ACL.
 
 See [QA-0013](../qas/QA-0013-f7-3-mcp-backend-source-boundary.md). F7.3 remains incomplete until the concrete backend consumes the auth adapter and all approved capabilities have working, typed downstream mappings.
+
+
+## QA-0012 + QA-0016 auth/audit integration candidate — PR #44 / Candidate tích hợp auth/audit QA-0012 + QA-0016 — PR #44
+
+A fresh integration branch based on the current F11.1 candidate preserves the audited MCP backend wrapper while reapplying I1's provider-neutral Client Credentials and RS256 identity assertion wiring. Query-api now uses the dual-credential tenant provider; after both credentials and the signed assertion are verified, it stores the verified TenantContext on request.state so the F11.1 audit middleware can record the actor/tenant without accepting unsigned identity headers. The user bearer is never forwarded.
+
+The MCP package now declares its direct rag-clients dependency and valid multiline TOML. Added test source asserts the verified delegated TenantContext is attached to request.state. The MCP capability registry still wraps UnavailableMcpBackend; F7.3 remains IN PROGRESS until an approved concrete backend consumes downstream_auth. F7.2 endpoint/DTO ownership remains with Implementer 2; no guessed routes were added.
+
+All tests and runtime validation remain NOT RUN / DEFERRED. No issuer provisioning, secrets, CI, deployment or cloud operation.
