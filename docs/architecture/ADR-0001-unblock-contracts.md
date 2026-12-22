@@ -13,9 +13,9 @@ ADR này loại bỏ sự mơ hồ khi triển khai nhưng không tuyên bố c�
 
 ## 2. Durable document repository boundary / Ranh giới repository tài liệu bền vững
 
-Ownership: Implementer 1 owns F2.1/F2.3 service/repository foundation (odd task IDs); Implementer 2 owns F2.2/F2.4 (even task IDs). Implementer 2 must not create a parallel repository implementation.
+Ownership is assigned by the Solution Architect according to workload, dependencies, expertise, risk and non-overlapping file boundaries; there is no odd/even task-ID rule. For the current F2 slice, I1 owns the shared repository/service foundation and I2 consumes its port for ACL synchronization and deletion coordination. I2 must not create a parallel repository implementation.
 
-Sở hữu: Implementer 1 phụ trách nền tảng service/repository F2.1/F2.3 (task lẻ); Implementer 2 phụ trách F2.2/F2.4 (task chẵn). Implementer 2 không tạo repository song song.
+Sở hữu do SA phân công theo workload, dependency, năng lực, rủi ro và ranh giới file không chồng lấn; không có quy tắc task ID lẻ/chẵn. Với F2 hiện tại, I1 phụ trách nền tảng repository/service dùng chung; I2 sử dụng port này cho ACL sync và deletion coordinator. I2 không tạo repository song song.
 
 The doc-service domain depends on a repository port, not dictionaries or a concrete database driver. The PostgreSQL adapter must support:
 - create document + version + initial owner ACL atomically;
