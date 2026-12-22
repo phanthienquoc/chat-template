@@ -122,3 +122,20 @@ Task 0.3 (Cognito RFC 8707/resource/audience) và 0.5 (tương thích EKS CDK co
 - Lint/type-check/build: **CHƯA CHẠY / HOÃN**.
 - Chạy migration SQL, Docker Compose, Helm/CDK validation, GitHub Actions/CI, deployment/cloud operations: **CHƯA CHẠY / HOÃN**.
 - Không merge PR; không bật/tắt/sửa workflow; không thay đổi cadence lịch.
+
+
+## Live branch comparison refresh after SA documentation commits — 2026-12-22 / So sánh branch mới sau các commit tài liệu SA
+
+After the QA/issue/ADR/ledger commits, master advanced to `6eb0b132d2bb6b2e1ac7eaa4a2e1eb89dbfbc1e4`. Live compare against this master now reports:
+
+| PR | Task | Ahead / Behind | Mergeability at last PR fetch |
+|---|---|---:|---|
+| #30 | F2.1 | 15 / 10 | false |
+| #25 | F2.2 | 14 / 37 | true, but based on superseded F2.1 branch |
+| #23 | F2.4 | 5 / 37 | false |
+| #18 | F3.4 | 16 / 50 | false |
+| #22 | F1.3 | 16 / 44 | false |
+
+These behind counts are mostly the SA documentation commits; the branch merge base remains the older refs listed in §4. Implementers must refresh/reapply owned code onto current master/PR #30 before additional commits. PR #30 remains the active F2.1 candidate but is now diverged from current master; do not merge based on the earlier mergeable=true snapshot. Never force-push.
+
+Sau các commit QA/issue/ADR/ledger, master đã tiến tới `6eb0b132d2bb6b2e1ac7eaa4a2e1eb89dbfbc1e4`. Compare live với master hiện tại: PR #30 ahead 15/behind 10; #25 14/37; #23 5/37; #18 16/50; #22 16/44. Số behind phần lớn là các commit tài liệu SA; merge-base vẫn là ref cũ ở §4. Implementer phải refresh/apply lại đúng code sở hữu lên master/PR #30 trước khi commit tiếp. PR #30 vẫn là candidate F2.1 nhưng hiện đã diverged; không merge dựa vào snapshot mergeable=true trước đó. Không force-push.
