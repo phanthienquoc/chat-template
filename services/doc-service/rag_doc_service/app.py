@@ -81,7 +81,7 @@ def create_app(
     ) -> dict[str, str]:
         require_scope(tenant, "rag:read")
         try:
-            current = service.get_status(document_id, tenant=tenant)
+            current = await service.get_status(document_id, tenant=tenant)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
         return {"document_id": document_id, "status": current.value}
@@ -94,19 +94,19 @@ def create_app(
     ) -> dict[str, int]:
         require_scope(tenant, "rag:write")
         try:
-            version = service.update_acl(document_id, update, tenant=tenant)
+            acl_revision, acl_version = await service.update_acl(document_id, update, tenant=tenant)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
-        return {"acl_version": version}
+        return {"acl_revision": acl_revision, "acl_version": acl_version}
 
     @app.get("/internal/v1/tenants/{tenant_id}/principals/{principal_id}/acl")
     async def resolve_acl(
         tenant_id: str, principal_id: str, request: Request
     ) -> dict[str, object]:
         require_internal(request)
-        snapshot = service.resolve_acl(tenant_id, principal_id)
+        snapshot = await service.resolve_acl(tenant_id, principal_id)
         return {"groups": sorted(snapshot.groups), "acl_version": snapshot.acl_version}
 
     @app.get(
@@ -117,7 +117,7 @@ def create_app(
         tenant_id: str, principal_id: str, document_id: str, request: Request
     ) -> dict[str, bool]:
         require_internal(request)
-        return {"allowed": service.can_access(tenant_id, principal_id, document_id)}
+        return {"allowed": await service.can_access(tenant_id, principal_id, document_id)}
 
     @app.get(
         "/internal/v1/tenants/{tenant_id}/documents/{document_id}/ingest-context",
@@ -128,7 +128,7 @@ def create_app(
     ) -> DocumentIngestContext:
         require_internal(request)
         try:
-            return service.get_ingest_context(tenant_id, document_id)
+            return await service.get_ingest_context(tenant_id, document_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
 
