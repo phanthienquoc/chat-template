@@ -69,6 +69,9 @@ class SuccessProcessor:
 
 
 class FailureProcessor:
+    def __init__(self):
+        self.vector_store = StubVectorStore([])
+
     async def process(self, item):
         raise RuntimeError("provider unavailable")
 
@@ -179,7 +182,7 @@ async def test_worker_does_not_mark_deleting_document_indexed_or_acknowledge():
     result = await worker.run_once()
 
     assert result.failed == 1
-    assert repository.manifests
+    assert repository.manifests == []
     assert repository.status is IngestStatus.DELETING
     assert queue.acked == []
 
