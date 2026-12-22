@@ -64,3 +64,19 @@ Latest master at recheck: `812d81947cf41dfef7f88c781e809d4ce2292387`.
 - PR #20 is still the older F2.4 stack on PR #18; PR #23 is the refreshed candidate. No rebase, force-push, merge, test or CI run was performed by Solution Architect.
 
 Master mới nhất tại lần kiểm tra lại: `812d81947cf41dfef7f88c781e809d4ce2292387`. PR #26 đang ahead 6/behind 6 và mergeable=false; PR #23 ahead 5/behind 9 và mergeable=false; PR #18 ahead 16/behind 22; PR #22 ahead 16/behind 16 và mergeable=false; PR #25 ahead 14/behind 9 so với PR #26 và vẫn dựa trên PR #24 đã superseded. PR #20 vẫn là stack F2.4 cũ; PR #23 là candidate đã refresh. Solution Architect không rebase, force-push, merge hoặc chạy test/CI.
+
+
+## Latest compare refresh — 2026-12-22 / So sánh branch mới nhất
+
+A second compare was run against master `23ccc532a4df49089b58c20998958bc641c6ae7a` (after the ledger update). Current counts at that comparison point:
+
+| PR | Ahead / Behind master | GitHub mergeability |
+|---|---:|---|
+| #26 | 6 / 8 | false |
+| #23 | 5 / 11 | false |
+| #18 | 16 / 24 | not relied on |
+| #22 | 16 / 18 | false |
+
+PR #25 remains based on the superseded PR #24 branch; its prior comparison against PR #26 was 14 ahead / 9 behind. This QA update itself adds one documentation commit, so implementers must inspect the live master ref immediately before refreshing. No branch updates were performed by the architect.
+
+Đã so sánh lại với master `23ccc532a4df49089b58c20998958bc641c6ae7a` sau cập nhật ledger: PR #26 ahead 6/behind 8, PR #23 ahead 5/behind 11, PR #18 ahead 16/behind 24, PR #22 ahead 16/behind 18. GitHub báo PR #26/#23/#22 mergeable=false. PR #25 vẫn dựa trên PR #24 đã superseded; so sánh trước đó với PR #26 là ahead 14/behind 9. Commit QA này tiếp tục làm master tiến thêm một commit, vì vậy implementer phải kiểm tra ref live ngay trước khi refresh. Architect không cập nhật branch nào.
