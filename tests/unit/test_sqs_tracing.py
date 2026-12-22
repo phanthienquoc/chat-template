@@ -71,6 +71,12 @@ def test_sqs_consumer_span_records_consumer_attributes_and_success() -> None:
     assert tracer.kwargs["kind"] is SpanKind.CONSUMER
     assert tracer.kwargs["record_exception"] is False
     assert tracer.kwargs["set_status_on_exception"] is False
+    assert tracer.kwargs["attributes"] == {
+        "messaging.system": "aws_sqs",
+        "messaging.operation.name": "process",
+        "messaging.message.id": "evt-1",
+        "rag.ingest.source_type": "pdf",
+    }
     assert span.attributes == {"rag.ingest.outcome": "success"}
     assert manager.exit_args == (None, None, None)
 
