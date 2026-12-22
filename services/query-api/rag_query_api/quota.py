@@ -104,7 +104,7 @@ class QuotaAwareRagQueryService(RagQueryService):
             analytical_handler=delegate.analytical_handler,
             cache=delegate.cache,
             cache_ttl_seconds=delegate.cache_ttl_seconds,
-            tenant_config_store=delegate.tenant_config_store,
+            tenant_config_store=getattr(delegate, "tenant_config_store", None),
         )
         self.delegate = delegate
         self.quota_manager = quota_manager
