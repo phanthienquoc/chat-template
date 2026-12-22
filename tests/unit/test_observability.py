@@ -1,6 +1,8 @@
 import json
 
 import pytest
+from fastapi import Depends, FastAPI, Request
+from fastapi.testclient import TestClient
 from opentelemetry import trace
 
 from rag_contracts.auth import TenantContext
@@ -247,3 +249,71 @@ def test_audit_event_supports_non_document_target_ids():
     )
     assert event.action == "sql.execute"
     assert event.target_ids == ("dataset-1",)
+
+
+def test_httpx_request_hook_redacts_query_and_fragment():
+    from httpx import URL
+
+    from rag_core.observability import _httpx_request_hook
+
+    class Span:
+        def __init__(self):
+            self.attributes = {}
+            self.name = ""
+
+        def is_recording(self):
+            return True
+
+        def set_attribute(self, key, value):
+            self.attributes[key] = value
+
+        def update_name(self, value):
+            self.name = value
+
+    span = Span()
+    _httpx_request_hook(
+        span,
+        ("GET", URL("https://provider.example/v1/query?api_key=secret#fragment"), {}, None, {}),
+    )
+
+    assert span.attributes["url.full"] == "https://provider.example/v1/query"
+    assert "secret" not in repr(span.attributes)
+    assert span.name == "HTTP GET"
+
+
+def test_tenant_dependency_exposes_only_verified_context_to_scope():
+    tenant = TenantContext(
+        issuer="https://issuer.example",
+        subject="user-1",
+        tenant_id="tenant-1",
+        audience="https://doc.example",
+        scopes=frozenset({"rag:read"}),
+    )
+
+    class Verifier:
+        def verify(self, token):
+            assert token == "valid-token"
+            return tenant
+
+    app = FastAPI()
+
+    @app.get("/whoami")
+    async def whoami(
+        request: Request,
+        verified=Depends(__import__("rag_core.auth.fastapi", fromlist=["tenant_dependency"]).tenant_dependency(Verifier())),
+    ):
+        return {
+            "tenant_id": verified.tenant_id,
+            "state_tenant_id": request.state.tenant_context.tenant_id,
+        }
+
+    app.add_middleware(RequestContextMiddleware)
+    response = TestClient(app).get(
+        "/whoami", headers={"Authorization": "Bearer valid-token"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "tenant_id": "tenant-1",
+        "state_tenant_id": "tenant-1",
+    }
