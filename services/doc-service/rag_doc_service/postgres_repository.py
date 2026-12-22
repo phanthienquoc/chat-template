@@ -1041,9 +1041,9 @@ class PostgresDocumentRepository:
                     ORDER BY created_at DESC LIMIT 1
                 ) v ON true
                 LEFT JOIN LATERAL (
-                    SELECT array_agg(DISTINCT chunk_id ORDER BY chunk_id) AS chunk_ids
+                    SELECT array_agg(DISTINCT chunks.chunk_id ORDER BY chunks.chunk_id) AS chunk_ids
                     FROM chunk_manifest cm
-                    CROSS JOIN LATERAL unnest(cm.chunk_ids) AS chunk_id
+                    CROSS JOIN LATERAL unnest(cm.chunk_ids) AS chunks(chunk_id)
                     WHERE cm.tenant_id = o.tenant_id AND cm.doc_id = o.doc_id
                       AND cm.doc_version_hash = v.doc_version_hash
                 ) m ON true
