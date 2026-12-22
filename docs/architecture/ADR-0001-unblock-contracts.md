@@ -222,3 +222,12 @@ See [QA-0008](../qas/QA-0008-code-only-implementation-coordination.md) for exact
 F5.4 (Implementer 2) owns incremental SSE streaming. Add typed provider stream events (ordered text deltas and one terminal usage/model result on success) without removing `generate()`. OpenAI, Anthropic and Bedrock adapters must close upstream on cancellation/disconnect and preserve normalized provider errors. SSE emits status, citations, ordered deltas and exactly one done only on success; never cache partial streams. Tests remain NOT RUN / DEFERRED until an environment is supplied.
 
 F5.4 (Implementer 2) sở hữu streaming SSE incremental. Bổ sung typed stream event (text delta đúng thứ tự và một kết quả terminal có usage/model khi thành công) nhưng không xóa `generate()`. Adapter OpenAI, Anthropic và Bedrock phải đóng upstream khi cancel/disconnect và giữ normalized provider errors. SSE phát status, citations, delta đúng thứ tự và đúng một done chỉ khi thành công; không cache stream chưa hoàn tất. Tests vẫn NOT RUN / DEFERRED cho đến khi có môi trường.
+
+
+## 14. Event-type-scoped outbox dispatch / Định tuyến outbox theo event type
+
+The shared `DocumentRepository.claim_outbox()` contract must require an `event_type` filter. PostgreSQL claims remain tenant-scoped and use `FOR UPDATE SKIP LOCKED`, but candidates are restricted to that event type before leasing. This prevents the ingest dispatcher and ACL metadata consumer from leasing/releasing each other's events. Doc-service claims only `document.ingest.requested`; F2.2 claims only `document.acl.sync.requested`. Ack/release remain owner- and unexpired-lease-scoped. There is no unfiltered default.
+
+Shared contract `DocumentRepository.claim_outbox()` bắt buộc có filter `event_type`. PostgreSQL claim vẫn theo tenant và dùng `FOR UPDATE SKIP LOCKED`, nhưng candidate phải giới hạn event type trước khi cấp lease. Điều này ngăn ingest dispatcher và ACL metadata consumer claim/release event của nhau. Doc-service chỉ claim `document.ingest.requested`; F2.2 chỉ claim `document.acl.sync.requested`. Ack/release vẫn giới hạn theo owner và lease chưa hết hạn. Không có default không lọc.
+
+This is a narrow source-contract correction. I1 owns port/adapter/doc-service; I2 owns the ACL consumer call. It does not change service topology or approved diagrams.
