@@ -536,3 +536,18 @@ Current master observed as `d71aa0f854b0ba046a4e26db745131145c1e4406` from GitHu
 I1 next: (1) source-review and close F2.1/F2.3 gaps on PR #42; (2) refresh the combined F1.3/F7.3/F11.1 source from #44 while preserving the audit wrapper and identity delegation, with no stale docs; (3) continue F9.1 network code and F5.3. I2 next: (1) refresh F5.4 PR #38 onto master; (2) F3.4 durable manifest using the shared port; (3) F2.2 distributed ACL worker; (4) F2.4 deletion coordinator; (5) F7.2 typed MCP backend/capability integration. No overlapping ownership: I1 owns auth, doc-service repository/migration and observability host integration; I2 owns query streaming, manifest/ACL/deletion workers and MCP concrete backend.
 
 Acceptance remains source-review only until an environment exists. All tests, lint, type-check, builds, migrations, CI, Helm/CDK validation, deployment and cloud operations remain **NOT RUN / DEFERRED**. No PR is merged and no force-push is authorized.
+
+
+## Final branch freshness after QA-0017 updates / Độ mới branch cuối sau cập nhật QA-0017
+
+After the SA commits on master (latest commit `e1fe862ee6e48d3fdbffdcf3ecf296199ec9b141`), compare results are:
+
+| PR | Workstream | Ahead / Behind | Required action |
+|---|---|---:|---|
+| #42 | I1 F2.1/F2.3 | 26 / 7 | Reapply only F2.1 source/test paths onto a clean branch from latest master; preserve current QA/issue/ledger. |
+| #38 | I2 F5.4 | 17 / 14 | Reapply only F5.4 source/test paths onto latest master; omit stale docs. |
+| #44 | I1 auth + F11.1 integration | 57 / 14 | Do not merge as-is; reapply auth/observability source paths onto latest master and reconcile MCP main.py deliberately. |
+| #43 | I1 F11.1 | 15 / 7 | Source reference; integrate its owned paths with auth without whole-file replacement. |
+| #41 | I1 F9.1 | 12 / 7 | Reapply network source only if branch freshness is required; keep EKS gated. |
+
+The behind commits are SA documentation commits after the shared base, not a source-conflict diagnosis. Implementers must inspect latest master before any reapplication and stop on any new source hunk they cannot reconcile. No force-push or whole-file overwrite.
