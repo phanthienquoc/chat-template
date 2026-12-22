@@ -155,3 +155,14 @@ PR #39 hiện là candidate tích hợp F2.1/F2.3 của I1, dựa trên master �
 I1 handoff: review complete DocumentRepository method coverage and transaction/RLS behavior; preserve event-type-filtered outbox, owner/lease-scoped ack/release, atomic deletion/CSV cleanup and production repository injection. Add source tests for rollback, RLS, idempotency collision, event isolation and deletion retry. Keep draft; F2.1/F2.3 remain IN PROGRESS until later runtime acceptance. PR #33 is a source reference only.
 
 Bàn giao I1: review đầy đủ method coverage và transaction/RLS; giữ outbox filter event type, ack/release có owner/lease, deletion/CSV atomic và production injection. Bổ sung test source cho rollback, RLS, idempotency, event isolation và deletion retry. Giữ draft; PR #33 chỉ là source reference.
+
+
+## Fresh-master QA-0016 candidate — PR #42 / Candidate fresh-master QA-0016 — PR #42
+
+PR #42 replaces PR #39 as the active I1 F2.1/F2.3 review candidate. It is based on latest inspected master \`d71aa0f854b0ba046a4e26db745131145c1e4406\`, contains the exact nine QA-0015 source/test paths plus a production build_app injection test, and adds source tests for:
+- transaction rollback after the document row has been inserted but version insertion fails;
+- FORCE RLS read/update isolation when \`app.tenant_id\` is unset;
+- production \`build_app()\` PostgreSQL repository injection and DATABASE_URL fail-fast;
+- existing idempotency collision, event-type isolation and deletion retry coverage remains in the integration source.
+
+All tests/migrations/static/build/runtime validation remain NOT RUN / DEFERRED. F2.1/F2.3 remain IN PROGRESS; PR #42 must remain draft/unmerged until review and runtime acceptance. PR #39 is superseded; PR #33 remains a source reference only.
