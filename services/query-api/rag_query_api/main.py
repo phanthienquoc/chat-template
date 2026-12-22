@@ -41,6 +41,7 @@ def build_app() -> FastAPI:
         "QUERY_API_SERVICE_CLIENT_ID": settings.query_api_service_client_id,
         "IDENTITY_ASSERTION_ISSUER": settings.identity_assertion_issuer,
         "IDENTITY_ASSERTION_JWKS_URL": settings.identity_assertion_jwks_url,
+        "IDENTITY_ASSERTION_ACTOR": settings.identity_assertion_actor,
     }
     missing = [name for name, value in required.items() if not value]
     if missing:
