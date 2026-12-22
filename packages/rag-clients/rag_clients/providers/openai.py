@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Literal, Sequence
+import json
+from typing import AsyncIterator, Literal, Sequence
 
 import httpx
 
-from rag_contracts.ports.interfaces import Embedding, LlmResult
+from rag_contracts.ports.interfaces import Embedding, LlmResult, LlmStreamDelta, LlmStreamFinal
 from rag_clients.providers.http_utils import map_transport_error, raise_provider_error
 
 
@@ -54,6 +55,71 @@ class OpenAILlmProvider:
             model=payload.get("model", self.model),
             input_tokens=int(usage.get("prompt_tokens", 0)),
             output_tokens=int(usage.get("completion_tokens", 0)),
+        )
+
+
+    async def stream(
+        self,
+        prompt: str,
+        *,
+        system_prompt: str | None = None,
+        temperature: float = 0.0,
+        max_tokens: int = 2048,
+    ) -> AsyncIterator[LlmStreamDelta | LlmStreamFinal]:
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        final_model = self.model
+        input_tokens = output_tokens = 0
+        try:
+            async with self.client.stream(
+                "POST",
+                "https://api.openai.com/v1/chat/completions",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                json=payload,
+            ) as response:
+                if not response.is_success:
+                    await response.aread()
+                    raise_provider_error(response)
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data:
+                        continue
+                    if data == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except json.JSONDecodeError as exc:
+                        raise ProviderError("OpenAI returned an invalid stream event") from exc
+                    if chunk.get("error"):
+                        raise ProviderError("OpenAI stream failed")
+                    final_model = chunk.get("model", final_model)
+                    usage = chunk.get("usage") or {}
+                    input_tokens = int(usage.get("prompt_tokens", input_tokens))
+                    output_tokens = int(usage.get("completion_tokens", output_tokens))
+                    choices = chunk.get("choices") or []
+                    if choices:
+                        delta = choices[0].get("delta") or {}
+                        text = delta.get("content")
+                        if isinstance(text, str) and text:
+                            yield LlmStreamDelta(text=text)
+        except httpx.HTTPError as exc:
+            raise map_transport_error(exc) from exc
+        yield LlmStreamFinal(
+            model=final_model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
         )
 
 
