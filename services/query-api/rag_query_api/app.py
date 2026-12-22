@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 def _sse(event: str, payload: Any) -> str:
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    return f"event: {event}\\ndata: {data}\\n\\n"
+    return f"event: {event}\ndata: {data}\n\n"
 
 
 def create_app(
