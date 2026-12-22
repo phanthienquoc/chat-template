@@ -7,6 +7,7 @@ from typing import cast
 from fastapi import FastAPI
 from mcp.server.fastmcp import FastMCP
 
+from rag_contracts.cognito_scopes import configured_cognito_scope_mapper
 from rag_contracts.settings import get_settings
 from rag_clients.auth.client_credentials import ClientCredentialsConfig, ClientCredentialsTokenProvider
 from rag_core.auth.identity_assertion import IdentityAssertionConfig, IdentityAssertionSigner
@@ -30,10 +31,16 @@ def build_app() -> FastAPI:
 
     resource_url = (settings.mcp_resource_url or "").rstrip("/")
     issuer_url = (settings.oauth_issuer or "").rstrip("/")
+    scope_mapper = configured_cognito_scope_mapper(
+        settings.oauth_scope_provider,
+        settings.cognito_resource_server_identifier,
+        settings.cognito_scope_mappings,
+    )
     verifier = JwtVerifier(
         issuer=issuer_url,
         audience=resource_url,
         jwks_url=settings.oauth_jwks_url or "",
+        scope_mapper=scope_mapper,
     )
     mcp = FastMCP("RAG Knowledge Server", stateless_http=True)
     backend = AuditedMcpBackend(UnavailableMcpBackend())
@@ -72,7 +79,8 @@ def build_app() -> FastAPI:
                 client_secret=settings.oauth_client_secret.get_secret_value(),
                 auth_method=settings.oauth_client_auth_method,
                 safety_skew_seconds=settings.oauth_token_safety_skew_seconds,
-            )
+            ),
+            scope_mapper=scope_mapper,
         )
         signer = IdentityAssertionSigner(
             IdentityAssertionConfig(
