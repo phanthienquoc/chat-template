@@ -216,16 +216,78 @@ class RagQueryService:
                 cache_key = None
 
         if intent is QueryIntent.ANALYTICAL:
-            result = await self.query(
-                question, tenant=tenant, top_k=top_k, filters=normalized_filters
+            if self.analytical_handler is None:
+                raise NotImplementedError("analytical query handler is not configured")
+            prepare = getattr(self.analytical_handler, "prepare", None)
+            if prepare is None:
+                raise ProviderError("analytical handler does not support streaming preparation")
+            yield ("status", {"status": "analyzing", "intent": intent.value})
+            prepared = await prepare(
+                question, tenant=tenant, filters=normalized_filters
             )
-            yield ("status", {"status": "retrieved", "intent": result.intent.value})
+            citations = tuple(prepared.citations)
             yield ("citations", [
-                citation.model_dump(mode="json") for citation in result.citations
+                citation.model_dump(mode="json") for citation in citations
             ])
-            if result.answer:
-                yield ("delta", {"text": result.answer})
-            yield ("done", {"index_version": result.index_version, "cached": False})
+            if prepared.direct_answer is not None:
+                result = QueryResult(
+                    answer=prepared.direct_answer,
+                    citations=citations,
+                    intent=intent,
+                    index_version=active_index,
+                )
+                await self._cache_result(cache_key, result)
+                if result.answer:
+                    yield ("delta", {"text": result.answer})
+                yield ("done", {"index_version": result.index_version, "cached": False})
+                return
+            if not prepared.answer_prompt:
+                raise ProviderError("analytical preparation did not produce an answer prompt")
+            stream_method = getattr(self.llm, "stream", None)
+            if stream_method is None:
+                raise ProviderError("Configured LLM provider does not support incremental streaming")
+            answer_parts: list[str] = []
+            final: LlmStreamFinal | None = None
+            provider_stream = stream_method(
+                prepared.answer_prompt,
+                system_prompt="Summarize SQL results accurately. Do not invent values.",
+                temperature=0.0,
+                max_tokens=1200,
+            )
+            try:
+                async for event in provider_stream:
+                    if isinstance(event, LlmStreamDelta):
+                        if final is not None:
+                            raise ProviderError("LLM provider emitted text after its final event")
+                        if event.text:
+                            answer_parts.append(event.text)
+                            yield ("delta", {"text": event.text})
+                    elif isinstance(event, LlmStreamFinal):
+                        if final is not None:
+                            raise ProviderError("LLM provider emitted multiple final events")
+                        final = event
+                    else:
+                        raise ProviderError("LLM provider emitted an unsupported stream event")
+            finally:
+                close = getattr(provider_stream, "aclose", None)
+                if callable(close):
+                    await close()
+            if final is None:
+                raise ProviderError("LLM provider stream ended without a final usage event")
+            result = QueryResult(
+                answer="".join(answer_parts),
+                citations=citations,
+                intent=intent,
+                index_version=active_index,
+            )
+            await self._cache_result(cache_key, result)
+            yield ("done", {
+                "index_version": result.index_version,
+                "model": final.model,
+                "input_tokens": final.input_tokens,
+                "output_tokens": final.output_tokens,
+                "cached": False,
+            })
             return
 
         items = await self._retrieve(
