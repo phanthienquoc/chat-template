@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     service_token_jwks_url: str | None = None
     service_token_endpoint: str | None = None
     service_token_client_id: str | None = None
+    service_token_client_id_claim: Literal["azp", "client_id"] = "azp"
     service_token_client_secret: SecretStr | None = None
     service_token_client_auth_method: Literal[
         "client_secret_basic", "client_secret_post"
