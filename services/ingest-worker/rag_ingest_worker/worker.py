@@ -76,8 +76,6 @@ class IngestWorker:
 
         if status is IngestStatus.INDEXED:
             return
-        if status in {IngestStatus.DELETING, IngestStatus.DELETED}:
-            raise PermissionError("document is being deleted; ingestion cannot be indexed")
         changed = await self.repository.transition_status(
             tenant_id=tenant_id,
             doc_id=doc_id,
