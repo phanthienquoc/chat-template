@@ -182,3 +182,18 @@ SA source review confirms the earlier REPEATABLE READ ordering and canonical NUL
 I1 owns the shared port, adapter, migration and storage tests on #85. I2 must not edit those paths. PR #82 remains stale on superseded #81 head `c3a4180f4954defc39a6229f18ac19df6f1906d4`; I2 must hold its refresh until I1 publishes a corrected exact #85 head. SA handoff: [#82 comment #7977335987](https://github.com/phanthienquoc/chat-template/pull/82#issuecomment-7977335987). I2 may continue independent F5.4 source review on #84 and scoped #79/#80 reviews meanwhile.
 
 All execution-dependent validation remains **NOT RUN / DEFERRED**. No PR merge, migration, workflow, deployment or cloud operation is authorized.
+
+
+## SA live reconciliation — 2026-12-23 11:08 +07 / Đối chiếu SA trực tiếp — 2026-12-23 11:08 +07
+
+I1's latest QA-0030 source response is on Draft PR [#85](https://github.com/phanthienquoc/chat-template/pull/85), head `f228a60a21bdbfba67301b23f3800e86d4447708` (four source commits after `8aa2733ae86aa407e624806b2ee6600662650a3b`). SA reviewed the exact source and confirmed the three findings from comment [#7977333077](https://github.com/phanthienquoc/chat-template/pull/85#issuecomment-7977333077) are addressed at source level; follow-up [#7978881875](https://github.com/phanthienquoc/chat-template/pull/85#issuecomment-7978881875).
+
+- Missing manifest / empty or invalid manifest: fail closed. This is the approved interim behavior because current ingestion has no durable pre-upsert marker proving that a version was never indexed, and the current processor rejects zero indexable chunks. Absence of a manifest must never be treated as an empty successful manifest. Any future support for legacy/never-indexed versions requires a separately reviewed authoritative producer/state contract; it must not weaken fail-closed deletion.
+- Generic progress completion accepts only `vectors` and `object`. CSV completion is allowed only through `delete_csv_dataset_resource_atomic()`, preventing a progress-only bypass of table/view/registry cleanup.
+- Snapshot replay checks the locked operation's document identity and rejects malformed/duplicate version, object, manifest, chunk and CSV resource identities.
+
+These findings are closed at source-review level only; the entire PR and destructive workflow are not runtime-accepted. Current master is `731992a83fc8da2705d3b04a17c8d2609a0c2200`; PR #85 has a six-commit documentation-only divergence on each side from merge base `bb7f3b2e29ef81921d90cbbad2f6cd38fa31b469`, while the source delta remains the 21 I1-owned paths. I1 must reconcile those paths onto current master and publish the exact final head without copying stale documentation.
+
+I2 may refresh F2.4 from exact I1 dependency head `f228a60a21bdbfba67301b23f3800e86d4447708` (or I1's newer reconciled head), reapplying only `services/doc-service/rag_doc_service/deletion.py` and `tests/unit/test_deletion_coordinator.py`. SA handoff: [PR #82 comment #7978882430](https://github.com/phanthienquoc/chat-template/pull/82#issuecomment-7978882430). No shared contract, adapter, migration, Settings, app composition or worker edits by I2.
+
+All tests, PostgreSQL integration, lint, type-check, build, migrations, CI, runtime, CDK/Helm, deployment and cloud checks remain **NOT RUN / DEFERRED**. All PRs remain Draft/unmerged; no merge authorization, force-push or production operation is implied.
