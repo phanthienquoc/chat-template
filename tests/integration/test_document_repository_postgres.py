@@ -1099,3 +1099,90 @@ async def test_qa0030_deletion_snapshot_enumerates_all_index_manifests_and_resou
     )
     assert next(p for p in replay_progress if p.resource_key == f"{checksum}:index-a").completed
     assert not next(p for p in replay_progress if p.resource_key == f"{checksum}:index-b").completed
+
+
+@pytest.mark.asyncio
+async def test_qa0030_deletion_snapshot_fails_closed_when_a_version_has_no_manifest():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "e" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(DocumentCreate(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="owner-1",
+        filename="never-indexed.pdf", source_type=SourceType.PDF,
+        object_key=f"{tenant_id}/{doc_id}/{checksum}.pdf",
+        checksum_sha256=checksum, size_bytes=64,
+    ))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id,
+        idempotency_key="qa0030-missing-manifest",
+    )
+    with pytest.raises(ValueError, match="no authoritative chunk manifest"):
+        await repository.load_deletion_snapshot(
+            tenant_id=tenant_id, operation_id=operation.operation_id
+        )
+
+
+@pytest.mark.asyncio
+async def test_qa0030_generic_progress_cannot_bypass_atomic_csv_cleanup():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "f" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(DocumentCreate(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="owner-1",
+        filename="source.pdf", source_type=SourceType.PDF,
+        object_key=f"{tenant_id}/{doc_id}/{checksum}.pdf",
+        checksum_sha256=checksum, size_bytes=64,
+    ))
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "index-a", ("chunk-a",))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id,
+        idempotency_key="qa0030-csv-progress-guard",
+    )
+    await repository.load_deletion_snapshot(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    with pytest.raises(ValueError, match="restricted to vectors/object"):
+        await repository.record_deletion_resource_completed(
+            tenant_id=tenant_id, operation_id=operation.operation_id,
+            resource_type="csv_dataset", resource_key="dataset-1",
+        )
+
+
+@pytest.mark.asyncio
+async def test_qa0030_snapshot_replay_rejects_operation_document_mismatch():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "1" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(DocumentCreate(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="owner-1",
+        filename="source.pdf", source_type=SourceType.PDF,
+        object_key=f"{tenant_id}/{doc_id}/{checksum}.pdf",
+        checksum_sha256=checksum, size_bytes=64,
+    ))
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "index-a", ("chunk-a",))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id,
+        idempotency_key="qa0030-snapshot-doc-mismatch",
+    )
+    await repository.load_deletion_snapshot(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    connection, transaction = await repository._tenant_connection(tenant_id)
+    try:
+        await connection.execute(
+            """UPDATE document_deletion_snapshots SET snapshot = jsonb_set(
+                   snapshot, '{doc_id}', to_jsonb(%s::text))
+               WHERE tenant_id = %s AND operation_id = %s""",
+            ("other-document", tenant_id, operation.operation_id),
+        )
+        await repository._close(connection, transaction)
+    except BaseException as exc:
+        await repository._close(connection, transaction, exc)
+        raise
+    with pytest.raises(ValueError, match="does not match its operation"):
+        await repository.load_deletion_snapshot(
+            tenant_id=tenant_id, operation_id=operation.operation_id
+        )
