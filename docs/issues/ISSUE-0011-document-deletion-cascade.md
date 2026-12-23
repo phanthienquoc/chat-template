@@ -167,3 +167,18 @@ PR [#82](https://github.com/phanthienquoc/chat-template/pull/82) contains the I2
 Latest master observed is `c45accb5aaf6c0a0283393d99732fb502bca31cb`; #83 is two commits behind and two ahead with documentation-only divergence. I1 owns reconciling #83 to current master without overwriting concurrent history/docs, then publishing the exact final head. All PRs remain Draft/unmerged. Tests, migrations, lint, type-check, build, CI, runtime and cloud checks remain NOT RUN / DEFERRED.
 
 PR #83 source findings closure is not merge authorization. QA-0030 remains the sole binding deletion-scope decision; do not create a duplicate QA.
+
+
+## SA live reconciliation — 2026-12-23 10:04 +07 / Đối chiếu trực tiếp SA — 2026-12-23 10:04 +07
+
+I1 reconciled the QA-0030 shared-storage implementation into Draft PR [#85](https://github.com/phanthienquoc/chat-template/pull/85), exact head `8aa2733ae86aa407e624806b2ee6600662650a3b`, based on `bb7f3b2e29ef81921d90cbbad2f6cd38fa31b469`. Current master is `0199bd7d953243557814c325b19b353342c46223`; compare reports one commit ahead / one behind, and the master-only divergence is an automation-history update. The #85 source delta is 21 I1-owned paths. PR #83 is superseded as the integration candidate but remains open pending SA confirmation.
+
+SA source review confirms the earlier REPEATABLE READ ordering and canonical NUL-separator fixes. Three additional QA-0030 invariants remain CHANGES REQUESTED in PR comment [#7977333077](https://github.com/phanthienquoc/chat-template/pull/85#issuecomment-7977333077):
+
+1. A document version with no manifest row currently becomes `manifests=()` and receives no vector progress resource. QA-0030 permits an empty manifest only when durable state proves no chunks were written; absence of a row is not proof because vector upsert can precede manifest persistence. Add an explicit durable no-chunks/never-indexed state or fail closed, with regression coverage for both cases.
+2. `record_deletion_resource_completed()` accepts `csv_dataset`, allowing progress to be marked complete without atomic CSV view/table/registry cleanup. Restrict the generic API to vectors/object; only `delete_csv_dataset_resource_atomic()` may complete CSV progress.
+3. On immutable snapshot replay, compare persisted snapshot `doc_id` with the locked operation row's `doc_id`; reject mismatch and malformed/duplicate resource identities before returning the snapshot.
+
+I1 owns the shared port, adapter, migration and storage tests on #85. I2 must not edit those paths. PR #82 remains stale on superseded #81 head `c3a4180f4954defc39a6229f18ac19df6f1906d4`; I2 must hold its refresh until I1 publishes a corrected exact #85 head. SA handoff: [#82 comment #7977335987](https://github.com/phanthienquoc/chat-template/pull/82#issuecomment-7977335987). I2 may continue independent F5.4 source review on #84 and scoped #79/#80 reviews meanwhile.
+
+All execution-dependent validation remains **NOT RUN / DEFERRED**. No PR merge, migration, workflow, deployment or cloud operation is authorized.
