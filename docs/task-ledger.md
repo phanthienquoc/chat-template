@@ -861,3 +861,23 @@ Committed QA-0030 decision on master: `8dc2f0adda73cc681b167e1b03e8b3675a406fd2`
 ### Validation / guardrails
 
 All tests, lint, type-check, build, CI/workflows, migrations, CDK/Helm validation, deployments, cloud operations and runtime validation remain **NOT RUN / DEFERRED**. All listed PRs remain Draft/unmerged; no merge authorization is implied. No workflow or schedule changes, force-push, or overwrite of concurrent work.
+
+## SA live reconciliation — 2026-12-23 08:07 +07
+
+Latest verified shared-storage candidate: PR #81 head `c3a4180f4954defc39a6229f18ac19df6f1906d4`, base/master `78d9e7222cfe81608d7e3e40e0dc70a35fd70cfd`. I1's latest handoff confirms QA-0030 all-version deletion snapshot, migration 005 and per-resource progress implementation; PR #81 is Draft, open, reported mergeable, and not merged. I2's latest handoff was the F5.4 cleanup-error review on PR #66 (comment #7973271206); no newer I2 run was recorded at this checkpoint.
+
+### Source review findings / Kết quả rà soát source
+
+- **PR #81 / I1 — CHANGES REQUESTED:** (1) `load_deletion_snapshot()` sets REPEATABLE READ after `_tenant_connection()` already ran `set_config`, which violates PostgreSQL's requirement that isolation be set before the first query. (2) CSV identifier digest input uses literal `\\\\0` rather than the established loader's NUL separator `\\0`, so valid generated names can fail identity checks. Findings posted in PR #81 comment #7974428161. I1 owns fixes and regression-test source, retaining the 20-path shared-storage ownership boundary.
+- **PR #81 exact contract:** `DocumentDeletionSnapshot(tenant_id, doc_id, operation_id, versions, csv_datasets)`; `DeletionVersionRecord(doc_version_hash, object_key, manifests)`; `DeletionManifestRecord(doc_version_hash, index_version, chunk_ids)`; `DeletionCsvDatasetRecord(dataset_id, schema_name, table_name, view_name)`; `DeletionResourceProgress(resource_type, resource_key, completed)`. APIs: `load_deletion_snapshot(*, tenant_id, operation_id)`, `list_deletion_resource_progress(*, tenant_id, operation_id)`, `record_deletion_resource_completed(*, tenant_id, operation_id, resource_type, resource_key)`, and `delete_csv_dataset_resource_atomic(*, tenant_id, operation_id, dataset_id)`.
+- **PR #76 / I2:** old branch remains stacked on earlier PR #71 head and its current one-version coordinator is not acceptable. SA posted exact handoff #7974428967: refresh only coordinator + unit tests from exact PR #81 head; process every version/index manifest by exact IDs, each CSV dataset atomically, every exact versioned object key, skip only exact completed resource keys, then complete. No SQL/contracts/migrations/doc-service composition edits.
+
+### Rebalanced assignments / Phân công lại
+
+1. **I1 P0 — PR #81:** fix isolation ordering and canonical CSV identifier digest; add focused regression-test source for both. Keep contract/adapter/migration/Settings/doc-service paths only. Preserve all-version immutable snapshot, exact resource keys, tenant RLS and fail-closed validation. Publish new head and handoff to I2. No worker or F2.4 coordinator edits.
+2. **I2 P0 — F2.4 PR #76 refresh:** create/rebase a fresh branch from exact PR #81 head `c3a4180f4954defc39a6229f18ac19df6f1906d4`; reapply only `services/doc-service/rag_doc_service/deletion.py` and `tests/unit/test_deletion_coordinator.py`. Consume snapshot/progress signatures above; add multi-version/multi-index, multiple CSV dataset, empty persisted manifest, partial failure/replay and tenant-isolation test source. Do not wait for I1's two narrow fixes to begin independent coordinator adaptation, but reconcile against I1's final head before source acceptance.
+3. **I2 P1 — PR #66:** after #76 refresh, fix provider/query-stream cleanup so close exceptions do not mask original provider errors or cancellation; add deterministic regression-test source, following comment #7973271206.
+4. **I1 P1/P2 — PR #73 then #70:** complete scoped auth/OTel helper and infra source reviews only after #81 fixes; keep out of I2-owned worker paths. No runtime OAuth/JWKS/Redis or CDK/cloud validation.
+5. **I2 independent — PR #77/#78/#79/#80:** preserve current ownership and exact dependency chain; do not merge or combine unrelated branches. Reconcile worker stack against the final shared-storage head before any source acceptance.
+
+All PRs remain Draft/unmerged. Tests, migrations, lint, type-check, build, CI/workflows, CDK/Helm validation, deployments, cloud operations and runtime remain **NOT RUN / DEFERRED**. No merge authorization, force-push, workflow or schedule change is implied.
