@@ -70,6 +70,47 @@ class DeletionProgress:
 
 
 @dataclass(frozen=True, slots=True)
+class DeletionManifestRecord:
+    doc_version_hash: str
+    index_version: str
+    chunk_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DeletionVersionRecord:
+    doc_version_hash: str
+    object_key: str
+    manifests: tuple[DeletionManifestRecord, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DeletionCsvDatasetRecord:
+    dataset_id: str
+    schema_name: str
+    table_name: str
+    view_name: str
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentDeletionSnapshot:
+    tenant_id: str
+    doc_id: str
+    operation_id: str
+    versions: tuple[DeletionVersionRecord, ...]
+    csv_datasets: tuple[DeletionCsvDatasetRecord, ...]
+
+
+DeletionResourceType = Literal["vectors", "object", "csv_dataset"]
+
+
+@dataclass(frozen=True, slots=True)
+class DeletionResourceProgress:
+    resource_type: DeletionResourceType
+    resource_key: str
+    completed: bool
+
+
+@dataclass(frozen=True, slots=True)
 class DeletionContext:
     """Trusted deletion inputs loaded from PostgreSQL, never caller-supplied."""
 
@@ -206,6 +247,22 @@ class DocumentRepository(Protocol):
     async def begin_deletion(
         self, *, tenant: TenantContext, doc_id: str, idempotency_key: str
     ) -> DeletionProgress: ...
+
+    # Immutable all-version snapshot and per-resource progress (QA-0030).
+    # Snapshot creation/read is one tenant-RLS-scoped consistent transaction and
+    # persists an immutable operation snapshot; retries never re-enumerate resources.
+    async def load_deletion_snapshot(
+        self, *, tenant_id: str, operation_id: str
+    ) -> DocumentDeletionSnapshot: ...
+
+    async def list_deletion_resource_progress(
+        self, *, tenant_id: str, operation_id: str
+    ) -> tuple[DeletionResourceProgress, ...]: ...
+
+    async def record_deletion_resource_completed(
+        self, *, tenant_id: str, operation_id: str,
+        resource_type: DeletionResourceType, resource_key: str,
+    ) -> DeletionResourceProgress: ...
 
     # Load exact version/object/manifest and CSV identifiers from durable rows.
     # Missing or incomplete manifest/context fails closed; callers cannot supply IDs.
