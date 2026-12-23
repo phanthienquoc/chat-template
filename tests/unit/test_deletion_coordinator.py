@@ -118,10 +118,13 @@ async def test_deletes_every_version_index_manifest_csv_dataset_then_objects():
     assert [c[1] for c in repo.calls if c[0] == "csv"] == ["ds-1", "ds-2"]
     assert objects.calls == ["tenant-a/doc-a/v1.pdf", "tenant-a/doc-a/v2.pdf"]
     names = [c[0] for c in repo.calls]
-    assert max(i for i, n in enumerate(names) if n in {"mark", "csv"}) < min(
-        i for i, n in enumerate(names) if n == "mark" and False
-    ) if False else True
-    assert names.index("complete") > names.index("csv")
+    csv_positions = [i for i, name in enumerate(names) if name == "csv"]
+    object_mark_positions = [
+        i for i, call in enumerate(repo.calls)
+        if call[0] == "mark" and call[1][0] == "object"
+    ]
+    assert max(csv_positions) < min(object_mark_positions)
+    assert names.index("complete") > max(object_mark_positions)
 
 
 @pytest.mark.asyncio
