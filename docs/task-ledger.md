@@ -967,6 +967,25 @@ All PRs remain Draft/unmerged. Tests, migrations, lint, type-check, build, CI/wo
 - Current ownership: I1 resumes independent infra source review #70 only; I2 resumes independent source review #84 → #79 → #80 only. Neither should recreate #85/#86 or modify #89/#90 without a concrete SA finding. SA owns the integration decision and dependency reconciliation.
 
 
+## SA scheduled run 16 — 2026-12-23 21:02 +07:00 / SA rà soát lượt 16 — 2026-12-23 21:02 +07:00
+
+- Live master is `a1249205bc54d1c07bc8329f82b70441acf21b30`. Re-read the full task ledger, QA inventory (including QA-0030 and QA-0013), ISSUE-0011/ISSUE-0004, shared automation history, current open PR inventory and latest PR handoffs.
+- PR #89 remains Draft: base master was last recorded at `dd0c91cbe2e7b952126a666b66923352bd9a2994`, head `382ceaf44e04101e116ee0569f07f63a7b27faf0`. Live compare against current master: 2 commits ahead / 5 behind, merge base `dd0c91cbe2e7b952126a666b66923352bd9a2994`. The entire master-only delta is exactly three documentation paths: `docs/automation-history.md`, `docs/issues/ISSUE-0011-document-deletion-cascade.md`, `docs/task-ledger.md`; PR source delta remains exactly 21 previously reviewed shared-storage paths. Prior QA-0030 source review remains applicable; this is not runtime acceptance. SA must preserve current master documentation and ancestry before any integration; no force-push.
+- PR #90 remains Draft, head `235b292ca48855e78cbf16c8b8420ca028f90003`, stacked on exact #89 head `382ceaf44e04101e116ee0569f07f63a7b27faf0`. Live compare confirms exactly two I2-owned paths: `services/doc-service/rag_doc_service/deletion.py` and `tests/unit/test_deletion_coordinator.py`, 2 ahead / 0 behind #89. Refresh only after #89's new exact head is established; preserve coordinator paths and QA-0030 fail-closed behavior.
+- Current open-PR inventory also contains historical/stale candidates #81/#82, #87/#88 and earlier stacked work. Do not infer ownership or close/merge them based on age alone. #88/#87 remain Draft documentation candidates with stale bases; #81/#82 are historical storage/coordinator candidates superseded by #89/#90 but are still open. SA should close superseded PRs only after confirming no unique work and linking replacements.
+- I1 current independent assignments: #70 F9.1/F9.2 infra source review (head `d694b88f2b5d43c4e4bb0b026207db866173007b`); #73 auth/observability remains stacked on older storage dependency and is gated. I2 assignments: #84 F5.4 source review (head `1d855a7b08874d44485ac56dc85dca65e514b974`), #79 F6.3 (head `40b128fe4221daf205a9dda38c83d5e7496a5d9c`), then #80 F4.3 (head `7e3843beafe7dc22583b25503327480e90683aff`, stacked on #78/#77). Keep file boundaries and dependency order; no duplicate storage refresh branch.
+- F7.2 remains NOT COMPLETE / BLOCKED by QA-0013: concrete MCP backend cannot be implemented until versioned typed downstream DTOs/routes and ownership, scope/ACL, bounds, typed errors and dual-auth propagation are approved. Keep unavailable backend fail-closed; do not invent signatures.
+- All tests, PostgreSQL integration, migrations, lint, type-check, build, CI/workflows, runtime, CDK/Helm, deployment and cloud operations remain **NOT RUN / DEFERRED**. No implementation PR is authorized to merge; all remain Draft/unmerged.
+
+
+### Run 16 final candidate correction / Đính chính candidate cuối lượt 16
+
+- After the Run 16 history-only master commit `47a41233bf65953d41c2af41687b8a375b203b24`, SA recreated the reviewed candidates once more so the source candidates are based on the exact latest master checkpoint:
+  - **PR #94** Draft, base master `47a41233bf65953d41c2af41687b8a375b203b24`, head `e680ce92ceebed496cd99e9bb4cb048459805001`; compare: 1 ahead / 0 behind, exactly 21 unchanged previously reviewed storage source blobs.
+  - **PR #95** Draft, base exact #94 head `e680ce92ceebed496cd99e9bb4cb048459805001`, head `39aacc624ca4886750941504c16bdbc26481b19e`; compare: 1 ahead / 0 behind, exactly two unchanged previously reviewed I2 coordinator/test blobs.
+- PRs #89/#90 and interim replacements #92/#93 are closed as superseded, unmerged, after replacement links/comments were recorded. No unique source work was discarded; all replacement source blobs are identical to the reviewed candidates.
+- Final integration order: source-review #94 (mechanical unchanged-blob reconciliation; previous QA-0030 source findings remain applicable) → source/dependency review #95. Both remain Draft/unmerged. Execution-dependent validation NOT RUN / DEFERRED.
+
 ## SA scheduled run 17 — 2026-12-23 22:09 +07:00 / SA rà soát lượt 17 — 2026-12-23 22:09 +07:00
 
 - Latest master at run start: `3e5c25ecd67f9a0551c15d119a4115e2b54be71e`. Latest history-only run commit: `3e5c25ecd67f9a0551c15d119a4115e2b54be71e` (SA run 11 history append).
