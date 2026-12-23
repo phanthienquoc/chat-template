@@ -43,7 +43,29 @@ class Settings(BaseSettings):
     pinecone_index_host: str | None = None
     oauth_issuer: str | None = None
     oauth_jwks_url: str | None = None
+    service_token_issuer: str | None = None
+    service_token_jwks_url: str | None = None
+    service_token_endpoint: str | None = None
+    service_token_client_id: str | None = None
+    service_token_client_id_claim: Literal["azp", "client_id"] = "azp"
+    service_token_client_secret: SecretStr | None = None
+    service_token_client_auth_method: Literal[
+        "client_secret_basic", "client_secret_post"
+    ] = "client_secret_basic"
+    service_token_scopes: tuple[str, ...] = ("rag:query",)
+    service_token_safety_skew_seconds: int = Field(default=30, ge=0, le=300)
     query_api_audience: str | None = None
+    query_api_resource_url: str | None = None
+    oauth_scope_provider: Literal["generic", "cognito"] = "generic"
+    cognito_resource_server_identifier: str | None = None
+    cognito_scope_mappings: tuple[str, ...] = ()
+    identity_assertion_issuer: str | None = None
+    identity_assertion_jwks_url: str | None = None
+    identity_assertion_actor: str | None = None
+    identity_assertion_signing_kid: str | None = None
+    identity_assertion_signing_key_pem: SecretStr | None = None
+    identity_assertion_allowed_scopes: tuple[str, ...] = ("rag:read",)
+    identity_assertion_lifetime_seconds: int = Field(default=45, ge=1, le=60)
     mcp_resource_url: str | None = None
     acl_cache_ttl_seconds: int = Field(default=30, ge=1, le=30)
     query_cache_ttl_seconds: int = Field(default=300, ge=0, le=3600)
@@ -52,8 +74,6 @@ class Settings(BaseSettings):
     tenant_ocr_pages_monthly_limit: int = Field(default=5000, ge=1, le=1000000)
     active_index_ttl_seconds: int = Field(default=10, ge=1, le=60)
     active_index: str = "v1"
-    # Operator-managed tenant allowlist for the ACL metadata sync worker.
-    # Empty by default: consumers must fail closed and snapshot this at startup.
     acl_sync_tenant_ids: list[str] = Field(default_factory=list)
     otel_exporter_otlp_endpoint: str | None = None
 

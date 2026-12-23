@@ -12,8 +12,11 @@ from rag_clients.sql_store.postgres import PostgresSqlStore
 from rag_clients.vector_store.pinecone import PineconeVectorStore
 from rag_contracts.settings import get_settings
 from rag_core.auth.acl_resolver import DocServiceAclResolver
-from rag_core.auth.fastapi import tenant_dependency
-from rag_core.auth.jwt_verifier import JwtVerifier
+from rag_query_api.identity import (
+    DualCredentialTenantProvider,
+    IdentityAssertionVerifier,
+    RedisAssertionReplayStore,
+)
 from rag_core.observability import inject_trace_headers
 from rag_core.quotas import TenantQuotaManager
 from rag_core.retrieval.retriever import RagRetriever
@@ -26,13 +29,17 @@ from rag_query_api.service import RagQueryService
 def build_app() -> FastAPI:
     settings = get_settings()
     required = {
-        "OAUTH_ISSUER": settings.oauth_issuer,
-        "OAUTH_JWKS_URL": settings.oauth_jwks_url,
-        "MCP_RESOURCE_URL": settings.mcp_resource_url,
+        "SERVICE_TOKEN_ISSUER": settings.service_token_issuer,
+        "SERVICE_TOKEN_JWKS_URL": settings.service_token_jwks_url,
         "PINECONE_API_KEY": settings.pinecone_api_key,
         "PINECONE_INDEX_HOST": settings.pinecone_index_host,
         "INTERNAL_SERVICE_TOKEN": settings.internal_service_token,
         "DATABASE_URL": settings.database_url,
+        "QUERY_API_RESOURCE_URL": settings.query_api_resource_url,
+        "SERVICE_TOKEN_CLIENT_ID": settings.service_token_client_id,
+        "IDENTITY_ASSERTION_ISSUER": settings.identity_assertion_issuer,
+        "IDENTITY_ASSERTION_JWKS_URL": settings.identity_assertion_jwks_url,
+        "IDENTITY_ASSERTION_ACTOR": settings.identity_assertion_actor,
     }
     missing = [name for name, value in required.items() if not value]
     if missing:
@@ -102,12 +109,23 @@ def build_app() -> FastAPI:
         delegate=query_service,
         quota_manager=quota_manager,
     )
-    verifier = JwtVerifier(
-        issuer=settings.oauth_issuer or "",
-        audience=settings.mcp_resource_url or "",
-        jwks_url=settings.oauth_jwks_url or "",
+    assertion_verifier = IdentityAssertionVerifier(
+        issuer=settings.identity_assertion_issuer or "",
+        audience=settings.query_api_resource_url or "",
+        actor_subject=settings.identity_assertion_actor or "mcp-server",
+        jwks_url=settings.identity_assertion_jwks_url or "",
+        replay_store=RedisAssertionReplayStore(acl_cache.client),
+        allowed_user_scopes=frozenset(settings.identity_assertion_allowed_scopes),
     )
-    app = create_app(query_service, tenant_dependency(verifier))
+    tenant_provider = DualCredentialTenantProvider(
+        service_issuer=settings.service_token_issuer or "",
+        service_audience=settings.query_api_resource_url or "",
+        service_client_id=settings.service_token_client_id or "",
+        service_client_id_claim=settings.service_token_client_id_claim,
+        service_jwks_url=settings.service_token_jwks_url or "",
+        assertion_verifier=assertion_verifier,
+    )
+    app = create_app(query_service, tenant_provider)
     app.add_event_handler("shutdown", http_client.aclose)
     app.add_event_handler("shutdown", acl_cache.close)
     return app
