@@ -1599,7 +1599,33 @@ class PostgresDocumentRepository:
                 return result
             if str(row["state"]) != "DELETING":
                 raise ValueError("deletion operation must be active before completion")
-            if not bool(row["vectors_deleted"]) or not bool(row["object_deleted"]):
+            snapshot_cursor = await connection.execute(
+                """SELECT 1 FROM document_deletion_snapshots
+                   WHERE tenant_id = %s AND operation_id = %s""",
+                (tenant_id, operation_id),
+            )
+            has_snapshot = await snapshot_cursor.fetchone() is not None
+            if has_snapshot:
+                progress_cursor = await connection.execute(
+                    """SELECT count(*) AS total,
+                              count(*) FILTER (WHERE completed_at IS NOT NULL) AS completed
+                       FROM document_deletion_resource_progress
+                       WHERE tenant_id = %s AND operation_id = %s""",
+                    (tenant_id, operation_id),
+                )
+                resource_counts = await progress_cursor.fetchone()
+                total = int(resource_counts["total"])
+                completed = int(resource_counts["completed"])
+                if total == 0 or completed != total:
+                    raise ValueError("every immutable snapshot resource must be durably completed")
+                await connection.execute(
+                    """UPDATE document_deletion_operations
+                       SET vectors_deleted = true, object_deleted = true,
+                           csv_dataset_deleted = true
+                       WHERE tenant_id = %s AND operation_id = %s""",
+                    (tenant_id, operation_id),
+                )
+            elif not bool(row["vectors_deleted"]) or not bool(row["object_deleted"]):
                 raise ValueError("vector and object deletion steps must be complete")
             source_cursor = await connection.execute(
                 "SELECT source_type FROM documents WHERE tenant_id = %s AND doc_id = %s",
