@@ -18,6 +18,8 @@ Logging starts with the first scheduled run after 2026-12-23 06:01 +07:00. Earli
 | — | — | — | Awaiting first logged run | — |
 | a361356f-c7f8-832b-b72c-3fa545752330 | 2026-12-23T06:49:41+07:00 | 2026-12-23T06:51:29+07:00 | completed | I1: fixed QA-0025 immutable `put_chunk_manifest` replay on PR #71 (source commit `3bff7f214167c8e20c8f470a70f757377918960f`) and added integration regression source (commit `2204d9394c9166393ef3ba66257ace4c77031e9a`). Reviewed QA-0027 helper/Cognito scope boundary on PR #73; left scoped SA review handoff. PR #71 still needs SA decision for QA-0030 all-version/all-index deletion context and safe reconciliation (3 ahead / 5 behind master). Tests/build/lint/type/CI/migrations/runtime NOT RUN / DEFERRED. |
 
+| b25449b2-32a0-8320-bacb-2103f87f948a | 2026-12-23T07:53:25.777780+07:00 | 2026-12-23T07:56:47+07:00 | completed | I1: refreshed the 20 I1-owned shared storage/contract/Settings/doc-service/test paths from superseded #71 onto current master in Draft PR #81 (base 78d9e7222cfe81608d7e3e40e0dc70a35fd70cfd; head c3a4180f4954defc39a6229f18ac19df6f1906d4). Implemented QA-0030 typed all-version/all-index deletion snapshot, migration 005, REPEATABLE READ immutable snapshot persistence, exact per-resource progress, atomic per-CSV-dataset cleanup and DELETED gate; added multi-index/replay/progress integration test source. Published exact I2 F2.4 API handoff in PR #81 and comment #7974143627 on #71. Tests/migrations/lint/type/build/CI/runtime NOT RUN / DEFERRED; PR remains Draft/unmerged. |
+
 ## RAG Implementer 2
 
 | Run ID | Started (ICT, UTC+07:00) | Finished (ICT, UTC+07:00) | Status | Summary / handoff |
