@@ -233,3 +233,8 @@ The repeated stale-base handoff is closed. SA verified that the master-only delt
 SA then refreshed the existing F2.4 coordinator/test source as Draft PR #90, stacked on #89, with exactly two I2-owned paths (`services/doc-service/rag_doc_service/deletion.py`, `tests/unit/test_deletion_coordinator.py`). #89 must be source-reviewed before #90; neither is runtime-accepted or authorized to merge automatically. QA-0030 fail-closed, exact-resource and atomic CSV rules remain unchanged.
 
 Supersession: #89 replaces #85; #90 replaces #86. Keep execution-dependent validation NOT RUN / DEFERRED. No migrations, CI, deployment or cloud operations were performed.
+
+
+## SA reconciliation correction — 2026-12-23 17:54 +07:00
+
+After the SA decision and documentation commits landed on master, both candidate branches were synchronized with the resulting latest master ancestry without force-push. Final #89 head is `382ceaf44e04101e116ee0569f07f63a7b27faf0` (base master `dd0c91cbe2e7b952126a666b66923352bd9a2994`, 21 source paths, mergeable clean). Final #90 head is `235b292ca48855e78cbf16c8b8420ca028f90003` (base exact #89 head, exactly two coordinator/test paths, mergeable). Historical #85 and #86 are closed as superseded. Both new candidates remain Draft; QA-0030 source findings are closed, but execution-dependent validation remains NOT RUN / DEFERRED.
