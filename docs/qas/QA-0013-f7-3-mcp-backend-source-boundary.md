@@ -112,3 +112,18 @@ Ranh giới source-only hiện tại được chấp nhận: typed capability re
 Giữ 4 tools, 3 resource templates và 2 prompts ở dạng metadata. Không trả kết quả thành công khi backend unavailable. Không tự đoán route, DTO, URI template, SQL semantics hoặc tenant input. Tenant chỉ lấy từ assertion context đã xác thực. Contract downstream phải định nghĩa scope, ACL, giới hạn, typed error và truyền service bearer + RS256 assertion. DTO dùng chung thuộc rag-contracts; doc-service/query-api sở hữu route; I2 chỉ sở hữu MCP adapter sau khi chữ ký chính xác được duyệt.
 
 I2 được giải phóng khỏi việc thử F7.2 lặp lại và chuyển sang SA second-pass source review #84 → #79 → #80. I1 giữ P0 fresh-master reapplication 21 source paths từ PR #85 head f228a60a21bdbfba67301b23f3800e86d4447708 lên master ed28799c3cd4ec1234269f171afffe8efcc5d693, không mang theo docs cũ. Mọi validation phụ thuộc môi trường vẫn NOT RUN / DEFERRED.
+
+
+## SA design resolution — QA-0031 / SA tự thiết kế và tháo blocker — QA-0031
+
+**Decision / Quyết định:** The missing F7.2 downstream route/DTO design is now resolved by [QA-0031 — approved downstream HTTP contracts](QA-0031-f7-2-approved-downstream-http-contracts.md). QA-0031 is the binding versioned source contract for all seven existing `McpBackend` methods. The single MCP downstream boundary is query-api; MCP does not call doc-service directly. The document defines exact endpoint paths, typed DTOs, scopes, dual-credential identity, tenant provenance, ACL behavior, bounds, typed errors, ownership and implementation order.
+
+**Status correction / Cập nhật trạng thái:** F7.2 is no longer blocked on an unspecified SA route/DTO decision. Source implementation may proceed strictly against QA-0031. F7.2 itself remains **NOT COMPLETE** until I1 publishes the shared DTO/query-api/doc-service dependency and I2 implements the MCP adapter, followed by SA source review and later runtime validation. Keep `UnavailableMcpBackend` fail-closed until the concrete adapter is fully wired and reviewed.
+
+**Ownership / Phân công:** I1 owns shared DTOs, query-api routes/auth integration, doc-service internal routes and authoritative ACL enforcement. I2 owns only the concrete MCP HTTP backend adapter and its contract/unit test source, consuming I1's published exact DTO signatures. I2 must not modify I1-owned auth, DTO, query-api, doc-service, SQL, migration or storage paths. I1 must publish exact commit SHA and changed-path list before I2 starts adapter implementation.
+
+**Security invariants / Bất biến bảo mật:** ADR-0001 §15 and QA-0012 remain binding: server-owned query-api Client Credentials bearer plus short-lived RS256 delegated identity assertion; both independently validated; replay protection fail-closed; tenant/principal only from verified assertion; never forward inbound user bearer; preserve live authoritative ACL checks. No guessed routes/DTOs remain necessary; no generic untyped RPC is allowed.
+
+**Validation / Kiểm chứng:** This is an architecture/source contract decision only. Tests, lint, type-check, build, CI and runtime remain NOT RUN / DEFERRED. No production credentials, migrations, deployment or cloud operations.
+
+**Tiếng Việt:** Blocker do thiếu quyết định route/DTO của SA đã được giải quyết tại QA-0031. I1 sở hữu DTO dùng chung, query-api, doc-service và ACL; I2 chỉ sở hữu MCP HTTP backend adapter cùng test source, dựa trên exact DTO SHA do I1 bàn giao. F7.2 được phép tiếp tục implementation theo contract, nhưng chưa hoàn tất cho tới khi có implementation, SA review và runtime validation. Giữ fail-closed; không forward user bearer; tenant/principal chỉ lấy từ assertion đã verify. Mọi validation phụ thuộc môi trường vẫn NOT RUN / DEFERRED.
