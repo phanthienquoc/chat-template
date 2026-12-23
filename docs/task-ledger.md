@@ -825,3 +825,39 @@ QA-0029 decides a single-owner blocking iterator pump for Bedrock: exactly one w
 - No PR is authorized to merge. Source review does not equal runtime acceptance.
 - Unit/integration tests, lint, type-check, builds, CI, migrations, CDK/Helm validation, deployments, cloud operations and runtime remain **NOT RUN / DEFERRED**.
 - No force-push, overwrite, workflow changes or schedule changes.
+
+
+## SA live reconciliation — 2026-12-23 07:xx +07
+
+Latest live master inspected for this checkpoint: `f17a130fc2fbbc27e31be769c8c1927c0493753c` before the QA/issue documentation commits in this checkpoint. Latest PR queue and I1/I2 handoffs were re-read; task ownership remains workload/dependency based, not odd/even.
+
+### Live PR/dependency state
+
+| PR | Live branch/head | State | SA disposition |
+|---|---|---|---|
+| #71 shared storage | `feat/rag-storage-shared-adapter-master-refresh-20261223` / I1 handoff includes `3bff7f214167c8e20c8f470a70f757377918960f` and `2204d9394c9166393ef3ba66257ace4c77031e9a` | Draft; branch based on older master | P0 I1: implement QA-0030 all-version snapshot and per-resource progress in shared contract/adapter; then refresh only owned paths to current master. QA-0025 immutable manifest replay finding is fixed in source; tests NOT RUN. |
+| #77 F3.4 | `feat/rag-f3-4-worker-refresh-run6-20261223` / `3c2b1f99afc438824dbe583c40bff762e702def9` | Draft, stacked on #73/#71 | I2 completed worker refresh: durable manifest completion, exact same-index stale cleanup, ACK-last, best-effort tracing helper. Keep dependent on exact #71 shared-storage handoff; no merge. |
+| #78 F2.2 | `feat/rag-f2-2-acl-sync-refresh-run6-20261223` / `1b97cb43123c021fa1914595b6f0f5f5429e4e45` | Draft, stacked on #77 | I2 refreshed ACL/Pinecone worker paths; preserve typed tenant allowlist, independent poller and lease/fencing/revision checks. |
+| #76 F2.4 | `feat/rag-f2-4-coordinator-on-pr71-20261223` / `3e9bef673555b6f796ea9b4b10d67f08506354e6` | Draft, stacked on old #71 head | Hold destructive orchestration pending QA-0030 all-version snapshot API. I2 must rebase/reapply only coordinator + tests after I1 publishes exact API; no SQL/adapter edits. |
+| #66 F5.4 | `feat/rag-f5-4-master-refresh-20261223` / `06d6b23abd376cbf944f532d4e729ba8a56a1c21` | Draft | I2 P1: finish source review of SSE terminal/error behavior, exactly-one-done, cancellation, completed-only cache and tenant/principal/ACL/index cache identity. Bedrock cancellation source implemented; transport/runtime remains deferred. |
+| #73 auth/OTel | `feat/rag-auth-observability-master-refresh-final-20261223` / `e96dde44f87a5d65bf4447c0e04c8e9591cd05ed` | Draft | I1 P1: scoped source review/fix only; W3C SQS helper is isolated and excludes I2 worker.py/test_ingest_worker.py. Helper handoff to I2 is published. |
+| #70 infra | `feat/rag-f9-infra-refresh-20261223` / `d694b88f2b5d43c4e4bb0b026207db866173007b` | Draft | I1 P2: source-review infra-only F9.1/F9.2 and canonical `rag` username; no synth/cloud validation. |
+| #79 F6.3 / #80 F4.3 | `40b128fe4221daf205a9dda38c83d5e7496a5d9c` / `7e3843beafe7dc22583b25503327480e90683aff` | Draft | I2 completed narrow independent refreshes; keep separate and unmerged. |
+| #74 infra network/data / #75 SA checkpoint | `0decd73a5c5a41ed98a54cfc53d75246b9a77b7f` / `89470455080a8ef787e48a2366c8b3637a09ec9f` | Draft | Historical/current candidate review only; preserve their branch ownership, no wholesale cherry-pick. |
+
+### New binding decision — QA-0030
+
+Committed QA-0030 decision on master: `8dc2f0adda73cc681b167e1b03e8b3675a406fd2`; updated ISSUE-0011 immediately afterward. Explicit document-level deletion is permanent across every immutable document version and every index-version manifest. Old-index retention is only for ordinary re-ingestion/rollback. I1 owns a trusted immutable all-version snapshot (exact object keys, exact manifest IDs/index versions, CSV dataset identities) and durable per-resource progress. I2 owns coordinator-only adaptation after exact signatures are published. Missing or incomplete snapshot fails closed; no filter/prefix deletion. PR #76 stays Draft.
+
+### Explicit next assignments
+
+1. **I1 P0 — PR #71:** implement QA-0030 shared port + PostgreSQL adapter/schema + repository test source; stable resource keys for each `(doc_version_hash, index_version)`, exact object key and CSV dataset. Read complete snapshot in one tenant-RLS-scoped consistent transaction. Publish exact signatures and source SHA, then source-refresh owned files onto latest master. Preserve all 30 repository methods and QA-0025 immutable manifest semantics. No I2 worker paths.
+2. **I2 P0 — PR #77 then #78:** retain dependency chain on #71; do not rebase worker composition against a stale storage head. Preserve upsert → atomic complete_ingest → exact-ID same-index stale cleanup → ACK-last and independent ACL poller. Once I1 publishes a fresh shared-storage head, refresh only the worker-owned paths and then ACL/Pinecone paths in order.
+3. **I2 P1 — PR #66:** complete F5.4 source review, especially provider error cleanup not masking original errors, SSE exactly-one-done, cancellation propagation, completed-only cache writes and tenant/principal/ACL/index identity. Keep Bedrock read timeout 60s explicit. No runtime transport claim.
+4. **I2 P2 — PR #76:** wait for I1's exact QA-0030 contract; then reapply only deletion coordinator and tests. Do not implement destructive logic against current single-version context.
+5. **I1 P1/P2 — PR #73 then #70:** finish scoped source reviews without touching I2 worker-owned paths; no runtime OAuth/JWKS/Redis or CDK/cloud operations.
+6. **I2 independent — PR #79/#80:** retain narrow source changes and await source review; do not combine unrelated paths.
+
+### Validation / guardrails
+
+All tests, lint, type-check, build, CI/workflows, migrations, CDK/Helm validation, deployments, cloud operations and runtime validation remain **NOT RUN / DEFERRED**. All listed PRs remain Draft/unmerged; no merge authorization is implied. No workflow or schedule changes, force-push, or overwrite of concurrent work.
