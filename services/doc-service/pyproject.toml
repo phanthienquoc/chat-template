@@ -6,6 +6,7 @@ dependencies = [
   "rag-contracts",
   "rag-core",
   "rag-clients",
+  "rag-storage",
   "fastapi>=0.115,<1",
   "uvicorn[standard]>=0.32,<1",
   "httpx>=0.27,<1",
@@ -16,6 +17,7 @@ dependencies = [
 rag-contracts = { workspace = true }
 rag-core = { workspace = true }
 rag-clients = { workspace = true }
+rag-storage = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
