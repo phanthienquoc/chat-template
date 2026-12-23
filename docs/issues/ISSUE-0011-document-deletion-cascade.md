@@ -1,6 +1,6 @@
 # ISSUE-0011 — Document deletion cascade lacks durable manifest and repository / Thiếu manifest bền vững và repository cho cascade delete tài liệu
 
-- **Status / Trạng thái:** Blocked by prerequisite implementation / Bị chặn bởi implementation phụ thuộc
+- **Status / Trạng thái:** Implementation in progress; F2.4 destructive scope gated on QA-0030 contract implementation / Đang triển khai; phạm vi destructive F2.4 chờ triển khai contract QA-0030
 - **Severity / Mức độ:** High / Cao
 - **Affected task / Task ảnh hưởng:** F2.4 (Implementer 2)
 - **Related issues / Issue liên quan:** ISSUE-0002 (document persistence), ISSUE-0006 (ACL/vector metadata synchronization)
@@ -132,3 +132,14 @@ PR #33 is the current fresh-master I1 F2.1/F2.3 candidate containing the shared 
 PR #33 là candidate F2.1/F2.3 mới từ master của I1, có shared deletion lifecycle/context/CSV cleanup adapter và production wiring. PR #23 chỉ còn là source tham chiếu coordinator của I2; không merge/rebase nguyên nhánh. I2 chỉ apply lại coordinator và test files trên shared port PR #33, sau khi F3.4 manifest integration đồng bộ. Không tạo DeletionRepository riêng hoặc SQL adapter trùng lặp.
 
 Source/runtime acceptance remains pending. All tests, migrations, static checks, builds and CI are NOT RUN / DEFERRED.
+## SA decision and live dependency handoff — 2026-12-23 / Quyết định SA và bàn giao dependency hiện tại
+
+QA-0030 is now DECIDED on master in commit 8dc2f0adda73cc681b167e1b03e8b3675a406fd2. An authorized document-level delete covers every immutable document version, every index-version manifest, every exact versioned object key, and every document-owned CSV dataset. Old-index rollback retention applies only to ordinary re-ingestion, not explicit document deletion.
+
+- I1 owns the trusted all-version deletion snapshot, per-resource durable progress contract, PostgreSQL adapter/schema and repository test source on PR #71. Publish exact method/type signatures and commit SHA before I2 adapts the coordinator.
+- I2 owns orchestration only on PR #76 after the I1 handoff. It must not add SQL, duplicate repository interfaces, or infer missing identifiers.
+- PR #76 remains Draft and must not perform destructive work from the current one-version context. Missing/incomplete snapshot fails closed.
+- F2.4 remains blocked for destructive source acceptance until PR #71 exposes the complete snapshot and progress API, then #76 consumes it. End-to-end acceptance also remains gated on integrated F2.1/F3.4 dependencies.
+- Validation (tests, migrations, lint, type-check, build, CI and runtime) remains NOT RUN / DEFERRED.
+
+QA-0030 is the authoritative decision; do not create another QA for this scope.
