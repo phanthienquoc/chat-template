@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from rag_contracts.auth import TenantContext
+from rag_contracts.ports.errors import ProviderError
 from rag_contracts.ports.interfaces import LlmProvider, LlmResult, LlmStreamEvent
 from rag_core.quotas import TenantQuotaExceeded, TenantQuotaManager
 from rag_query_api.service import QueryResult, RagQueryService
