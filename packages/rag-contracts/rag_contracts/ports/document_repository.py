@@ -100,7 +100,7 @@ class DocumentDeletionSnapshot:
     csv_datasets: tuple[DeletionCsvDatasetRecord, ...]
 
 
-DeletionResourceType = Literal["vectors", "object", "csv_dataset"]
+DeletionResourceType = Literal["vectors", "object"]
 
 
 @dataclass(frozen=True, slots=True)
