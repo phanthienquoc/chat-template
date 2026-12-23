@@ -1164,6 +1164,7 @@ class PostgresDocumentRepository:
         """Return the immutable all-version deletion snapshot for one operation (QA-0030)."""
         connection, transaction = await self._tenant_connection(tenant_id)
         try:
+            await connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             op_cursor = await connection.execute(
                 """SELECT doc_id, state FROM document_deletion_operations
                    WHERE tenant_id = %s AND operation_id = %s FOR UPDATE""",
@@ -1316,6 +1317,78 @@ class PostgresDocumentRepository:
                 resource_type=str(r["resource_type"]), resource_key=str(r["resource_key"]),
                 completed=bool(r["completed"]),
             ) for r in rows)
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def delete_csv_dataset_resource_atomic(
+        self, *, tenant_id: str, operation_id: str, dataset_id: str
+    ) -> DeletionResourceProgress:
+        """Drop one snapshot-owned CSV dataset and persist its progress atomically."""
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            op_cursor = await connection.execute(
+                """SELECT state FROM document_deletion_operations
+                   WHERE tenant_id = %s AND operation_id = %s FOR UPDATE""",
+                (tenant_id, operation_id),
+            )
+            operation = await op_cursor.fetchone()
+            if operation is None or str(operation["state"]) != "DELETING":
+                raise KeyError("active deletion operation not found")
+            snapshot_cursor = await connection.execute(
+                """SELECT snapshot FROM document_deletion_snapshots
+                   WHERE tenant_id = %s AND operation_id = %s FOR SHARE""",
+                (tenant_id, operation_id),
+            )
+            saved = await snapshot_cursor.fetchone()
+            if saved is None:
+                raise ValueError("immutable deletion snapshot is required")
+            raw = saved["snapshot"]
+            payload = raw if isinstance(raw, dict) else json.loads(raw)
+            matches = [d for d in payload["csv_datasets"] if d["dataset_id"] == dataset_id]
+            if len(matches) != 1:
+                raise KeyError("CSV dataset is not present exactly once in the immutable snapshot")
+            item = matches[0]
+            digest = hashlib.sha256(f"{tenant_id}\\0{dataset_id}".encode("utf-8")).hexdigest()[:24]
+            expected_table, expected_view = f"csv_data_{digest}", f"csv_dataset_{digest}"
+            if item["schema_name"] != "public" or item["table_name"] != expected_table or item["view_name"] != expected_view:
+                raise ValueError("snapshot contains unexpected generated CSV identifiers")
+            progress_cursor = await connection.execute(
+                """SELECT completed_at FROM document_deletion_resource_progress
+                   WHERE tenant_id = %s AND operation_id = %s
+                     AND resource_type = 'csv_dataset' AND resource_key = %s FOR UPDATE""",
+                (tenant_id, operation_id, dataset_id),
+            )
+            progress = await progress_cursor.fetchone()
+            if progress is None:
+                raise KeyError("CSV dataset progress key is missing")
+            if progress["completed_at"] is None:
+                registry_cursor = await connection.execute(
+                    """SELECT table_name FROM csv_datasets
+                       WHERE tenant_id = %s AND doc_id = %s AND dataset_id = %s FOR UPDATE""",
+                    (tenant_id, payload["doc_id"], dataset_id),
+                )
+                registry = await registry_cursor.fetchone()
+                if registry is None or str(registry["table_name"]) != expected_view:
+                    raise ValueError("CSV registry does not match immutable snapshot")
+                await connection.execute(sql.SQL("DROP VIEW IF EXISTS {}").format(
+                    sql.Identifier("public", expected_view)))
+                await connection.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(
+                    sql.Identifier("public", expected_table)))
+                await connection.execute(
+                    "DELETE FROM csv_datasets WHERE tenant_id = %s AND dataset_id = %s",
+                    (tenant_id, dataset_id),
+                )
+                await connection.execute(
+                    """UPDATE document_deletion_resource_progress SET completed_at = now()
+                       WHERE tenant_id = %s AND operation_id = %s
+                         AND resource_type = 'csv_dataset' AND resource_key = %s""",
+                    (tenant_id, operation_id, dataset_id),
+                )
+            result = DeletionResourceProgress(
+                resource_type="csv_dataset", resource_key=dataset_id, completed=True)
             await self._close(connection, transaction)
             return result
         except BaseException as exc:
