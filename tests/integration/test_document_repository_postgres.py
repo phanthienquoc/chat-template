@@ -1186,3 +1186,35 @@ async def test_qa0030_snapshot_replay_rejects_operation_document_mismatch():
         await repository.load_deletion_snapshot(
             tenant_id=tenant_id, operation_id=operation.operation_id
         )
+
+
+@pytest.mark.asyncio
+async def test_qa0030_snapshot_replay_rejects_duplicate_version_identity():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "2" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(DocumentCreate(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="owner-1",
+        filename="source.pdf", source_type=SourceType.PDF,
+        object_key=f"{tenant_id}/{doc_id}/{checksum}.pdf",
+        checksum_sha256=checksum, size_bytes=64,
+    ))
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "index-a", ("chunk-a",))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id,
+        idempotency_key="qa0030-duplicate-version",
+    )
+    await repository.load_deletion_snapshot(tenant_id=tenant_id, operation_id=operation.operation_id)
+    connection, transaction = await repository._tenant_connection(tenant_id)
+    try:
+        await connection.execute(
+            "UPDATE document_deletion_snapshots SET snapshot = jsonb_set(snapshot, '{versions}', (snapshot->'versions') || jsonb_build_array(snapshot->'versions'->0)) WHERE tenant_id = %s AND operation_id = %s",
+            (tenant_id, operation.operation_id),
+        )
+        await repository._close(connection, transaction)
+    except BaseException as exc:
+        await repository._close(connection, transaction, exc)
+        raise
+    with pytest.raises(ValueError, match="duplicate version resources"):
+        await repository.load_deletion_snapshot(tenant_id=tenant_id, operation_id=operation.operation_id)
