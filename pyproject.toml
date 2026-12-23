@@ -3,6 +3,7 @@ members = [
   "packages/rag-contracts",
   "packages/rag-core",
   "packages/rag-clients",
+  "packages/rag-storage",
   "services/doc-service",
   "services/query-api",
   "services/ingest-worker",
