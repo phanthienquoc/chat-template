@@ -143,6 +143,25 @@ async def test_empty_manifest_fails_closed_before_vector_csv_or_object_deletion(
 
 
 @pytest.mark.asyncio
+async def test_version_without_manifest_records_fails_closed_before_all_side_effects():
+    snap = snapshot(
+        versions=(DeletionVersionRecord("v1", "tenant-a/doc-a/v1.pdf", ()),),
+        csv_datasets=(DeletionCsvDatasetRecord("ds-1", "s1", "t1", "v1"),),
+    )
+    repo = FakeRepository(snap)
+    coordinator, vectors, objects = build(repo)
+
+    with pytest.raises(InvalidDeletionSnapshot, match="no authoritative persisted manifests"):
+        await coordinator.delete(tenant=tenant(), doc_id="doc-a", idempotency_key="key-1")
+
+    assert vectors.calls == []
+    assert not any(name == "list_progress" for name, _ in repo.calls)
+    assert not any(name == "csv" for name, _ in repo.calls)
+    assert objects.calls == []
+    assert not any(name == "complete" for name, _ in repo.calls)
+
+
+@pytest.mark.asyncio
 async def test_retry_skips_only_exact_completed_resources():
     repo = FakeRepository()
     repo.done.add(("vectors", "v1:idx-a"))

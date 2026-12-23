@@ -140,6 +140,10 @@ class DocumentDeletionCoordinator:
                 raise InvalidDeletionSnapshot("snapshot contains duplicate version/object identity")
             version_hashes.add(version.doc_version_hash)
             object_keys.add(version.object_key)
+            if not version.manifests:
+                raise InvalidDeletionSnapshot(
+                    "version has no authoritative persisted manifests"
+                )
             for manifest in version.manifests:
                 if manifest.doc_version_hash != version.doc_version_hash or not manifest.index_version:
                     raise InvalidDeletionSnapshot("manifest does not match its parent immutable version")
