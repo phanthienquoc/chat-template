@@ -1,4 +1,6 @@
 -- QA-0030: immutable per-operation deletion snapshot and per-resource retry progress.
+CREATE UNIQUE INDEX IF NOT EXISTS document_deletion_operations_tenant_operation_idx
+    ON document_deletion_operations (tenant_id, operation_id);
 CREATE TABLE IF NOT EXISTS document_deletion_snapshots (
     tenant_id text NOT NULL,
     operation_id text NOT NULL,
