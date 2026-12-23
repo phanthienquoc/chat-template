@@ -143,3 +143,17 @@ QA-0030 is now DECIDED on master in commit 8dc2f0adda73cc681b167e1b03e8b3675a406
 - Validation (tests, migrations, lint, type-check, build, CI and runtime) remains NOT RUN / DEFERRED.
 
 QA-0030 is the authoritative decision; do not create another QA for this scope.
+
+## SA live reconciliation — 2026-12-23 08:07 +07 / Đối chiếu SA trực tiếp — 2026-12-23 08:07 +07
+
+I1 has published the QA-0030 shared implementation candidate in Draft PR [#81](https://github.com/phanthienquoc/chat-template/pull/81), head `c3a4180f4954defc39a6229f18ac19df6f1906d4`, based on master `78d9e7222cfe81608d7e3e40e0dc70a35fd70cfd`. It introduces `DocumentDeletionSnapshot`, version/manifest/CSV resource records, per-resource progress, migration 005, a tenant-scoped snapshot and exact-resource APIs. This is source availability, not acceptance.
+
+SA source review found two changes required before downstream acceptance:
+1. `load_deletion_snapshot()` executes `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ` after `_tenant_connection()` has already executed `SELECT set_config(...)`; PostgreSQL requires isolation setup before the first statement in the transaction. Move isolation setup before tenant context initialization.
+2. CSV generated-identifier digest input in snapshot enumeration and atomic cleanup uses a literal backslash-zero separator, while the established loader uses a NUL separator. Reuse the canonical loader helper/encoding so existing registry identities validate consistently.
+
+The findings are recorded in PR #81 comment [7974428161](https://github.com/phanthienquoc/chat-template/pull/81#issuecomment-7974428161). I1 owns both fixes and regression-test source on #81; no I2-owned worker/coordinator paths may be changed.
+
+I2 may now start a fresh F2.4 refresh from the exact #81 head, reapplying only `services/doc-service/rag_doc_service/deletion.py` and `tests/unit/test_deletion_coordinator.py`. It must consume the published all-version snapshot and exact per-resource progress API, never the legacy one-version context. Exact resource ordering and method signatures are in [PR #76 SA handoff](https://github.com/phanthienquoc/chat-template/pull/76#issuecomment-7974428967). The coordinator remains Draft and source acceptance is pending I1's two fixes plus source review; end-to-end acceptance also depends on F2.1/F3.4 integration.
+
+Tests, migrations, lint, type-check, build, CI and runtime remain **NOT RUN / DEFERRED**.
