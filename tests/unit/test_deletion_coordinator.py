@@ -128,15 +128,18 @@ async def test_deletes_every_version_index_manifest_csv_dataset_then_objects():
 
 
 @pytest.mark.asyncio
-async def test_empty_persisted_manifest_is_marked_without_vector_delete():
+async def test_empty_manifest_fails_closed_before_vector_csv_or_object_deletion():
     snap = snapshot(versions=(DeletionVersionRecord("v1", "key", (
         DeletionManifestRecord("v1", "idx", ()),
-    )),), csv_datasets=())
+    )),), csv_datasets=(DeletionCsvDatasetRecord("ds-1", "s1", "t1", "v1"),))
     repo = FakeRepository(snap)
     coordinator, vectors, objects = build(repo)
-    await coordinator.delete(tenant=tenant(), doc_id="doc-a", idempotency_key="key-1")
+    with pytest.raises(InvalidDeletionSnapshot, match="no authoritative persisted chunk IDs"):
+        await coordinator.delete(tenant=tenant(), doc_id="doc-a", idempotency_key="key-1")
     assert vectors.calls == []
-    assert ("vectors", "v1:idx") in repo.done
+    assert not any(name == "csv" for name, _ in repo.calls)
+    assert objects.calls == []
+    assert not any(name == "complete" for name, _ in repo.calls)
 
 
 @pytest.mark.asyncio
