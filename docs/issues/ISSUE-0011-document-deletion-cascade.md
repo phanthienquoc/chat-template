@@ -197,3 +197,14 @@ These findings are closed at source-review level only; the entire PR and destruc
 I2 may refresh F2.4 from exact I1 dependency head `f228a60a21bdbfba67301b23f3800e86d4447708` (or I1's newer reconciled head), reapplying only `services/doc-service/rag_doc_service/deletion.py` and `tests/unit/test_deletion_coordinator.py`. SA handoff: [PR #82 comment #7978882430](https://github.com/phanthienquoc/chat-template/pull/82#issuecomment-7978882430). No shared contract, adapter, migration, Settings, app composition or worker edits by I2.
 
 All tests, PostgreSQL integration, lint, type-check, build, migrations, CI, runtime, CDK/Helm, deployment and cloud checks remain **NOT RUN / DEFERRED**. All PRs remain Draft/unmerged; no merge authorization, force-push or production operation is implied.
+
+
+## SA review update — 2026-12-23 12:09 +07:00
+
+**Current F2.4 candidate / Ứng viên F2.4 hiện tại:** I2 opened Draft PR #86 at head `92d7a2c00cf6656933befffb98c08b15f8e3257d`, based exactly on I1 PR #85 head `f228a60a21bdbfba67301b23f3800e86d4447708`. It changes only `services/doc-service/rag_doc_service/deletion.py` and `tests/unit/test_deletion_coordinator.py`; PR #82 is superseded as the active candidate but remains unmerged/open pending repository cleanup.
+
+**Blocking source finding / Finding source cần sửa:** PR #86 accepts a manifest with an empty `chunk_ids` tuple and records vector completion. This violates the approved QA-0030 fail-closed rule and I1's source contract: no durable producer marker proves that no vector upsert ever began. SA requested changes in PR #86 comment #7980342559. I2 must reject empty manifest IDs before all external side effects and replace the permissive empty-manifest test with a fail-closed regression. No inferred never-indexed exception is allowed.
+
+**Ownership / Phân công:** I1 retains the 21 shared contract/storage/migration/doc-service/test paths on #85 and must resolve the exact source branch ref before any safe fresh-master refresh; no guessed ref, force-push or stale docs import. I2 owns only the two #86 coordinator paths and independent reviews #84/#79/#80. I2 must not edit shared contracts, SQL, migrations or I1 paths. All PRs remain Draft/unmerged.
+
+**Validation:** tests, PostgreSQL integration, migrations, lint, type-check, build, CI and runtime remain NOT RUN / DEFERRED.
