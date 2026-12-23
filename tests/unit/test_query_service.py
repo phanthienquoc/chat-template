@@ -171,3 +171,34 @@ async def test_query_cache_isolated_between_principals_in_same_tenant():
     assert first.answer != second.answer
     assert retriever.calls == 2
     assert llm.calls == 2
+
+@pytest.mark.asyncio
+async def test_stream_cancellation_is_preserved_when_provider_aclose_fails():
+    import asyncio
+
+    class BlockingCloseLlm(StubLlm):
+        async def stream(self, *args, **kwargs):
+            try:
+                yield LlmStreamDelta(text="partial")
+                await asyncio.Event().wait()
+            finally:
+                raise RuntimeError("secondary provider close failure")
+
+    service = RagQueryService(
+        retriever=StubRetriever(),
+        llm=BlockingCloseLlm(),
+    )
+    received_delta = asyncio.Event()
+
+    async def consume():
+        async for name, _payload in service.stream_query(
+            "What is the refund policy?", tenant=tenant()
+        ):
+            if name == "delta":
+                received_delta.set()
+
+    task = asyncio.create_task(consume())
+    await asyncio.wait_for(received_delta.wait(), timeout=1)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
