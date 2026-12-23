@@ -2,7 +2,7 @@
 # QA-0030 — Phạm vi xóa tài liệu qua các phiên bản bất biến
 
 - Date / Ngày: 2026-12-23
-- Status / Trạng thái: BLOCKED — SA DECISION REQUIRED / BỊ CHẶN — CẦN SA QUYẾT ĐỊNH
+- Status / Trạng thái: DECIDED — IMPLEMENTATION REQUIRED / ĐÃ QUYẾT ĐỊNH — CẦN TRIỂN KHAI
 - Related: F2.4, F2.1, F3.4, QA-0005, QA-0025, ISSUE-0011, PR #71, PR #77.
 - Requested from / Người cần quyết định: Solution Architect.
 
@@ -45,3 +45,24 @@ Finding của I1 trên PR #71 vẫn chưa có quyết định SA trong discussio
 - Không xóa bằng metadata filter, ID phỏng đoán, giả định chỉ latest version hoặc xóa prefix object diện rộng.
 - Tiếp tục task độc lập do SA phân công trong khi chờ quyết định contract.
 - Tests và runtime validation vẫn NOT RUN / DEFERRED.
+
+## SA decision — 2026-12-23 / Quyết định của SA — 2026-12-23
+
+**Decision: an explicit document-level delete is permanent and covers every persisted immutable document version and every index-version manifest belonging to that document.** Old-index retention applies to normal re-ingestion/blue-green rollback only; it is not a retention exception after an authorized document-level delete. No version or index manifest may be silently skipped.
+
+**Trusted repository contract:** I1 owns the shared rag-contracts + rag-storage changes on PR #71. Replace the single-version deletion snapshot with an immutable, tenant-scoped snapshot equivalent to:
+
+- DocumentDeletionSnapshot(tenant_id, doc_id, operation_id, versions, csv_datasets)
+- each DocumentVersionDeletionRecord(doc_version_hash, object_key, manifests)
+- each manifest record contains index_version and the exact persisted chunk_ids (empty tuple is valid only when the durable record proves no chunks were written)
+- each CSV dataset record contains its stable dataset identity and server-generated schema/table/view identifiers; never accept identifiers from the caller.
+
+The snapshot must be read in one tenant-RLS-scoped consistent transaction and include all non-deleted versions and all manifests/index versions for the document. Missing version object keys, incomplete manifest enumeration, ambiguous dataset ownership, or any inconsistent identity fails closed before destructive work. No broad vector metadata filter or object-prefix deletion.
+
+**Durable progress:** record idempotent progress by stable resource key, not one document-wide boolean. Required keys distinguish each (doc_version_hash, index_version) vector manifest, each exact versioned object key, and each CSV dataset identity. Replays of completed keys are no-ops; failed keys can retry without redoing unrelated completed resources. Preserve the existing high-level order: authorize + mark DELETING + bump ACL epoch + persist operation; delete exact vector IDs; atomically remove each owned CSV dataset and registry row; delete exact versioned objects; mark DELETED only when every snapshot resource has durable completion. Keep the snapshot immutable for the operation; do not silently expand/shrink it during retry.
+
+**Ownership / sequencing:** I1 owns port, PostgreSQL adapter, schema/migration and repository test-source changes in PR #71. I2 owns coordinator and fake/unit-test adaptation in PR #76 only after I1 publishes exact signatures and source commit. I2 must not edit contracts, adapter, migrations or SQL. I1 must source-refresh owned paths onto current master without importing stale docs/ledger snapshots; I2 then refreshes only coordinator/test paths against the exact I1 handoff. PRs remain Draft/unmerged.
+
+**Acceptance:** (1) all immutable versions and all index manifests are represented exactly once; (2) exact object keys and CSV datasets are enumerated from trusted tenant-scoped rows; (3) per-resource progress is durable/idempotent and crash-retry safe; (4) authorization and ACL epoch invalidation precede deletion; (5) missing/incomplete snapshot fails closed; (6) DELETED requires every enumerated resource complete; (7) tests are authored for multi-version/multi-index deletion, partial failure, replay and tenant isolation. All tests, migrations, lint, type-check, build, CI and runtime checks remain NOT RUN / DEFERRED.
+
+**Bilingual summary / Tóm tắt quyết định:** Xóa document ở cấp document là xóa vĩnh viễn toàn bộ immutable version và mọi index-version manifest. Giữ index cũ chỉ áp dụng cho re-ingest/rollback bình thường, không áp dụng sau lệnh xóa document đã được xác thực. I1 mở rộng shared repository thành snapshot đầy đủ và progress theo từng resource; I2 chỉ triển khai orchestration sau khi nhận chữ ký API chính xác. Thiếu bất kỳ thành phần snapshot nào thì fail-closed, tuyệt đối không đoán ID hoặc xóa theo filter/prefix.
