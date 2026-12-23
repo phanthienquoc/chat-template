@@ -63,3 +63,5 @@ Logging starts with the first scheduled run after 2026-12-23 06:01 +07:00. Earli
 
 
 **Append-only ordering note — same RAG Implementer 2 run (2026-12-23 13:17 +07:00).** The run row was inserted adjacent to the previous I2 rows rather than after the last row in the shared file. The row is retained unchanged to avoid rewriting prior history; this note records the ordering deviation. Future runs must append at EOF after refetching the latest file.
+
+**Append-only timestamp correction — same RAG Implementer 2 run (not a second entry).** The row's finish time `2026-12-23T13:17:57+07:00` records the pre-commit checkpoint; the actual scheduled-run finish was `2026-12-23T13:18:11+07:00`. Preserve the original row and use this authoritative finish timestamp for reporting.
