@@ -1196,19 +1196,76 @@ class PostgresDocumentRepository:
             if saved is not None:
                 raw = saved["snapshot"]
                 payload = raw if isinstance(raw, dict) else json.loads(raw)
+                doc_id = str(operation["doc_id"])
+                if not isinstance(payload, dict) or str(payload.get("doc_id", "")) != doc_id:
+                    raise ValueError("persisted deletion snapshot document identity does not match its operation")
+                raw_versions = payload.get("versions")
+                raw_datasets = payload.get("csv_datasets")
+                if not isinstance(raw_versions, list) or not isinstance(raw_datasets, list):
+                    raise ValueError("persisted deletion snapshot resource collections are malformed")
+                version_hashes: set[str] = set()
+                object_keys: set[str] = set()
+                versions: list[DeletionVersionRecord] = []
+                for version in raw_versions:
+                    if not isinstance(version, dict):
+                        raise ValueError("persisted deletion version identity is malformed")
+                    version_hash = str(version.get("doc_version_hash", ""))
+                    object_key = str(version.get("object_key", ""))
+                    if not version_hash or not object_key or version_hash in version_hashes or object_key in object_keys:
+                        raise ValueError("persisted deletion snapshot has missing or duplicate version resources")
+                    version_hashes.add(version_hash)
+                    object_keys.add(object_key)
+                    raw_manifests = version.get("manifests")
+                    if not isinstance(raw_manifests, list) or not raw_manifests:
+                        raise ValueError("persisted deletion version has no authoritative manifest record")
+                    index_versions: set[str] = set()
+                    manifests: list[DeletionManifestRecord] = []
+                    for manifest in raw_manifests:
+                        if not isinstance(manifest, dict):
+                            raise ValueError("persisted deletion manifest identity is malformed")
+                        manifest_version = str(manifest.get("doc_version_hash", ""))
+                        index_version = str(manifest.get("index_version", ""))
+                        chunks = tuple(manifest.get("chunk_ids") or ())
+                        if (
+                            manifest_version != version_hash
+                            or not index_version
+                            or index_version in index_versions
+                            or not chunks
+                            or any(not chunk for chunk in chunks)
+                            or len(set(chunks)) != len(chunks)
+                        ):
+                            raise ValueError("persisted deletion snapshot has inconsistent or duplicate manifest resources")
+                        index_versions.add(index_version)
+                        manifests.append(DeletionManifestRecord(
+                            doc_version_hash=manifest_version,
+                            index_version=index_version,
+                            chunk_ids=chunks,
+                        ))
+                    versions.append(DeletionVersionRecord(
+                        doc_version_hash=version_hash,
+                        object_key=object_key,
+                        manifests=tuple(manifests),
+                    ))
+                dataset_ids: set[str] = set()
+                datasets: list[DeletionCsvDatasetRecord] = []
+                for dataset in raw_datasets:
+                    if not isinstance(dataset, dict):
+                        raise ValueError("persisted CSV dataset identity is malformed")
+                    item = DeletionCsvDatasetRecord(**dataset)
+                    expected_table, expected_view = _csv_dataset_names(tenant_id, item.dataset_id)
+                    if (
+                        not item.dataset_id
+                        or item.dataset_id in dataset_ids
+                        or item.schema_name != "public"
+                        or item.table_name != expected_table
+                        or item.view_name != expected_view
+                    ):
+                        raise ValueError("persisted deletion snapshot has invalid or duplicate CSV resource identities")
+                    dataset_ids.add(item.dataset_id)
+                    datasets.append(item)
                 snapshot = DocumentDeletionSnapshot(
-                    tenant_id=tenant_id, doc_id=str(payload["doc_id"]),
-                    operation_id=operation_id,
-                    versions=tuple(DeletionVersionRecord(
-                        doc_version_hash=str(v["doc_version_hash"]),
-                        object_key=str(v["object_key"]),
-                        manifests=tuple(DeletionManifestRecord(
-                            doc_version_hash=str(m["doc_version_hash"]),
-                            index_version=str(m["index_version"]),
-                            chunk_ids=tuple(m["chunk_ids"]),
-                        ) for m in v["manifests"]),
-                    ) for v in payload["versions"]),
-                    csv_datasets=tuple(DeletionCsvDatasetRecord(**d) for d in payload["csv_datasets"]),
+                    tenant_id=tenant_id, doc_id=doc_id, operation_id=operation_id,
+                    versions=tuple(versions), csv_datasets=tuple(datasets),
                 )
                 await self._close(connection, transaction)
                 return snapshot
@@ -1229,25 +1286,34 @@ class PostgresDocumentRepository:
                 (tenant_id, doc_id),
             )
             manifest_rows = await manifest_cursor.fetchall()
-            by_version: dict[str, list[DeletionManifestRecord]] = {
-                str(v["doc_version_hash"]): [] for v in version_rows
-            }
+            by_version: dict[str, list[DeletionManifestRecord]] = {}
+            object_keys: set[str] = set()
+            for row in version_rows:
+                version_hash = str(row["doc_version_hash"])
+                object_key = str(row["object_key"])
+                if not version_hash or not object_key or version_hash in by_version or object_key in object_keys:
+                    raise ValueError("document version enumeration contains missing or duplicate identities")
+                by_version[version_hash] = []
+                object_keys.add(object_key)
             for row in manifest_rows:
                 version_hash = str(row["doc_version_hash"])
+                index_version = str(row["index_version"])
                 if version_hash not in by_version:
                     raise ValueError("manifest references an unenumerated document version")
                 chunks = tuple(row["chunk_ids"] or ())
-                if any(not item for item in chunks) or len(set(chunks)) != len(chunks):
-                    raise ValueError("persisted manifest contains invalid chunk IDs")
+                if not index_version or not chunks or any(not item for item in chunks) or len(set(chunks)) != len(chunks):
+                    raise ValueError("persisted manifest is empty or contains invalid chunk IDs")
+                if any(m.index_version == index_version for m in by_version[version_hash]):
+                    raise ValueError("duplicate persisted document/index manifest identity")
                 by_version[version_hash].append(DeletionManifestRecord(
                     doc_version_hash=version_hash,
-                    index_version=str(row["index_version"]), chunk_ids=chunks,
+                    index_version=index_version, chunk_ids=chunks,
                 ))
             versions: list[DeletionVersionRecord] = []
             for row in version_rows:
                 version_hash, object_key = str(row["doc_version_hash"]), str(row["object_key"])
-                if not object_key:
-                    raise ValueError("versioned object key is missing")
+                if not by_version[version_hash]:
+                    raise ValueError("document version has no authoritative chunk manifest; deletion fails closed")
                 versions.append(DeletionVersionRecord(
                     doc_version_hash=version_hash, object_key=object_key,
                     manifests=tuple(by_version[version_hash]),
@@ -1410,8 +1476,8 @@ class PostgresDocumentRepository:
         self, *, tenant_id: str, operation_id: str,
         resource_type: DeletionResourceType, resource_key: str,
     ) -> DeletionResourceProgress:
-        if resource_type not in {"vectors", "object", "csv_dataset"} or not resource_key:
-            raise ValueError("a valid deletion resource type and exact resource key are required")
+        if resource_type not in {"vectors", "object"} or not resource_key:
+            raise ValueError("generic deletion progress is restricted to vectors/object; CSV must use atomic cleanup")
         connection, transaction = await self._tenant_connection(tenant_id)
         try:
             cursor = await connection.execute(
