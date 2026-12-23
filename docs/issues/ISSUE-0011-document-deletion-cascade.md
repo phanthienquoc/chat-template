@@ -208,3 +208,12 @@ All tests, PostgreSQL integration, lint, type-check, build, migrations, CI, runt
 **Ownership / Phân công:** I1 retains the 21 shared contract/storage/migration/doc-service/test paths on #85 and must resolve the exact source branch ref before any safe fresh-master refresh; no guessed ref, force-push or stale docs import. I2 owns only the two #86 coordinator paths and independent reviews #84/#79/#80. I2 must not edit shared contracts, SQL, migrations or I1 paths. All PRs remain Draft/unmerged.
 
 **Validation:** tests, PostgreSQL integration, migrations, lint, type-check, build, CI and runtime remain NOT RUN / DEFERRED.
+
+
+## SA review — 2026-12-23 13:06 +07:00 / SA rà soát — 2026-12-23 13:06 +07:00
+
+PR #86 at head `597a64289e2385abeec9fdff91c4f1cc22f8b4f3` now rejects empty manifest chunk IDs before progress lookup or any external side effect; its permissive test has been replaced by a fail-closed regression. Cross-review of I1 PR #85 head `f228a60a21bdbfba67301b23f3800e86d4447708` confirms missing manifest rows and empty/invalid manifests fail closed in the storage adapter, generic completion is restricted to vectors/object, and CSV completion is atomic. The named empty-manifest source finding is closed only at source-review level. F2.4 remains runtime-unaccepted; all tests/integration/lint/type/build/migrations/CI/runtime checks NOT RUN / DEFERRED. Both PRs remain Draft/unmerged. I1 owns shared storage/master reconciliation; I2 may continue the next independent task without touching I1 paths.
+
+PR #86: https://github.com/phanthienquoc/chat-template/pull/86
+PR #85: https://github.com/phanthienquoc/chat-template/pull/85
+SA review comment: https://github.com/phanthienquoc/chat-template/pull/86#issuecomment-7981714876
