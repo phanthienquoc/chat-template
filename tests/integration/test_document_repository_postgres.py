@@ -1041,3 +1041,61 @@ async def test_concurrent_principal_group_replacements_are_serialized():
     }
     assert sorted(versions) == [1, 2]
     assert acl_version == 2
+
+
+@pytest.mark.asyncio
+async def test_qa0030_deletion_snapshot_enumerates_all_index_manifests_and_resource_progress():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "d" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(DocumentCreate(
+        tenant_id=tenant_id, doc_id=doc_id, owner_id="owner-1",
+        filename="source.pdf", source_type=SourceType.PDF,
+        object_key=f"{tenant_id}/{doc_id}/{checksum}.pdf",
+        checksum_sha256=checksum, size_bytes=64,
+    ))
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "index-a", ("a1", "a2"))
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "index-b", ("b1",))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="qa0030-snapshot"
+    )
+
+    snapshot = await repository.load_deletion_snapshot(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert snapshot.tenant_id == tenant_id
+    assert snapshot.doc_id == doc_id
+    assert len(snapshot.versions) == 1
+    version = snapshot.versions[0]
+    assert version.doc_version_hash == checksum
+    assert version.object_key == f"{tenant_id}/{doc_id}/{checksum}.pdf"
+    assert {(m.index_version, m.chunk_ids) for m in version.manifests} == {
+        ("index-a", ("a1", "a2")), ("index-b", ("b1",)),
+    }
+
+    # The persisted operation snapshot is immutable on retry; later manifests
+    # must not silently expand the resource set already authorized for deletion.
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "index-c", ("c1",))
+    replay = await repository.load_deletion_snapshot(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert replay == snapshot
+
+    progress = await repository.list_deletion_resource_progress(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert {(item.resource_type, item.resource_key, item.completed) for item in progress} == {
+        ("vectors", f"{checksum}:index-a", False),
+        ("vectors", f"{checksum}:index-b", False),
+        ("object", f"{tenant_id}/{doc_id}/{checksum}.pdf", False),
+    }
+    await repository.record_deletion_resource_completed(
+        tenant_id=tenant_id, operation_id=operation.operation_id,
+        resource_type="vectors", resource_key=f"{checksum}:index-a",
+    )
+    replay_progress = await repository.list_deletion_resource_progress(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert next(p for p in replay_progress if p.resource_key == f"{checksum}:index-a").completed
+    assert not next(p for p in replay_progress if p.resource_key == f"{checksum}:index-b").completed
