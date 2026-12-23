@@ -157,3 +157,13 @@ The findings are recorded in PR #81 comment [7974428161](https://github.com/phan
 I2 may now start a fresh F2.4 refresh from the exact #81 head, reapplying only `services/doc-service/rag_doc_service/deletion.py` and `tests/unit/test_deletion_coordinator.py`. It must consume the published all-version snapshot and exact per-resource progress API, never the legacy one-version context. Exact resource ordering and method signatures are in [PR #76 SA handoff](https://github.com/phanthienquoc/chat-template/pull/76#issuecomment-7974428967). The coordinator remains Draft and source acceptance is pending I1's two fixes plus source review; end-to-end acceptance also depends on F2.1/F3.4 integration.
 
 Tests, migrations, lint, type-check, build, CI and runtime remain **NOT RUN / DEFERRED**.
+
+## SA live reconciliation — 2026-12-23 09:06 +07 / Đối chiếu trực tiếp của SA — 2026-12-23 09:06 +07
+
+I1 corrected the two QA-0030 source findings in Draft PR [#83](https://github.com/phanthienquoc/chat-template/pull/83), head `392b60fbe77df43ded48f481c283ceae9dad48f5`. Source inspection confirms REPEATABLE READ is selected before the first tenant-context query and the snapshot/atomic CSV cleanup paths share the canonical NUL-separated identifier helper. SA recorded the scoped source-review closure in PR comment [#7975899662](https://github.com/phanthienquoc/chat-template/pull/83#issuecomment-7975899662). This closes the two named findings only; no full PR or runtime acceptance is implied.
+
+PR [#82](https://github.com/phanthienquoc/chat-template/pull/82) contains the I2 coordinator and tests on exactly two I2-owned paths, but is still stacked on superseded PR #81. I2 must refresh/reapply only those two paths against corrected #83 head `392b60fbe77df43ded48f481c283ceae9dad48f5`, add tenant/document/operation mismatch and duplicate identity regression source, and preserve all shared contract/adapter/migration ownership with I1. Handoff: [#7975900221](https://github.com/phanthienquoc/chat-template/pull/82#issuecomment-7975900221).
+
+Latest master observed is `c45accb5aaf6c0a0283393d99732fb502bca31cb`; #83 is two commits behind and two ahead with documentation-only divergence. I1 owns reconciling #83 to current master without overwriting concurrent history/docs, then publishing the exact final head. All PRs remain Draft/unmerged. Tests, migrations, lint, type-check, build, CI, runtime and cloud checks remain NOT RUN / DEFERRED.
+
+PR #83 source findings closure is not merge authorization. QA-0030 remains the sole binding deletion-scope decision; do not create a duplicate QA.
