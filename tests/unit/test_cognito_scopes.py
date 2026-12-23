@@ -86,3 +86,26 @@ def test_resource_server_identifier_rejects_values_outside_cognito_api_contract(
 ):
     with pytest.raises(ValueError, match="resource-server identifier"):
         CognitoScopeMapper.from_entries(identifier, ("rag:query=query",))
+
+
+@pytest.mark.parametrize(
+    "scope_name",
+    (
+        "",
+        'read"all',
+        r"read\all",
+        "read/all",
+        "read all",
+        "x" * 257,
+    ),
+)
+def test_scope_name_rejects_values_outside_cognito_api_contract(scope_name):
+    with pytest.raises(ValueError, match="Cognito scope name"):
+        CognitoScopeMapper.from_entries("rag", (f"rag:query={scope_name}",))
+
+
+def test_scope_name_accepts_cognito_punctuation_and_colons():
+    configured = CognitoScopeMapper.from_entries(
+        "rag", ("rag:query=documents:read",)
+    )
+    assert configured.to_provider(("rag:query",)) == ("rag/documents:read",)

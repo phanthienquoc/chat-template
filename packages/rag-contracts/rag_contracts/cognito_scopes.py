@@ -46,10 +46,9 @@ class CognitoScopeMapper:
             ):
                 raise ValueError("canonical Cognito scope must be an exact colon-delimited scope")
             if (
-                not scope_name
-                or scope_name.strip() != scope_name
-                or "/" in scope_name
-                or any(char.isspace() for char in scope_name)
+                not isinstance(scope_name, str)
+                or not 1 <= len(scope_name) <= 256
+                or re.fullmatch(r"[\x21\x23-\x2E\x30-\x5B\x5D-\x7E]+", scope_name) is None
             ):
                 raise ValueError("Cognito scope name is invalid")
             wire = f"{identifier}/{scope_name}"
