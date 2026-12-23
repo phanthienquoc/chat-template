@@ -259,6 +259,10 @@ class DocumentRepository(Protocol):
         self, *, tenant_id: str, operation_id: str
     ) -> tuple[DeletionResourceProgress, ...]: ...
 
+    async def delete_csv_dataset_resource_atomic(
+        self, *, tenant_id: str, operation_id: str, dataset_id: str
+    ) -> DeletionResourceProgress: ...
+
     async def record_deletion_resource_completed(
         self, *, tenant_id: str, operation_id: str,
         resource_type: DeletionResourceType, resource_key: str,
