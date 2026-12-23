@@ -25,6 +25,12 @@ from rag_contracts.ports.document_repository import (
     IngestCompletionResult,
     DeletionContext,
     DeletionProgress,
+    DeletionResourceProgress,
+    DeletionResourceType,
+    DeletionManifestRecord,
+    DeletionVersionRecord,
+    DeletionCsvDatasetRecord,
+    DocumentDeletionSnapshot,
     DeletionStep,
     DocumentCreate,
     DocumentSnapshot,
@@ -1146,6 +1152,203 @@ class PostgresDocumentRepository:
                 (operation_id, tenant_id, doc_id, idempotency_key),
             )
             result = self._deletion_progress(await insert_cursor.fetchone())
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def load_deletion_snapshot(
+        self, *, tenant_id: str, operation_id: str
+    ) -> DocumentDeletionSnapshot:
+        """Return the immutable all-version deletion snapshot for one operation (QA-0030)."""
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            op_cursor = await connection.execute(
+                """SELECT doc_id, state FROM document_deletion_operations
+                   WHERE tenant_id = %s AND operation_id = %s FOR UPDATE""",
+                (tenant_id, operation_id),
+            )
+            operation = await op_cursor.fetchone()
+            if operation is None:
+                raise KeyError("deletion operation not found")
+            if str(operation["state"]) not in {"DELETING", "RETRYABLE"}:
+                raise ValueError("deletion operation is not active")
+            saved_cursor = await connection.execute(
+                """SELECT snapshot FROM document_deletion_snapshots
+                   WHERE tenant_id = %s AND operation_id = %s""",
+                (tenant_id, operation_id),
+            )
+            saved = await saved_cursor.fetchone()
+            if saved is not None:
+                raw = saved["snapshot"]
+                payload = raw if isinstance(raw, dict) else json.loads(raw)
+                snapshot = DocumentDeletionSnapshot(
+                    tenant_id=tenant_id, doc_id=str(payload["doc_id"]),
+                    operation_id=operation_id,
+                    versions=tuple(DeletionVersionRecord(
+                        doc_version_hash=str(v["doc_version_hash"]),
+                        object_key=str(v["object_key"]),
+                        manifests=tuple(DeletionManifestRecord(
+                            doc_version_hash=str(m["doc_version_hash"]),
+                            index_version=str(m["index_version"]),
+                            chunk_ids=tuple(m["chunk_ids"]),
+                        ) for m in v["manifests"]),
+                    ) for v in payload["versions"]),
+                    csv_datasets=tuple(DeletionCsvDatasetRecord(**d) for d in payload["csv_datasets"]),
+                )
+                await self._close(connection, transaction)
+                return snapshot
+
+            doc_id = str(operation["doc_id"])
+            versions_cursor = await connection.execute(
+                """SELECT doc_version_hash, object_key FROM document_versions
+                   WHERE tenant_id = %s AND doc_id = %s ORDER BY doc_version_hash FOR SHARE""",
+                (tenant_id, doc_id),
+            )
+            version_rows = await versions_cursor.fetchall()
+            if not version_rows:
+                raise ValueError("complete persisted document-version enumeration is required")
+            manifest_cursor = await connection.execute(
+                """SELECT doc_version_hash, index_version, chunk_ids FROM chunk_manifest
+                   WHERE tenant_id = %s AND doc_id = %s
+                   ORDER BY doc_version_hash, index_version FOR SHARE""",
+                (tenant_id, doc_id),
+            )
+            manifest_rows = await manifest_cursor.fetchall()
+            by_version: dict[str, list[DeletionManifestRecord]] = {
+                str(v["doc_version_hash"]): [] for v in version_rows
+            }
+            for row in manifest_rows:
+                version_hash = str(row["doc_version_hash"])
+                if version_hash not in by_version:
+                    raise ValueError("manifest references an unenumerated document version")
+                chunks = tuple(row["chunk_ids"] or ())
+                if any(not item for item in chunks) or len(set(chunks)) != len(chunks):
+                    raise ValueError("persisted manifest contains invalid chunk IDs")
+                by_version[version_hash].append(DeletionManifestRecord(
+                    doc_version_hash=version_hash,
+                    index_version=str(row["index_version"]), chunk_ids=chunks,
+                ))
+            versions: list[DeletionVersionRecord] = []
+            for row in version_rows:
+                version_hash, object_key = str(row["doc_version_hash"]), str(row["object_key"])
+                if not object_key:
+                    raise ValueError("versioned object key is missing")
+                versions.append(DeletionVersionRecord(
+                    doc_version_hash=version_hash, object_key=object_key,
+                    manifests=tuple(by_version[version_hash]),
+                ))
+
+            datasets_cursor = await connection.execute(
+                """SELECT dataset_id, table_name FROM csv_datasets
+                   WHERE tenant_id = %s AND doc_id = %s ORDER BY dataset_id FOR SHARE""",
+                (tenant_id, doc_id),
+            )
+            dataset_rows = await datasets_cursor.fetchall()
+            datasets: list[DeletionCsvDatasetRecord] = []
+            for row in dataset_rows:
+                dataset_id, table_name = str(row["dataset_id"]), str(row["table_name"])
+                digest = hashlib.sha256(f"{tenant_id}\\0{dataset_id}".encode("utf-8")).hexdigest()[:24]
+                if table_name != f"csv_dataset_{digest}":
+                    raise ValueError("CSV registry contains unexpected generated table identity")
+                datasets.append(DeletionCsvDatasetRecord(
+                    dataset_id=dataset_id, schema_name="public",
+                    table_name=f"csv_data_{digest}", view_name=table_name,
+                ))
+            snapshot = DocumentDeletionSnapshot(
+                tenant_id=tenant_id, doc_id=doc_id, operation_id=operation_id,
+                versions=tuple(versions), csv_datasets=tuple(datasets),
+            )
+            payload = {
+                "doc_id": doc_id,
+                "versions": [{
+                    "doc_version_hash": v.doc_version_hash, "object_key": v.object_key,
+                    "manifests": [{
+                        "doc_version_hash": m.doc_version_hash,
+                        "index_version": m.index_version, "chunk_ids": list(m.chunk_ids),
+                    } for m in v.manifests],
+                } for v in snapshot.versions],
+                "csv_datasets": [{
+                    "dataset_id": d.dataset_id, "schema_name": d.schema_name,
+                    "table_name": d.table_name, "view_name": d.view_name,
+                } for d in snapshot.csv_datasets],
+            }
+            await connection.execute(
+                """INSERT INTO document_deletion_snapshots
+                   (tenant_id, operation_id, doc_id, snapshot)
+                   VALUES (%s, %s, %s, %s::jsonb)""",
+                (tenant_id, operation_id, doc_id, json.dumps(payload, sort_keys=True)),
+            )
+            resources: list[tuple[str, str]] = []
+            for version in snapshot.versions:
+                for manifest in version.manifests:
+                    resources.append(("vectors", f"{version.doc_version_hash}:{manifest.index_version}"))
+                resources.append(("object", version.object_key))
+            resources.extend(("csv_dataset", dataset.dataset_id) for dataset in snapshot.csv_datasets)
+            for resource_type, resource_key in resources:
+                await connection.execute(
+                    """INSERT INTO document_deletion_resource_progress
+                       (tenant_id, operation_id, resource_type, resource_key)
+                       VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING""",
+                    (tenant_id, operation_id, resource_type, resource_key),
+                )
+            await self._close(connection, transaction)
+            return snapshot
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def list_deletion_resource_progress(
+        self, *, tenant_id: str, operation_id: str
+    ) -> tuple[DeletionResourceProgress, ...]:
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """SELECT resource_type, resource_key, completed_at IS NOT NULL AS completed
+                   FROM document_deletion_resource_progress
+                   WHERE tenant_id = %s AND operation_id = %s
+                   ORDER BY resource_type, resource_key""",
+                (tenant_id, operation_id),
+            )
+            rows = await cursor.fetchall()
+            result = tuple(DeletionResourceProgress(
+                resource_type=str(r["resource_type"]), resource_key=str(r["resource_key"]),
+                completed=bool(r["completed"]),
+            ) for r in rows)
+            await self._close(connection, transaction)
+            return result
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def record_deletion_resource_completed(
+        self, *, tenant_id: str, operation_id: str,
+        resource_type: DeletionResourceType, resource_key: str,
+    ) -> DeletionResourceProgress:
+        if resource_type not in {"vectors", "object", "csv_dataset"} or not resource_key:
+            raise ValueError("a valid deletion resource type and exact resource key are required")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """UPDATE document_deletion_resource_progress
+                   SET completed_at = COALESCE(completed_at, now())
+                   WHERE tenant_id = %s AND operation_id = %s
+                     AND resource_type = %s AND resource_key = %s
+                     AND EXISTS (
+                       SELECT 1 FROM document_deletion_operations o
+                       WHERE o.tenant_id = %s AND o.operation_id = %s AND o.state = 'DELETING'
+                     )
+                   RETURNING resource_type, resource_key, completed_at IS NOT NULL AS completed""",
+                (tenant_id, operation_id, resource_type, resource_key, tenant_id, operation_id),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError("active deletion resource was not present in the immutable snapshot")
+            result = DeletionResourceProgress(
+                resource_type=str(row["resource_type"]), resource_key=str(row["resource_key"]),
+                completed=bool(row["completed"]),
+            )
             await self._close(connection, transaction)
             return result
         except BaseException as exc:
