@@ -25,3 +25,17 @@ from rag_contracts.ports.document_repository import (
 )
 
 __all__ += ["ChunkManifestRecord", "DocumentRepository", "IngestCompletionResult"]
+
+from rag_contracts.ports.document_repository import (
+    DeletionCsvDatasetRecord,
+    DeletionManifestRecord,
+    DeletionResourceProgress,
+    DeletionResourceType,
+    DeletionVersionRecord,
+    DocumentDeletionSnapshot,
+)
+
+__all__ += [
+    "DeletionCsvDatasetRecord", "DeletionManifestRecord", "DeletionResourceProgress",
+    "DeletionResourceType", "DeletionVersionRecord", "DocumentDeletionSnapshot",
+]
