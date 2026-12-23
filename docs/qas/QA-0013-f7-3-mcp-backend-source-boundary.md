@@ -2,7 +2,7 @@
 # QA-0013 — Ranh giới source F7.3 và khoảng trống MCP backend
 
 - Date / Ngày: 2026-12-22
-- Status / Trạng thái: Accepted implementation split; endpoint contract remains unresolved / Chấp nhận phân tách triển khai; contract endpoint còn chưa xác định
+- Status / Trạng thái: SOURCE-ONLY BOUNDARY ACCEPTED; concrete backend BLOCKED pending versioned downstream contracts / CHẤP NHẬN RANH GIỚI SOURCE-ONLY; backend cụ thể BLOCKED chờ downstream contract có version
 - Scope / Phạm vi: F1.3, F7.2, F7.3
 
 ## 1. Evidence reviewed / Bằng chứng đã rà soát
@@ -97,3 +97,18 @@ Master hiện tại trong `services/mcp-server/rag_mcp_server/capabilities.py` �
 **Binding implementation path / Đường triển khai bắt buộc:** I2 should implement a concrete backend only by adding/using explicitly typed downstream contracts that preserve the existing `McpBackend` method semantics. Keep tenant identity from verified assertion context, never accept tenant_id from MCP tool arguments. Doc-service metadata/page/list/schema routes must enforce the service credential and independently enforce tenant/document ACL; query operations must preserve the authoritative ACL post-check and return typed citations/items. If route DTOs are added, define them in shared rag-contracts first and keep request/response schemas versioned and bounded. Do not tunnel arbitrary method names through one generic untyped endpoint.
 
 **Đường triển khai ràng buộc:** I2 chỉ implement backend cụ thể bằng downstream contract typed được bổ sung/sử dụng rõ ràng, giữ semantics của `McpBackend`. Tenant identity phải lấy từ assertion đã verify, không nhận tenant_id từ tool arguments. Doc-service routes metadata/page/list/schema phải enforce service credential và tự kiểm tra tenant/document ACL; query operations giữ authoritative ACL post-check và trả typed citations/items. Nếu bổ sung route DTO, định nghĩa trong shared rag-contracts trước, schema request/response có version và giới hạn kích thước. Không tunnel method name tùy ý qua một generic endpoint không typed.
+
+
+## SA decision — scheduled run 10 / Quyết định SA — lượt chạy 10
+
+The current source-only boundary is accepted: the typed capability registry/port and fail-closed unavailable backend may remain as the contract scaffold, but F7.2 is NOT COMPLETE and no concrete HTTP backend is authorized until versioned downstream request/response DTOs and route ownership are approved for PDF search, CSV semantic, CSV SQL, source listing, document metadata/page and CSV schema. The existing POST /v1/query SSE endpoint is not a typed substitute for the MCP method contracts.
+
+Keep four tools, three resource templates and two prompts as metadata only. Do not return successful operation results while the backend is unavailable. Do not guess routes, DTOs, URI templates, SQL semantics, or tenant inputs. Tenant identity remains derived only from verified assertion context. The downstream contract must define scope, ACL enforcement, bounds, typed errors and service-bearer + RS256 assertion propagation. Shared DTOs belong in rag-contracts; doc-service/query-api own route implementation; I2 owns MCP adapter only after exact signatures are approved.
+
+I2 is released from repeated F7.2 attempts and reassigned to SA second-pass source review #84 → #79 → #80. I1 retains P0 fresh-master reapplication of the 21 source paths from PR #85 head f228a60a21bdbfba67301b23f3800e86d4447708 onto master ed28799c3cd4ec1234269f171afffe8efcc5d693, excluding stale docs. All execution-dependent validation remains NOT RUN / DEFERRED.
+
+Ranh giới source-only hiện tại được chấp nhận: typed capability registry/port và unavailable backend fail-closed được giữ làm contract scaffold, nhưng F7.2 CHƯA HOÀN TẤT và chưa được phép tạo HTTP backend cụ thể cho tới khi DTO request/response có version và owner route được duyệt cho PDF search, CSV semantic, CSV SQL, source listing, document metadata/page và CSV schema. POST /v1/query hiện tại trả SSE, không thay thế typed contract của MCP.
+
+Giữ 4 tools, 3 resource templates và 2 prompts ở dạng metadata. Không trả kết quả thành công khi backend unavailable. Không tự đoán route, DTO, URI template, SQL semantics hoặc tenant input. Tenant chỉ lấy từ assertion context đã xác thực. Contract downstream phải định nghĩa scope, ACL, giới hạn, typed error và truyền service bearer + RS256 assertion. DTO dùng chung thuộc rag-contracts; doc-service/query-api sở hữu route; I2 chỉ sở hữu MCP adapter sau khi chữ ký chính xác được duyệt.
+
+I2 được giải phóng khỏi việc thử F7.2 lặp lại và chuyển sang SA second-pass source review #84 → #79 → #80. I1 giữ P0 fresh-master reapplication 21 source paths từ PR #85 head f228a60a21bdbfba67301b23f3800e86d4447708 lên master ed28799c3cd4ec1234269f171afffe8efcc5d693, không mang theo docs cũ. Mọi validation phụ thuộc môi trường vẫn NOT RUN / DEFERRED.
