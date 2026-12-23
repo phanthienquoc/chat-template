@@ -1,0 +1,138 @@
+"""AWS Bedrock Converse, Titan Embeddings and Cohere Rerank adapters."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any, Sequence
+
+from botocore.exceptions import BotoCoreError, ClientError
+
+from rag_contracts.ports.errors import (
+    ContentBlocked,
+    ProviderError,
+    ProviderRateLimited,
+    ProviderUnavailable,
+)
+from rag_contracts.ports.interfaces import Embedding, LlmResult, RankedDocument
+
+
+def _map_bedrock_error(error: Exception) -> Exception:
+    if isinstance(error, ClientError):
+        code = error.response.get("Error", {}).get("Code", "")
+        status_code = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0)
+        if status_code == 429 or code in {"ThrottlingException", "TooManyRequestsException"}:
+            return ProviderRateLimited("Bedrock rate limit exceeded")
+        if status_code >= 500 or code in {"ServiceUnavailableException", "ModelTimeoutException"}:
+            return ProviderUnavailable("Bedrock model is temporarily unavailable")
+        if code in {"ContentFilteredException", "GuardrailIntervenedException"}:
+            return ContentBlocked("Bedrock guardrail blocked the request")
+        return ProviderError(f"Bedrock request failed: {code}")
+    if isinstance(error, BotoCoreError):
+        return ProviderUnavailable("Bedrock transport failed")
+    return ProviderError("Bedrock request failed")
+
+
+class BedrockLlmProvider:
+    def __init__(self, *, client: Any, model: str) -> None:
+        if not model:
+            raise ValueError("Bedrock model id is required")
+        self.client = client
+        self.model = model
+
+    async def generate(
+        self,
+        prompt: str,
+        *,
+        system_prompt: str | None = None,
+        temperature: float = 0.0,
+        max_tokens: int = 2048,
+    ) -> LlmResult:
+        arguments: dict[str, Any] = {
+            "modelId": self.model,
+            "messages": [{"role": "user", "content": [{"text": prompt}]}],
+            "inferenceConfig": {"temperature": temperature, "maxTokens": max_tokens},
+        }
+        if system_prompt:
+            arguments["system"] = [{"text": system_prompt}]
+        try:
+            response = await asyncio.to_thread(self.client.converse, **arguments)
+        except (ClientError, BotoCoreError) as exc:
+            raise _map_bedrock_error(exc) from exc
+        output = response.get("output", {}).get("message", {}).get("content", [])
+        text = "".join(item.get("text", "") for item in output if "text" in item)
+        usage = response.get("usage", {})
+        return LlmResult(
+            text=text,
+            model=self.model,
+            input_tokens=int(usage.get("inputTokens", 0)),
+            output_tokens=int(usage.get("outputTokens", 0)),
+        )
+
+
+class BedrockEmbeddingProvider:
+    def __init__(self, *, client: Any, model: str, dimension: int) -> None:
+        if not model or dimension < 1:
+            raise ValueError("model and positive embedding dimension are required")
+        self.client = client
+        self.model = model
+        self.dimension = dimension
+
+    async def embed(
+        self, texts: Sequence[str], *, input_type: str = "query"
+    ) -> list[Embedding]:
+        results: list[Embedding] = []
+        for text in texts:
+            body = json.dumps(
+                {"inputText": text, "dimensions": self.dimension, "normalize": True}
+            )
+            try:
+                response = await asyncio.to_thread(
+                    self.client.invoke_model,
+                    modelId=self.model,
+                    body=body,
+                    accept="application/json",
+                    contentType="application/json",
+                )
+            except (ClientError, BotoCoreError) as exc:
+                raise _map_bedrock_error(exc) from exc
+            payload = json.loads(response["body"].read())
+            values = tuple(payload.get("embedding", []))
+            if len(values) != self.dimension:
+                raise ValueError("Bedrock embedding dimension does not match configured index")
+            results.append(Embedding(values=values))
+        return results
+
+
+class BedrockRerankProvider:
+    def __init__(self, *, client: Any, model: str) -> None:
+        if not model:
+            raise ValueError("Bedrock rerank model id is required")
+        self.client = client
+        self.model = model
+
+    async def rerank(
+        self, query: str, documents: Sequence[str], *, top_n: int
+    ) -> list[RankedDocument]:
+        if not 1 <= top_n <= 100:
+            raise ValueError("top_n must be between 1 and 100")
+        if not documents:
+            return []
+        body = json.dumps(
+            {"query": query, "documents": list(documents), "top_n": min(top_n, len(documents))}
+        )
+        try:
+            response = await asyncio.to_thread(
+                self.client.invoke_model,
+                modelId=self.model,
+                body=body,
+                accept="application/json",
+                contentType="application/json",
+            )
+        except (ClientError, BotoCoreError) as exc:
+            raise _map_bedrock_error(exc) from exc
+        payload = json.loads(response["body"].read())
+        return [
+            RankedDocument(index=int(item["index"]), score=float(item["relevance_score"]))
+            for item in payload.get("results", [])
+        ]

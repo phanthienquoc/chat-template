@@ -1,0 +1,14 @@
+{
+  "name": "rag-platform-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "RAG MVP workspace command aliases",
+  "scripts": {
+    "test:unit": "uv run --all-packages pytest",
+    "test:unit:infra": "npm --prefix infra test",
+    "test:unit:all": "npm run test:unit && npm run test:unit:infra",
+    "lint": "uv run --all-packages ruff check .",
+    "typecheck": "uv run --all-packages mypy packages services jobs",
+    "validate": "npm run lint && npm run typecheck && npm run test:unit:all"
+  }
+}

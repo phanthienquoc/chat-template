@@ -1,0 +1,18 @@
+dataset_name: sales
+primary_key: order_id
+columns:
+  order_id:
+    data_type: string
+    required: true
+  order_date:
+    data_type: date
+    required: true
+  amount:
+    data_type: number
+    required: true
+  currency:
+    data_type: string
+    required: true
+  customer_email:
+    data_type: string
+    pii: true
