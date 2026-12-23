@@ -146,6 +146,8 @@ class DocumentDeletionCoordinator:
                 key = (manifest.doc_version_hash, manifest.index_version)
                 if key in manifest_keys:
                     raise InvalidDeletionSnapshot("snapshot contains duplicate version/index manifest")
+                if not manifest.chunk_ids:
+                    raise InvalidDeletionSnapshot("manifest has no authoritative persisted chunk IDs")
                 if len(set(manifest.chunk_ids)) != len(manifest.chunk_ids) or any(
                     not chunk_id for chunk_id in manifest.chunk_ids
                 ):
