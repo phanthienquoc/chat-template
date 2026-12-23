@@ -24,6 +24,7 @@ Logging starts with the first scheduled run after 2026-12-23 06:01 +07:00. Earli
 |---|---|---|---|---|
 | unavailable | 2026-12-23T06:18:08+07:00 | 2026-12-23T06:20:19+07:00 | completed | Implemented fresh-master F3.4 worker refresh in Draft PR #77 (`feat/rag-f3-4-worker-refresh-run6-20261223`, head `3c2b1f99afc438824dbe583c40bff762e702def9`), stacked on I1 tracing helper PR #73 / shared-storage PR #71. Preserves immutable manifest completion, exact same-index stale-vector cleanup, ACK-last; integrates best-effort `sqs_consumer_span`. PR #63 is superseded; I2 F2.2 PR #64 must be refreshed onto #77 next. Tests/lint/type/build/CI/runtime NOT RUN / DEFERRED. |
 
+| 9f94ca5e-5a98-8327-a3e3-b359981fc247 | 2026-12-23T07:22:11+07:00 | 2026-12-23T07:23:26+07:00 | completed | F5.4 source review on Draft PR #66: identified cleanup-close exceptions in Bedrock/provider and query-stream wrappers can mask the primary typed provider error or cancellation; posted scoped SA/I2 review comment #7973271206 requesting exception-preserving cleanup and deterministic regressions. F2.4 remains held on PR #76 until I1 publishes the QA-0030 all-version snapshot/per-resource progress API on #71. No implementation source commit this run. Tests/lint/type/build/CI/runtime NOT RUN / DEFERRED. |
 ## Logging rules
 
 - Append exactly one row per actual scheduled run, including no-change runs; do not fabricate a run when the scheduler did not execute.
