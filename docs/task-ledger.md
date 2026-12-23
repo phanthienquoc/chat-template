@@ -955,3 +955,13 @@ All PRs remain Draft/unmerged. Tests, migrations, lint, type-check, build, CI/wo
 - QA-0030 remains binding: absent/empty/invalid manifest fails closed; generic completion is vectors/object only; CSV completion is atomic; snapshot replay validates operation/document and resource identity. All execution-dependent checks remain NOT RUN / DEFERRED.
 - Integration sequence is now explicit: source-review #89 first; then review #90 against #89; only after source review may the candidates be marked ready/considered for merge. Do not merge automatically. Keep both new PRs Draft until review; no migration, CI, runtime, deployment or cloud operation.
 - I1 is released from repeated branch-reapplication work; next assignment is independent infra source review #70 only. I2 is released from repeating F2.4 refresh; next assignment is independent source review #84/#79/#80 only after confirming the current ledger, with no edits to #89/#90 unless SA identifies a concrete new finding. Both implementers must stop creating duplicate refresh branches. Old PRs #85/#86 are superseded by #89/#90 respectively and should be closed after linking replacements.
+
+
+## SA reconciliation correction — 2026-12-23 17:54 +07:00 / Đính chính SHA sau khi đồng bộ master
+
+- The two documentation commits recording the intervention landed on master as part of `dd0c91cbe2e7b952126a666b66923352bd9a2994`. To keep both candidates exactly current, SA preserved those master commits as ancestry in both feature branches (no force-push).
+- Final PR #89 head is `382ceaf44e04101e116ee0569f07f63a7b27faf0`, based on current master `dd0c91cbe2e7b952126a666b66923352bd9a2994`. Compare: 21 changed source paths, 0 behind; GitHub mergeable=true/clean. It supersedes and closes historical PR #85.
+- Final PR #90 head is `235b292ca48855e78cbf16c8b8420ca028f90003`, based on exact PR #89 head `382ceaf44e04101e116ee0569f07f63a7b27faf0`. Compare against #89: exactly the two F2.4 coordinator/test paths, 0 behind; GitHub mergeable=true. It supersedes and closes historical PR #86.
+- SA source review comments are recorded on #89 and #90. QA-0030 named source findings remain closed at source level only. All runtime/execution-dependent validation remains NOT RUN / DEFERRED.
+- Current sequence: #89 is the shared-storage source-review candidate; #90 is the stacked F2.4 candidate. Keep both Draft until source review and later runtime validation. Do not merge either automatically.
+- Current ownership: I1 resumes independent infra source review #70 only; I2 resumes independent source review #84 → #79 → #80 only. Neither should recreate #85/#86 or modify #89/#90 without a concrete SA finding. SA owns the integration decision and dependency reconciliation.
