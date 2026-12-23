@@ -184,3 +184,33 @@ async def test_pinecone_rerank_maps_rate_limit_and_skips_empty_batches():
         assert calls == []
         with pytest.raises(ProviderRateLimited):
             await provider.rerank("q", ["doc"], top_n=1)
+
+@pytest.mark.asyncio
+async def test_bedrock_provider_error_is_not_masked_by_stream_close_error():
+    from rag_contracts.ports.errors import ProviderRateLimited
+
+    class BrokenCloseStream:
+        def __init__(self):
+            self.events = iter([
+                {"throttlingException": {"message": "private provider detail"}}
+            ])
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            return next(self.events)
+
+        def close(self):
+            raise RuntimeError("secondary close failure")
+
+    class FakeBedrock:
+        def __init__(self):
+            self.stream = BrokenCloseStream()
+
+        def converse_stream(self, **kwargs):
+            return {"stream": self.stream}
+
+    provider = BedrockLlmProvider(client=FakeBedrock(), model="bedrock-test")
+    with pytest.raises(ProviderRateLimited, match="rate limit"):
+        _ = [event async for event in provider.stream("question")]
