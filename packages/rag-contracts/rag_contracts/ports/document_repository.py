@@ -101,11 +101,12 @@ class DocumentDeletionSnapshot:
 
 
 DeletionResourceType = Literal["vectors", "object"]
+DeletionProgressResourceType = Literal["vectors", "object", "csv_dataset"]
 
 
 @dataclass(frozen=True, slots=True)
 class DeletionResourceProgress:
-    resource_type: DeletionResourceType
+    resource_type: DeletionProgressResourceType
     resource_key: str
     completed: bool
 
