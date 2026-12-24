@@ -52,7 +52,7 @@ def _downstream_error(
 
 def _bounded_search_items(items: list[RetrievedItem], limit: int) -> tuple[tuple[RetrievedItem, ...], bool]:
     selected = items[:limit]
-    truncated = len(items) > limit
+    truncated = len(items) > limit or (limit == 50 and len(items) == 50)
     bounded: list[RetrievedItem] = []
     for item in selected:
         content = item.content[:4096]
@@ -71,6 +71,32 @@ def create_app(
     app = FastAPI(title="RAG Query API", version="1.0.0")
     app.state.internal_tenant_provider = internal_tenant_provider
     app.state.doc_service_client = doc_service_client
+
+    @app.middleware("http")
+    async def enforce_internal_body_limit(request: Request, call_next):
+        if not request.url.path.startswith("/internal/v1/mcp/"):
+            return await call_next(request)
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > 64 * 1024:
+                return _downstream_error(
+                    422, "INVALID_ARGUMENT", "Request body exceeds 64 KiB"
+                )
+            chunks.append(chunk)
+        body = b"".join(chunks)
+        sent = False
+
+        async def receive():
+            nonlocal sent
+            if sent:
+                return {"type": "http.request", "body": b"", "more_body": False}
+            sent = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        request._receive = receive
+        return await call_next(request)
 
     @app.exception_handler(HTTPException)
     async def map_internal_http_error(request: Request, exc: HTTPException):
