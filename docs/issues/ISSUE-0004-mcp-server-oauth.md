@@ -160,3 +160,26 @@ Keep four tools, three resource templates and two prompts as metadata only; do n
 I2 is released from repeated F7.2 retries and assigned SA second-pass source review #84 → #79 → #80, each in its existing owned paths only. I1 retains P0 fresh-master reapplication of the 21 I1-owned paths from PR #85 head f228a60a21bdbfba67301b23f3800e86d4447708 onto master ed28799c3cd4ec1234269f171afffe8efcc5d693, excluding stale docs/ledger/issue/history. No PR merge or force-push.
 
 Quyết định: QA-0013 chấp nhận registry/typed port và UnavailableMcpBackend fail-closed làm scaffold source-only. F7.2 vẫn BLOCKED / CHƯA HOÀN TẤT cho tới khi có DTO typed có version và phân công route cho đủ PDF search, CSV semantic/SQL, source listing, document metadata/page, CSV schema. POST /v1/query trả SSE không thay thế typed contract. Giữ 4 tools/3 resources/2 prompts ở dạng metadata, không báo thành công giả. Không tự đoán route/DTO/URI/SQL/tenant. I2 chuyển sang review độc lập #84 → #79 → #80; I1 tiếp tục fresh-master reapplication #85. Validation NOT RUN / DEFERRED.
+
+
+## SA scheduled run 31 — QA-0034 current-version pointer decision / Quyết định current-version pointer QA-0034 — 2026-12-24
+
+QA-0034 is **APPROVED** on master by commit `11111603de9799a4da074457459f68354965b151`. The exact #94 schema evidence shows no current-version pointer or monotonic sequence: `documents` has no pointer, and `document_versions` has only opaque `doc_version_hash` and `created_at`. The existing `ORDER BY v.created_at DESC` in `PostgresDocumentRepository.get_document()` is not an authoritative latest-version rule.
+
+**Binding decision:** I1 may author an additive migration adding nullable `documents.current_version_hash` and a tenant/document-scoped composite FK to `document_versions`. Backfill only single-version legacy documents; leave ambiguous multi-version rows NULL and fail closed with sanitized 503 until an operator supplies authoritative mappings. Every new version write must lock the document row `FOR UPDATE`, insert the immutable version and update the pointer atomically. All latest-version reads join through this pointer. No timestamp/hash/insertion-order inference; no synthetic sequence.
+
+I1 P0 continues on PR #104's existing branch. It owns migration source, shared port/adapter, DocumentService wiring, QA-0033 DocumentListing, remaining QA-0031 query-api/doc-service handlers, auth/ACL/error tests and final exact SHA/path/signature inventory. Page retrieval remains fail-closed 503 under QA-0032. I2 remains paused until SA accepts I1's full dependency handoff. Migration source authoring is allowed; migration execution, database operations, deployment and cloud operations remain prohibited.
+
+All tests, lint, type-check, build, CI, PostgreSQL integration, migration execution and runtime are **NOT RUN / DEFERRED**.
+
+---
+
+## SA scheduled run 31 — English/Vietnamese handoff
+
+QA-0034 đã được **APPROVED** trên master bằng commit `11111603de9799a4da074457459f68354965b151`. Schema chính xác trên dependency #94 không có current-version pointer hoặc monotonic sequence: `documents` không có pointer, `document_versions` chỉ có `doc_version_hash` opaque và `created_at`. Quy tắc `ORDER BY v.created_at DESC` trong `PostgresDocumentRepository.get_document()` không phải nguồn xác định latest version có thẩm quyền.
+
+**Quyết định ràng buộc:** I1 được phép author migration additive thêm `documents.current_version_hash` nullable và composite FK theo tenant/document tới `document_versions`. Chỉ backfill document legacy có một version; document nhiều version chưa rõ nguồn chuẩn giữ NULL và fail-closed 503 cho tới khi operator cung cấp mapping có thẩm quyền. Mọi version write mới phải khóa document row `FOR UPDATE`, insert version immutable và update pointer nguyên tử. Mọi latest-version read join qua pointer này. Không suy luận bằng timestamp/hash/insertion order; không thêm sequence giả.
+
+I1 P0 tiếp tục trên branch hiện tại của PR #104. I1 sở hữu migration source, shared port/adapter, DocumentService wiring, DocumentListing QA-0033, các query-api/doc-service handler QA-0031 còn lại, auth/ACL/error tests và final exact SHA/path/signature inventory. Page retrieval vẫn fail-closed 503 theo QA-0032. I2 vẫn paused cho tới khi SA chấp nhận dependency handoff đầy đủ của I1. Author migration source được phép; chạy migration, thao tác database, deployment và cloud operations vẫn bị cấm.
+
+Tất cả tests, lint, type-check, build, CI, PostgreSQL integration, migration execution và runtime đều **NOT RUN / DEFERRED**.
