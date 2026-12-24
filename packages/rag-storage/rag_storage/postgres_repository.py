@@ -33,6 +33,8 @@ from rag_contracts.ports.document_repository import (
     DocumentDeletionSnapshot,
     DeletionStep,
     DocumentCreate,
+    DocumentListing,
+    DocumentVersionUnavailable,
     DocumentSnapshot,
     OutboxRecord,
 )
@@ -161,6 +163,10 @@ class PostgresDocumentRepository:
                 ),
             )
             await connection.execute(
+                "UPDATE documents SET current_version_hash = %s WHERE tenant_id = %s AND doc_id = %s",
+                (document.checksum_sha256.lower(), document.tenant_id, document.doc_id),
+            )
+            await connection.execute(
                 """
                 INSERT INTO document_acl (
                     tenant_id, doc_id, visibility, owner_id,
@@ -178,6 +184,7 @@ class PostgresDocumentRepository:
                 FROM documents d
                 JOIN document_versions v
                   ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
+                 AND v.doc_version_hash = d.current_version_hash
                 JOIN document_acl a
                   ON a.tenant_id = d.tenant_id AND a.doc_id = d.doc_id
                 WHERE d.tenant_id = %s AND d.doc_id = %s
@@ -214,20 +221,63 @@ class PostgresDocumentRepository:
                         WHERE j.tenant_id = d.tenant_id AND j.doc_id = d.doc_id
                         ORDER BY j.created_at DESC LIMIT 1) AS event_id
                 FROM documents d
-                JOIN document_versions v
+                LEFT JOIN document_versions v
                   ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
+                 AND v.doc_version_hash = d.current_version_hash
                 JOIN document_acl a
                   ON a.tenant_id = d.tenant_id AND a.doc_id = d.doc_id
                 WHERE d.tenant_id = %s AND d.doc_id = %s
-                ORDER BY v.created_at DESC
                 LIMIT 1
                 """,
                 (tenant_id, doc_id),
             )
             row = await cursor.fetchone()
+            if row is not None and row.get("doc_version_hash") is None:
+                raise DocumentVersionUnavailable("document current version is unresolved")
             snapshot = self._snapshot(row) if row else None
             await self._close(connection, transaction)
             return snapshot
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def list_documents(
+        self, tenant_id: str, *, source_type: SourceType | None = None, limit: int = 500
+    ) -> DocumentListing:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT d.tenant_id, d.doc_id, d.owner_id, d.filename, d.source_type,
+                       d.status, v.object_key, v.doc_version_hash, v.size_bytes,
+                       a.visibility, a.allowed_users, a.allowed_groups,
+                       a.classification, a.acl_revision,
+                       (SELECT j.event_id FROM ingest_jobs j
+                        WHERE j.tenant_id = d.tenant_id AND j.doc_id = d.doc_id
+                        ORDER BY j.created_at DESC LIMIT 1) AS event_id
+                FROM documents d
+                LEFT JOIN document_versions v
+                  ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
+                 AND v.doc_version_hash = d.current_version_hash
+                JOIN document_acl a
+                  ON a.tenant_id = d.tenant_id AND a.doc_id = d.doc_id
+                WHERE d.tenant_id = %s
+                  AND (%s IS NULL OR d.source_type = %s)
+                ORDER BY d.doc_id ASC
+                LIMIT %s
+                """,
+                (tenant_id, source_type.value if source_type else None,
+                 source_type.value if source_type else None, limit + 1),
+            )
+            rows = await cursor.fetchall()
+            if any(row.get("doc_version_hash") is None for row in rows):
+                raise DocumentVersionUnavailable("one or more document current versions are unresolved")
+            truncated = len(rows) > limit
+            documents = tuple(self._snapshot(row) for row in rows[:limit])
+            await self._close(connection, transaction)
+            return DocumentListing(documents=documents, truncated=truncated)
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
