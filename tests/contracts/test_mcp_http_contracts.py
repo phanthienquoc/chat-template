@@ -32,6 +32,12 @@ def test_csv_semantic_filters_allow_only_bounded_json_scalars() -> None:
         CsvSemanticQueryRequest(query="total", filters={f"k{i}": i for i in range(33)})
 
 
+@pytest.mark.parametrize("non_finite", [float("nan"), float("inf"), float("-inf")])
+def test_csv_semantic_filters_reject_non_finite_json_numbers(non_finite: float) -> None:
+    with pytest.raises(ValidationError):
+        CsvSemanticQueryRequest(query="total", filters={"amount": non_finite})
+
+
 def test_csv_sql_request_rejects_unbounded_or_extra_fields() -> None:
     assert CsvSqlQueryRequest(dataset_id="ds_1", intent_or_sql="sum sales")
     with pytest.raises(ValidationError):
