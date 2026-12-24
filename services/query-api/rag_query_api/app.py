@@ -164,6 +164,8 @@ def create_app(
             raise HTTPException(status_code=422, detail="The search request is invalid") from exc
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="The operation is not permitted") from exc
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=503, detail="Search is unavailable") from exc
         truncated = len(items) > request.top_k
@@ -195,6 +197,8 @@ def create_app(
             raise HTTPException(status_code=422, detail="The semantic query is invalid") from exc
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="The operation is not permitted") from exc
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=503, detail="CSV semantic search is unavailable") from exc
         return McpSearchOutput(
@@ -220,6 +224,8 @@ def create_app(
             raise HTTPException(status_code=422, detail="The SQL query is invalid") from exc
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="The operation is not permitted") from exc
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=503, detail="CSV SQL query is unavailable") from exc
 
