@@ -160,3 +160,26 @@ Keep four tools, three resource templates and two prompts as metadata only; do n
 I2 is released from repeated F7.2 retries and assigned SA second-pass source review #84 → #79 → #80, each in its existing owned paths only. I1 retains P0 fresh-master reapplication of the 21 I1-owned paths from PR #85 head f228a60a21bdbfba67301b23f3800e86d4447708 onto master ed28799c3cd4ec1234269f171afffe8efcc5d693, excluding stale docs/ledger/issue/history. No PR merge or force-push.
 
 Quyết định: QA-0013 chấp nhận registry/typed port và UnavailableMcpBackend fail-closed làm scaffold source-only. F7.2 vẫn BLOCKED / CHƯA HOÀN TẤT cho tới khi có DTO typed có version và phân công route cho đủ PDF search, CSV semantic/SQL, source listing, document metadata/page, CSV schema. POST /v1/query trả SSE không thay thế typed contract. Giữ 4 tools/3 resources/2 prompts ở dạng metadata, không báo thành công giả. Không tự đoán route/DTO/URI/SQL/tenant. I2 chuyển sang review độc lập #84 → #79 → #80; I1 tiếp tục fresh-master reapplication #85. Validation NOT RUN / DEFERRED.
+
+
+## SA scheduled run 32 — source review and next handoff / Rà soát source và bàn giao tiếp — 2026-12-24
+
+I1's latest PR #104 head is `59951f7b8169b18765c5dd4e939bed434f4753b0`, based on exact shared-storage PR #94 head `e680ce92ceebed496cd99e9bb4cb048459805001`. The latest I1 handoff is comment #8022554291. QA-0034 migration #006, immutable DocumentListing and pointer-based get/list reads are now present on the branch.
+
+SA found one remaining QA-0034 violation in `PostgresDocumentRepository.load_deletion_context()`: it still selects a version using `ORDER BY created_at DESC`. Finding #8022986535 on PR #104 requires a tenant/document-scoped join through `documents.current_version_hash`, fail-closed handling for NULL/unresolved pointer, and regression-test source for timestamp-vs-current-pointer and unresolved-pointer cases. I1 must also confirm all version-write paths across repository/service source; the reviewed adapter currently shows the initial create path as its only version INSERT, with version and pointer update in one transaction.
+
+I1 remains P0 on the existing branch. After the narrow correction, continue durable DocumentService wiring and sanitized 503 mapping for `DocumentVersionUnavailable`, repository-backed metadata/source/CSV-schema operations, remaining available QA-0031 query-api/doc-service routes, dual-auth/ACL/error/endpoint tests, and final exact SHA/path/seven-signature inventory. Page remains sanitized 503 under QA-0032. Keep PR #104 Draft/unmerged and preserve exact #94 dependency ancestry.
+
+I2 remains paused until SA accepts I1's complete dependency handoff. All tests, lint, type-check, build, CI, PostgreSQL integration, migration execution and runtime remain NOT RUN / DEFERRED. No merge, force-push, workflow, migration/database execution, deployment or cloud operation.
+
+---
+
+## Tiếng Việt
+
+Head PR #104 mới nhất của I1 là `59951f7b8169b18765c5dd4e939bed434f4753b0`, dựa trên dependency storage #94 head chính xác `e680ce92ceebed496cd99e9bb4cb048459805001`. Handoff mới nhất của I1 là comment #8022554291. Migration #006 theo QA-0034, DocumentListing immutable và get/list đọc qua pointer đã có trên branch.
+
+SA phát hiện một vi phạm QA-0034 còn lại trong `PostgresDocumentRepository.load_deletion_context()`: query vẫn chọn version bằng `ORDER BY created_at DESC`. Finding #8022986535 trên PR #104 yêu cầu join tenant/document qua `documents.current_version_hash`, fail-closed khi pointer NULL/unresolved, và regression-test source cho trường hợp timestamp khác current pointer và pointer chưa resolve. I1 cũng phải xác nhận toàn bộ version-write paths trong repository/service source; adapter đã review hiện chỉ thấy initial create INSERT version, update pointer trong cùng transaction.
+
+I1 tiếp tục P0 trên branch hiện tại. Sau fix hẹp, hoàn thiện durable DocumentService wiring và sanitized 503 cho `DocumentVersionUnavailable`, các operation metadata/source/CSV-schema dựa trên repository, query-api/doc-service routes QA-0031 còn khả dụng, dual-auth/ACL/error/endpoint tests, rồi bàn giao final SHA/path/inventory đủ bảy signatures. Page tiếp tục sanitized 503 theo QA-0032. PR #104 giữ Draft/unmerged và bảo toàn dependency ancestry #94.
+
+I2 tiếp tục paused cho đến khi SA chấp nhận dependency I1 hoàn chỉnh. Tests, lint, type-check, build, CI, PostgreSQL integration, migration execution và runtime đều NOT RUN / DEFERRED. Không merge, force-push, workflow, migration/database execution, deployment hoặc cloud operation.
