@@ -17,8 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
-  CI_REPORT_DIR: ${{ runner.temp }}/ci-reports
+  UV_CACHE_DIR: ~/.cache/uv
+  CI_REPORT_DIR: .ci/reports
   PYTHONUNBUFFERED: "1"
 
 jobs:
