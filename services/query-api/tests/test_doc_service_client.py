@@ -105,6 +105,7 @@ async def test_internal_client_sanitizes_downstream_error_status():
         with pytest.raises(DocServiceUnavailable, match="404") as error:
             await client.document_metadata(tenant=tenant(), doc_id="doc/private")
         assert "private cross-tenant detail" not in str(error.value)
+        assert error.value.status_code == 404
 
 
 @pytest.mark.asyncio
