@@ -21,6 +21,7 @@ from rag_query_api.analytics import CsvAnalyticsHandler, PostgresDatasetResolver
 from rag_query_api.app import create_app
 from rag_query_api.quota import QuotaAwareLlmProvider, QuotaAwareRagQueryService
 from rag_query_api.service import RagQueryService
+from rag_query_api.internal_auth import DualCredentialVerifier, dual_credential_dependency
 
 
 def build_app() -> FastAPI:
@@ -33,6 +34,13 @@ def build_app() -> FastAPI:
         "PINECONE_INDEX_HOST": settings.pinecone_index_host,
         "INTERNAL_SERVICE_TOKEN": settings.internal_service_token,
         "DATABASE_URL": settings.database_url,
+        "QUERY_API_AUDIENCE": settings.query_api_audience,
+        "SERVICE_TOKEN_ISSUER": settings.service_token_issuer,
+        "SERVICE_TOKEN_JWKS_URL": settings.service_token_jwks_url,
+        "SERVICE_TOKEN_ACTOR": settings.service_token_actor,
+        "DELEGATION_ISSUER": settings.delegation_issuer,
+        "DELEGATION_JWKS_URL": settings.delegation_jwks_url,
+        "IDENTITY_ASSERTION_AUDIENCE": settings.identity_assertion_audience,
     }
     missing = [name for name, value in required.items() if not value]
     if missing:
@@ -107,7 +115,25 @@ def build_app() -> FastAPI:
         audience=settings.mcp_resource_url or "",
         jwks_url=settings.oauth_jwks_url or "",
     )
-    app = create_app(query_service, tenant_dependency(verifier))
+    if settings.identity_assertion_audience != settings.query_api_audience:
+        raise RuntimeError("Identity assertion audience must equal QUERY_API_AUDIENCE")
+
+    dual_verifier = DualCredentialVerifier(
+        service_issuer=settings.service_token_issuer or "",
+        service_audience=settings.query_api_audience or "",
+        service_jwks_url=settings.service_token_jwks_url or "",
+        service_actor=settings.service_token_actor or "",
+        delegation_issuer=settings.delegation_issuer or "",
+        delegation_audience=settings.identity_assertion_audience or "",
+        delegation_jwks_url=settings.delegation_jwks_url or "",
+        allowed_user_scopes=frozenset(settings.identity_assertion_allowed_scopes),
+        replay_store=acl_cache.client,
+    )
+    app = create_app(
+        query_service,
+        tenant_dependency(verifier),
+        internal_tenant_provider=dual_credential_dependency(dual_verifier),
+    )
     app.add_event_handler("shutdown", http_client.aclose)
     app.add_event_handler("shutdown", acl_cache.close)
     return app
