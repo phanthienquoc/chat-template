@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import boto3
 import httpx
+from botocore.config import Config
 from pydantic import SecretStr
 
 from rag_contracts.ports.interfaces import EmbeddingProvider, LlmProvider, RerankProvider
@@ -51,7 +52,13 @@ def create_provider_bundle(
         )
     )
     if needs_bedrock and bedrock_client is None:
-        bedrock_client = boto3.client("bedrock-runtime", region_name=settings.aws_region)
+        # A finite per-read bound prevents a blocked event-stream iterator worker
+        # from living indefinitely if closing the response cannot interrupt recv().
+        bedrock_client = boto3.client(
+            "bedrock-runtime",
+            region_name=settings.aws_region,
+            config=Config(read_timeout=60),
+        )
 
     if settings.llm_provider == "bedrock":
         llm: LlmProvider = BedrockLlmProvider(

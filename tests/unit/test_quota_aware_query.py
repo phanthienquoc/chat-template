@@ -119,3 +119,37 @@ async def test_query_wrapper_returns_429_before_llm_when_tpm_is_exhausted():
         await service.query("question", tenant=tenant())
     assert error.value.status_code == 429
     assert error.value.headers["Retry-After"] == "60"
+
+@pytest.mark.asyncio
+async def test_quota_provider_preserves_cancellation_when_delegate_aclose_fails():
+    import asyncio
+    from rag_contracts.ports.interfaces import LlmStreamDelta
+    from rag_query_api.quota import _current_tenant_id
+
+    class BrokenCloseLlm(FakeLlm):
+        async def stream(self, *args, **kwargs):
+            try:
+                yield LlmStreamDelta(text="partial")
+                await asyncio.Event().wait()
+            finally:
+                raise RuntimeError("secondary delegate close failure")
+
+    manager = TenantQuotaManager(
+        store=FakeQuotaStore(), rpm_limit=5, tpm_limit=1000, clock=lambda: 120.0
+    )
+    token = _current_tenant_id.set("tenant-a")
+    try:
+        provider = QuotaAwareLlmProvider(delegate=BrokenCloseLlm(), quota_manager=manager)
+        received_delta = asyncio.Event()
+
+        async def consume():
+            async for _event in provider.stream("question", max_tokens=10):
+                received_delta.set()
+
+        task = asyncio.create_task(consume())
+        await asyncio.wait_for(received_delta.wait(), timeout=1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        _current_tenant_id.reset(token)
