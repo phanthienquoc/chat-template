@@ -44,6 +44,17 @@ class Settings(BaseSettings):
     oauth_issuer: str | None = None
     oauth_jwks_url: str | None = None
     query_api_audience: str | None = None
+    # Separate resource-capable OIDC machine-token issuer (QA-0021).
+    service_token_issuer: str | None = None
+    service_token_jwks_url: str | None = None
+    service_token_actor: str | None = None
+    # Dedicated MCP delegation assertion trust (QA-0012); never reuse OAuth JWKS.
+    delegation_issuer: str | None = None
+    delegation_jwks_url: str | None = None
+    identity_assertion_audience: str | None = None
+    identity_assertion_allowed_scopes: list[str] = Field(
+        default_factory=lambda: ["rag:read", "rag:query"]
+    )
     mcp_resource_url: str | None = None
     acl_cache_ttl_seconds: int = Field(default=30, ge=1, le=30)
     query_cache_ttl_seconds: int = Field(default=300, ge=0, le=3600)

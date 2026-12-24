@@ -30,8 +30,13 @@ def _sse(event: str, payload: Any) -> str:
 def create_app(
     service: RagQueryService,
     tenant_provider: Callable[..., TenantContext],
+    *,
+    internal_tenant_provider: Callable[..., TenantContext] | None = None,
 ) -> FastAPI:
     app = FastAPI(title="RAG Query API", version="1.0.0")
+    # Internal MCP routes bind this dependency explicitly; the public SSE
+    # endpoint retains its existing inbound-user issuer verifier.
+    app.state.internal_tenant_provider = internal_tenant_provider
 
     @app.get("/health")
     async def health() -> dict[str, str]:

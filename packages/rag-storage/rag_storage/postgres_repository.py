@@ -33,6 +33,11 @@ from rag_contracts.ports.document_repository import (
     DocumentDeletionSnapshot,
     DeletionStep,
     DocumentCreate,
+    DocumentListing,
+    DocumentVersionUnavailable,
+    CsvSchemaColumn,
+    CsvSchemaSnapshot,
+    CsvSchemaUnavailable,
     DocumentSnapshot,
     OutboxRecord,
 )
@@ -161,6 +166,10 @@ class PostgresDocumentRepository:
                 ),
             )
             await connection.execute(
+                "UPDATE documents SET current_version_hash = %s WHERE tenant_id = %s AND doc_id = %s",
+                (document.checksum_sha256.lower(), document.tenant_id, document.doc_id),
+            )
+            await connection.execute(
                 """
                 INSERT INTO document_acl (
                     tenant_id, doc_id, visibility, owner_id,
@@ -178,6 +187,7 @@ class PostgresDocumentRepository:
                 FROM documents d
                 JOIN document_versions v
                   ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
+                 AND v.doc_version_hash = d.current_version_hash
                 JOIN document_acl a
                   ON a.tenant_id = d.tenant_id AND a.doc_id = d.doc_id
                 WHERE d.tenant_id = %s AND d.doc_id = %s
@@ -214,20 +224,139 @@ class PostgresDocumentRepository:
                         WHERE j.tenant_id = d.tenant_id AND j.doc_id = d.doc_id
                         ORDER BY j.created_at DESC LIMIT 1) AS event_id
                 FROM documents d
-                JOIN document_versions v
+                LEFT JOIN document_versions v
                   ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
+                 AND v.doc_version_hash = d.current_version_hash
                 JOIN document_acl a
                   ON a.tenant_id = d.tenant_id AND a.doc_id = d.doc_id
                 WHERE d.tenant_id = %s AND d.doc_id = %s
-                ORDER BY v.created_at DESC
                 LIMIT 1
                 """,
                 (tenant_id, doc_id),
             )
             row = await cursor.fetchone()
+            if row is not None and row.get("doc_version_hash") is None:
+                raise DocumentVersionUnavailable("document current version is unresolved")
             snapshot = self._snapshot(row) if row else None
             await self._close(connection, transaction)
             return snapshot
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def list_documents(
+        self, tenant_id: str, *, source_type: SourceType | None = None, limit: int = 500
+    ) -> DocumentListing:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        connection, transaction = await self._tenant_connection(tenant_id)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT d.tenant_id, d.doc_id, d.owner_id, d.filename, d.source_type,
+                       d.status, v.object_key, v.doc_version_hash, v.size_bytes,
+                       a.visibility, a.allowed_users, a.allowed_groups,
+                       a.classification, a.acl_revision,
+                       (SELECT j.event_id FROM ingest_jobs j
+                        WHERE j.tenant_id = d.tenant_id AND j.doc_id = d.doc_id
+                        ORDER BY j.created_at DESC LIMIT 1) AS event_id
+                FROM documents d
+                LEFT JOIN document_versions v
+                  ON v.tenant_id = d.tenant_id AND v.doc_id = d.doc_id
+                 AND v.doc_version_hash = d.current_version_hash
+                JOIN document_acl a
+                  ON a.tenant_id = d.tenant_id AND a.doc_id = d.doc_id
+                WHERE d.tenant_id = %s
+                  AND (%s IS NULL OR d.source_type = %s)
+                ORDER BY d.doc_id ASC
+                LIMIT %s
+                """,
+                (tenant_id, source_type.value if source_type else None,
+                 source_type.value if source_type else None, limit + 1),
+            )
+            rows = await cursor.fetchall()
+            if any(row.get("doc_version_hash") is None for row in rows):
+                raise DocumentVersionUnavailable("one or more document current versions are unresolved")
+            truncated = len(rows) > limit
+            documents = tuple(self._snapshot(row) for row in rows[:limit])
+            await self._close(connection, transaction)
+            return DocumentListing(documents=documents, truncated=truncated)
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def get_csv_schema(
+        self, tenant_id: str, dataset_id: str
+    ) -> CsvSchemaSnapshot | None:
+        """Read only the registry-selected generated masked view under tenant RLS."""
+        if not tenant_id or not dataset_id:
+            raise ValueError("tenant_id and dataset_id are required")
+        connection, transaction = await self._tenant_connection(tenant_id, repeatable_read=True)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT doc_id, table_name, allowed_columns, masked_columns
+                FROM csv_datasets
+                WHERE tenant_id = %s AND dataset_id = %s
+                """,
+                (tenant_id, dataset_id),
+            )
+            registry = await cursor.fetchone()
+            if registry is None:
+                await self._close(connection, transaction)
+                return None
+            view_name = registry.get("table_name")
+            if not isinstance(view_name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", view_name):
+                raise CsvSchemaUnavailable("generated CSV view identity is invalid")
+            allowed = tuple(registry.get("allowed_columns") or ())
+            masked = tuple(registry.get("masked_columns") or ())
+            if (
+                len(set(allowed)) != len(allowed)
+                or len(set(masked)) != len(masked)
+                or set(allowed).intersection(masked)
+                or any(not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,127}", name) for name in (*allowed, *masked))
+            ):
+                raise CsvSchemaUnavailable("CSV schema registry metadata is inconsistent")
+            cursor = await connection.execute(
+                """
+                SELECT column_name, data_type, is_nullable
+                FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = %s
+                ORDER BY ordinal_position
+                LIMIT 260
+                """,
+                (view_name,),
+            )
+            rows = await cursor.fetchall()
+            system_columns = {"tenant_id", "dataset_id", "row_id"}
+            visible = [row for row in rows if row["column_name"] not in system_columns]
+            registry_columns = set(allowed).union(masked)
+            visible_names = {row["column_name"] for row in visible}
+            if (
+                not visible
+                or not visible_names.issubset(registry_columns)
+                or (len(rows) < 260 and visible_names != registry_columns)
+                or len(registry_columns) < len(visible_names)
+            ):
+                raise CsvSchemaUnavailable("generated CSV view does not match its registry")
+            truncated = len(visible) > 256
+            columns = tuple(
+                CsvSchemaColumn(
+                    name=str(row["column_name"]),
+                    data_type=str(row["data_type"])[:64],
+                    nullable=str(row["is_nullable"]).upper() == "YES",
+                    masked=str(row["column_name"]) in set(masked),
+                )
+                for row in visible[:256]
+            )
+            result = CsvSchemaSnapshot(
+                dataset_id=dataset_id,
+                doc_id=str(registry["doc_id"]),
+                columns=columns,
+                truncated=truncated,
+            )
+            await self._close(connection, transaction)
+            return result
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
@@ -1516,12 +1645,10 @@ class PostgresDocumentRepository:
                        m.chunk_ids
                 FROM document_deletion_operations o
                 JOIN documents d ON d.tenant_id = o.tenant_id AND d.doc_id = o.doc_id
-                JOIN LATERAL (
-                    SELECT doc_version_hash, object_key
-                    FROM document_versions
-                    WHERE tenant_id = o.tenant_id AND doc_id = o.doc_id
-                    ORDER BY created_at DESC LIMIT 1
-                ) v ON true
+                LEFT JOIN document_versions v
+                  ON v.tenant_id = d.tenant_id
+                 AND v.doc_id = d.doc_id
+                 AND v.doc_version_hash = d.current_version_hash
                 LEFT JOIN LATERAL (
                     SELECT array_agg(DISTINCT chunks.chunk_id ORDER BY chunks.chunk_id) AS chunk_ids
                     FROM chunk_manifest cm
@@ -1537,6 +1664,8 @@ class PostgresDocumentRepository:
             row = await cursor.fetchone()
             if row is None:
                 raise KeyError("deletion operation not found")
+            if row.get("doc_version_hash") is None or row.get("object_key") is None:
+                raise DocumentVersionUnavailable("document current version is unresolved")
             chunk_ids = tuple(row["chunk_ids"] or ())
             if not chunk_ids or any(not item for item in chunk_ids) or len(set(chunk_ids)) != len(chunk_ids):
                 raise ValueError("complete persisted chunk manifest is required before deletion")
