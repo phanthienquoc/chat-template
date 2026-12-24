@@ -39,3 +39,16 @@ __all__ += [
     "DeletionCsvDatasetRecord", "DeletionManifestRecord", "DeletionResourceProgress",
     "DeletionResourceType", "DeletionVersionRecord", "DocumentDeletionSnapshot",
 ]
+
+from rag_contracts.ports.document_repository import (
+    CsvSchemaColumn,
+    CsvSchemaSnapshot,
+    CsvSchemaUnavailable,
+    DocumentListing,
+    DocumentVersionUnavailable,
+)
+
+__all__ += [
+    "CsvSchemaColumn", "CsvSchemaSnapshot", "CsvSchemaUnavailable",
+    "DocumentListing", "DocumentVersionUnavailable",
+]

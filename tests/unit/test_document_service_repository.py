@@ -3,12 +3,17 @@ from __future__ import annotations
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi.testclient import TestClient
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob, IngestStatus, SourceType
-from rag_contracts.models import UploadRequest
-from rag_contracts.ports.document_repository import DocumentSnapshot
+from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest
+from rag_contracts.ports.document_repository import (
+    DocumentSnapshot,
+    DocumentVersionUnavailable,
+)
 from rag_contracts.ports.interfaces import ObjectInfo
+from rag_doc_service.app import create_app
 from rag_doc_service.service import DocumentService
 
 
@@ -33,6 +38,15 @@ def tenant() -> TenantContext:
     )
 
 
+def service_for(repository):
+    return DocumentService(
+        object_store=StubObjectStore(),
+        job_queue=AsyncMock(),
+        repository=repository,
+        bucket="rag-bucket",
+    )
+
+
 @pytest.mark.asyncio
 async def test_create_upload_persists_document_before_returning_signed_url():
     repository = AsyncMock()
@@ -54,12 +68,7 @@ async def test_create_upload_persists_document_before_returning_signed_url():
         acl_revision=0,
         doc_version_hash="a" * 64,
     )
-    service = DocumentService(
-        object_store=StubObjectStore(),
-        job_queue=AsyncMock(),
-        repository=repository,
-        bucket="rag-bucket",
-    )
+    service = service_for(repository)
 
     result = await service.create_upload(
         UploadRequest(
@@ -174,12 +183,7 @@ async def test_complete_upload_fails_closed_on_checksum_mismatch():
 async def test_principal_group_sync_uses_durable_repository_and_returns_tenant_epoch():
     repository = AsyncMock()
     repository.set_principal_groups.return_value = 12
-    service = DocumentService(
-        object_store=StubObjectStore(),
-        job_queue=AsyncMock(),
-        repository=repository,
-        bucket="rag-bucket",
-    )
+    service = service_for(repository)
 
     version = await service.set_principal_groups(
         "tenant-a", "principal-1", ("finance", "ops")
@@ -189,3 +193,84 @@ async def test_principal_group_sync_uses_durable_repository_and_returns_tenant_e
     repository.set_principal_groups.assert_awaited_once_with(
         tenant_id="tenant-a", principal_id="principal-1", groups=("finance", "ops")
     )
+
+
+@pytest.mark.asyncio
+async def test_acl_and_access_methods_delegate_to_durable_repository():
+    repository = AsyncMock()
+    repository.update_acl.return_value = (4, 12)
+    repository.resolve_acl.return_value = (frozenset({"finance"}), 12)
+    repository.can_access.return_value = True
+    service = service_for(repository)
+
+    revision = await service.update_acl(
+        "doc-1", AclUpdate(visibility="group", allowed_groups=("finance",)), tenant=tenant()
+    )
+    acl = await service.resolve_acl("tenant-a", "owner-1")
+    allowed = await service.can_access("tenant-a", "owner-1", "doc-1")
+
+    assert revision == (4, 12)
+    assert acl.groups == frozenset({"finance"})
+    assert acl.acl_version == 12
+    assert allowed is True
+    repository.update_acl.assert_awaited_once()
+    repository.resolve_acl.assert_awaited_once_with("tenant-a", "owner-1")
+    repository.can_access.assert_awaited_once_with("tenant-a", "owner-1", "doc-1")
+
+
+@pytest.mark.asyncio
+async def test_status_requires_fresh_authoritative_access_check():
+    repository = AsyncMock()
+    repository.can_access.return_value = True
+    repository.get_status.return_value = IngestStatus.INDEXED
+    service = service_for(repository)
+
+    result = await service.get_status("doc-1", tenant=tenant())
+
+    assert result is IngestStatus.INDEXED
+    repository.can_access.assert_awaited_once_with("tenant-a", "owner-1", "doc-1")
+    repository.get_status.assert_awaited_once_with("tenant-a", "doc-1")
+
+
+@pytest.mark.asyncio
+async def test_ingest_context_is_loaded_from_repository():
+    repository = AsyncMock()
+    expected = DocumentIngestContext(
+        tenant_id="tenant-a",
+        doc_id="doc-1",
+        owner_id="owner-1",
+        filename="policy.pdf",
+        object_key="tenant-a/doc-1/policy.pdf",
+        doc_version_hash="a" * 64,
+        source_type="pdf",
+        visibility="private",
+        index_version="v1",
+    )
+    repository.get_ingest_context.return_value = expected
+    service = service_for(repository)
+
+    result = await service.get_ingest_context("tenant-a", "doc-1")
+
+    assert result is expected
+    repository.get_ingest_context.assert_awaited_once_with("tenant-a", "doc-1")
+
+
+def test_unresolved_current_version_is_sanitized_as_service_unavailable():
+    repository = AsyncMock()
+    repository.get_ingest_context.side_effect = DocumentVersionUnavailable(
+        "internal database detail must not escape"
+    )
+    app = create_app(
+        service_for(repository),
+        lambda: tenant(),
+        service_token="internal-test-token",
+    )
+
+    response = TestClient(app).get(
+        "/internal/v1/tenants/tenant-a/documents/doc-1/ingest-context",
+        headers={"Authorization": "Bearer internal-test-token"},
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Document version is temporarily unavailable"}
+    assert "internal database detail" not in response.text

@@ -48,8 +48,8 @@ class PostgresSqlStore:
             raise PermissionError("no accessible datasets")
         if not allowed_tables:
             raise PermissionError("no accessible dataset tables")
-        if not 1 <= max_rows <= 200:
-            raise ValueError("max_rows must be between 1 and 200")
+        if not 1 <= max_rows <= 201:
+            raise ValueError("max_rows must be between 1 and 201")
 
         safe_statement = guard_readonly_sql(
             statement,
