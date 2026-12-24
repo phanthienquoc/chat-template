@@ -24,4 +24,14 @@ if [[ ${#test_files[@]} -eq 0 ]]; then
 fi
 
 printf 'Discovered %s unit/contract test files.\n' "${#test_files[@]}"
-uv run --all-packages pytest "${test_files[@]}" -ra --junitxml="$report_dir/unit-contract.xml"
+uv run --all-packages --with pytest-cov pytest "${test_files[@]}" -ra \
+  --junitxml="$report_dir/unit-contract.xml" \
+  --cov=rag_contracts \
+  --cov=rag_core \
+  --cov=rag_clients \
+  --cov=rag_doc_service \
+  --cov=rag_query_api \
+  --cov=rag_ingest_worker \
+  --cov=rag_mcp_server \
+  --cov-report=term-missing \
+  --cov-report="xml:$report_dir/unit-contract-coverage.xml"
