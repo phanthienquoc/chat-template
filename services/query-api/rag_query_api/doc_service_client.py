@@ -1,0 +1,136 @@
+"""Bounded query-api client for the trusted doc-service boundary."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from rag_contracts.auth import TenantContext
+from rag_core.observability import propagation_headers
+
+MAX_REQUEST_BYTES = 64 * 1024
+MAX_RESPONSE_BYTES = 256 * 1024
+TOTAL_DEADLINE_SECONDS = 35.0
+
+
+class DocServiceUnavailable(RuntimeError):
+    """The internal document service failed or returned an invalid response."""
+
+
+class DocServiceClient:
+    """Call only authenticated internal doc-service routes with verified identity."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        service_token: str,
+        client: httpx.AsyncClient,
+    ) -> None:
+        if not base_url.startswith("https://") and not base_url.startswith("http://"):
+            raise ValueError("doc-service base_url must be an absolute HTTP URL")
+        if not service_token:
+            raise ValueError("doc-service service token is required")
+        self._base_url = base_url.rstrip("/")
+        self._service_token = service_token
+        self._client = client
+
+    @staticmethod
+    def _identity_headers(tenant: TenantContext) -> dict[str, str]:
+        if not tenant.tenant_id or not tenant.subject:
+            raise ValueError("verified tenant identity is required")
+        return {
+            "x-rag-tenant-id": tenant.tenant_id,
+            "x-rag-principal-id": tenant.subject,
+        }
+
+    async def request_json(
+        self,
+        method: str,
+        path: str,
+        *,
+        tenant: TenantContext,
+        params: dict[str, str] | None = None,
+        payload: dict[str, Any] | None = None,
+    ) -> Any:
+        if not path.startswith("/") or path.startswith("//"):
+            raise ValueError("internal path must be an absolute path")
+        body = None if payload is None else json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+        if body is not None and len(body) > MAX_REQUEST_BYTES:
+            raise ValueError("internal request body exceeds 64 KiB")
+        headers = {
+            "authorization": f"Bearer {self._service_token}",
+            "accept": "application/json",
+            **self._identity_headers(tenant),
+            **propagation_headers(),
+        }
+        if body is not None:
+            headers["content-type"] = "application/json"
+        try:
+            async with asyncio.timeout(TOTAL_DEADLINE_SECONDS):
+                async with self._client.stream(
+                    method.upper(),
+                    f"{self._base_url}{path}",
+                    params=params,
+                    content=body,
+                    headers=headers,
+                ) as response:
+                    if response.status_code >= 500:
+                        raise DocServiceUnavailable("doc-service is unavailable")
+                    if response.status_code in {401, 403, 404, 422, 409, 429}:
+                        raise DocServiceUnavailable(
+                            f"doc-service rejected the internal request ({response.status_code})"
+                        )
+                    response.raise_for_status()
+                    chunks: list[bytes] = []
+                    size = 0
+                    async for chunk in response.aiter_bytes():
+                        size += len(chunk)
+                        if size > MAX_RESPONSE_BYTES:
+                            raise DocServiceUnavailable("doc-service response exceeds 256 KiB")
+                        chunks.append(chunk)
+                    try:
+                        return json.loads(b"".join(chunks))
+                    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                        raise DocServiceUnavailable("doc-service returned invalid JSON") from exc
+        except (httpx.TimeoutException, httpx.TransportError, TimeoutError) as exc:
+            raise DocServiceUnavailable("doc-service request failed") from exc
+
+    async def list_sources(
+        self, *, tenant: TenantContext, source_type: str | None = None
+    ) -> Any:
+        params = {} if source_type is None else {"source_type": source_type}
+        return await self.request_json(
+            "GET", "/internal/v1/mcp/sources", tenant=tenant, params=params
+        )
+
+    async def document_metadata(self, *, tenant: TenantContext, doc_id: str) -> Any:
+        return await self.request_json(
+            "GET",
+            f"/internal/v1/mcp/documents/{quote(doc_id, safe='')}/metadata",
+            tenant=tenant,
+        )
+
+    async def document_page(
+        self, *, tenant: TenantContext, doc_id: str, page_number: int
+    ) -> Any:
+        if page_number < 1:
+            raise ValueError("page_number must be >= 1")
+        return await self.request_json(
+            "GET",
+            f"/internal/v1/mcp/documents/{quote(doc_id, safe='')}/pages/{page_number}",
+            tenant=tenant,
+        )
+
+    async def csv_schema(self, *, tenant: TenantContext, dataset_id: str) -> Any:
+        return await self.request_json(
+            "GET",
+            f"/internal/v1/mcp/csv-datasets/{quote(dataset_id, safe='')}/schema",
+            tenant=tenant,
+        )
