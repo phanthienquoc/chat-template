@@ -93,13 +93,17 @@ class DocServiceClient:
                     content=body,
                     headers=headers,
                 ) as response:
-                    if response.status_code >= 500:
-                        raise DocServiceUnavailable("doc-service is unavailable")
-                    if response.status_code in {401, 403, 404, 422, 409, 429}:
-                        raise DocServiceUnavailable(
-                            f"doc-service rejected the internal request ({response.status_code})"
-                        )
-                    response.raise_for_status()
+                    if not 200 <= response.status_code < 300:
+                        # Never let HTTPStatusError escape: its request/response context may
+                        # contain downstream URLs, query parameters or body details.
+                        if response.status_code >= 500:
+                            message = "doc-service is unavailable"
+                        else:
+                            message = (
+                                "doc-service rejected the internal request "
+                                f"(HTTP {response.status_code})"
+                            )
+                        raise DocServiceUnavailable(message)
                     chunks: list[bytes] = []
                     size = 0
                     async for chunk in response.aiter_bytes():
