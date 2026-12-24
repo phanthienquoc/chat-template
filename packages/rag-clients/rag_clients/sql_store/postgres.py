@@ -9,6 +9,11 @@ from psycopg import AsyncConnection, sql
 from psycopg.rows import dict_row
 
 from rag_contracts.auth import TenantContext
+from rag_core.observability import (
+    current_request_context,
+    emit_audit_event,
+    sql_fingerprint,
+)
 from rag_core.sql.guard import guard_readonly_sql
 
 
@@ -51,32 +56,60 @@ class PostgresSqlStore:
         if not 1 <= max_rows <= 200:
             raise ValueError("max_rows must be between 1 and 200")
 
-        safe_statement = guard_readonly_sql(
-            statement,
-            allowed_tables=allowed_tables,
-            max_rows=max_rows,
+        try:
+            safe_statement = guard_readonly_sql(
+                statement,
+                allowed_tables=allowed_tables,
+                max_rows=max_rows,
+            )
+            async with await AsyncConnection.connect(
+                self.database_url,
+                row_factory=dict_row,
+            ) as connection:
+                async with connection.transaction():
+                    await connection.execute("SET TRANSACTION READ ONLY")
+                    await connection.execute(
+                        "SELECT set_config('app.tenant_id', %s, true)",
+                        (tenant.tenant_id,),
+                    )
+                    await connection.execute(
+                        "SELECT set_config('statement_timeout', %s, true)",
+                        (f"{self.statement_timeout_ms}ms",),
+                    )
+                    await connection.execute(
+                        sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(self.readonly_role))
+                    )
+                    await connection.execute(
+                        "SELECT set_config('app.allowed_datasets', %s, true)",
+                        (",".join(sorted(allowed_datasets)),),
+                    )
+                    cursor = await connection.execute(safe_statement, parameters)
+                    rows = [dict(row) for row in await cursor.fetchmany(max_rows)]
+        except Exception:
+            self._emit_sql_audit(
+                statement=statement, tenant=tenant, allowed_datasets=allowed_datasets, status="error"
+            )
+            raise
+        self._emit_sql_audit(
+            statement=statement, tenant=tenant, allowed_datasets=allowed_datasets, status="success"
         )
-        async with await AsyncConnection.connect(
-            self.database_url,
-            row_factory=dict_row,
-        ) as connection:
-            async with connection.transaction():
-                await connection.execute("SET TRANSACTION READ ONLY")
-                await connection.execute(
-                    "SELECT set_config('app.tenant_id', %s, true)",
-                    (tenant.tenant_id,),
-                )
-                await connection.execute(
-                    "SELECT set_config('statement_timeout', %s, true)",
-                    (f"{self.statement_timeout_ms}ms",),
-                )
-                await connection.execute(
-                    sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(self.readonly_role))
-                )
-                await connection.execute(
-                    "SELECT set_config('app.allowed_datasets', %s, true)",
-                    (",".join(sorted(allowed_datasets)),),
-                )
-                cursor = await connection.execute(safe_statement, parameters)
-                rows = await cursor.fetchmany(max_rows)
-                return [dict(row) for row in rows]
+        return rows
+
+    @staticmethod
+    def _emit_sql_audit(
+        *,
+        statement: str,
+        tenant: TenantContext,
+        allowed_datasets: frozenset[str],
+        status: str,
+    ) -> None:
+        if current_request_context() is None:
+            return
+        emit_audit_event(
+            tenant_id=tenant.tenant_id,
+            user_id=tenant.subject,
+            tool_name="sql.execute",
+            target_ids=tuple(sorted(allowed_datasets)),
+            status=status,
+            sql_fingerprint=sql_fingerprint(statement),
+        )

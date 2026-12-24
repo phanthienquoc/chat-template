@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, Sequence
 
 from rag_contracts.auth import TenantContext
@@ -119,3 +119,16 @@ class AclResolver(Protocol):
     async def can_access(
         self, tenant_id: str, principal_id: str, doc_id: str
     ) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class AccessToken:
+    value: str = field(repr=False)
+    token_type: str
+    expires_in: int
+
+
+class ClientCredentialsTokenProvider(Protocol):
+    async def get_token(
+        self, resource: str, scopes: tuple[str, ...]
+    ) -> AccessToken: ...
