@@ -22,6 +22,7 @@ from rag_query_api.app import create_app
 from rag_query_api.quota import QuotaAwareLlmProvider, QuotaAwareRagQueryService
 from rag_query_api.service import RagQueryService
 from rag_query_api.internal_auth import DualCredentialVerifier, dual_credential_dependency
+from rag_query_api.doc_service_client import DocServiceClient
 
 
 def build_app() -> FastAPI:
@@ -129,10 +130,16 @@ def build_app() -> FastAPI:
         allowed_user_scopes=frozenset(settings.identity_assertion_allowed_scopes),
         replay_store=acl_cache.client,
     )
+    doc_service_client = DocServiceClient(
+        base_url=settings.doc_service_url,
+        service_token=settings.internal_service_token.get_secret_value(),
+        client=http_client,
+    )
     app = create_app(
         query_service,
         tenant_dependency(verifier),
         internal_tenant_provider=dual_credential_dependency(dual_verifier),
+        doc_service_client=doc_service_client,
     )
     app.add_event_handler("shutdown", http_client.aclose)
     app.add_event_handler("shutdown", acl_cache.close)
