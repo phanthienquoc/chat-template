@@ -187,3 +187,25 @@ async def test_each_internal_operation_returns_its_strict_response_model():
             await client.csv_schema(tenant=tenant(), dataset_id="dataset-1"),
             CsvSchemaResponse,
         )
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status_code", [400, 405, 302], ids=["bad-request", "method-not-allowed", "redirect"])
+async def test_internal_client_sanitizes_every_non_2xx_status(status_code: int):
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            status_code,
+            headers={"location": "https://private.example/redirect?token=secret"},
+            json={"detail": "private downstream response body"},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DocServiceClient(
+            base_url="https://doc.example",
+            service_token="service-secret",
+            client=http,
+        )
+        with pytest.raises(DocServiceUnavailable, match=f"HTTP {status_code}") as error:
+            await client.document_metadata(tenant=tenant(), doc_id="doc-1")
+        assert "private downstream response body" not in str(error.value)
+        assert "private.example" not in str(error.value)
+        assert "token=secret" not in str(error.value)
