@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 
 from rag_contracts.auth import TenantContext
+from rag_contracts.mcp_http import (
+    AccessibleSourcesResponse,
+    CsvSchemaResponse,
+    DocumentMetadataResponse,
+    DocumentPageResponse,
+)
 from rag_query_api.doc_service_client import (
     DocServiceClient,
     DocServiceUnavailable,
@@ -38,7 +46,8 @@ async def test_internal_client_sends_only_service_and_verified_identity_headers(
         )
         result = await client.list_sources(tenant=tenant(), source_type="pdf")
 
-    assert result == {"sources": [], "truncated": False}
+    assert isinstance(result, AccessibleSourcesResponse)
+    assert result.sources == ()
     assert observed["headers"]["authorization"] == "Bearer service-secret"
     assert observed["headers"]["x-rag-tenant-id"] == "tenant-1"
     assert observed["headers"]["x-rag-principal-id"] == "user-1"
@@ -62,6 +71,7 @@ async def test_internal_client_rejects_oversized_request_before_network_io():
                 "POST",
                 "/internal/v1/mcp/query",
                 tenant=tenant(),
+                response_model=AccessibleSourcesResponse,
                 payload={"query": "x" * MAX_REQUEST_BYTES},
             )
 
@@ -95,3 +105,85 @@ async def test_internal_client_sanitizes_downstream_error_status():
         with pytest.raises(DocServiceUnavailable, match="404") as error:
             await client.document_metadata(tenant=tenant(), doc_id="doc/private")
         assert "private cross-tenant detail" not in str(error.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"sources": [], "truncated": False, "internal_debug": "must be rejected"},
+        {"truncated": False},
+        {
+            "sources": [
+                {
+                    "source_id": f"doc-{index}",
+                    "source_type": "pdf",
+                    "display_name": "Document",
+                    "status": "INDEXED",
+                }
+                for index in range(501)
+            ],
+            "truncated": False,
+        },
+    ],
+    ids=["extra-field", "missing-required-field", "over-bound-collection"],
+)
+async def test_internal_client_rejects_invalid_response_dto(body):
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=json.dumps(body).encode("utf-8"))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DocServiceClient(
+            base_url="https://doc.example",
+            service_token="service-secret",
+            client=http,
+        )
+        with pytest.raises(DocServiceUnavailable, match="invalid response contract"):
+            await client.list_sources(tenant=tenant())
+
+
+@pytest.mark.asyncio
+async def test_each_internal_operation_returns_its_strict_response_model():
+    responses = {
+        "/internal/v1/mcp/sources": {"sources": [], "truncated": False},
+        "/internal/v1/mcp/documents/doc-1/metadata": {
+            "doc_id": "doc-1",
+            "filename": "report.pdf",
+            "content_type": "application/pdf",
+            "status": "INDEXED",
+        },
+        "/internal/v1/mcp/documents/doc-1/pages/1": {
+            "doc_id": "doc-1",
+            "page_number": 1,
+            "content_markdown": "Page content",
+        },
+        "/internal/v1/mcp/csv-datasets/dataset-1/schema": {
+            "dataset_id": "dataset-1",
+            "columns": [
+                {"name": "region", "data_type": "text", "nullable": False, "masked": True}
+            ],
+        },
+    }
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=responses[request.url.path])
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DocServiceClient(
+            base_url="https://doc.example",
+            service_token="service-secret",
+            client=http,
+        )
+        assert isinstance(await client.list_sources(tenant=tenant()), AccessibleSourcesResponse)
+        assert isinstance(
+            await client.document_metadata(tenant=tenant(), doc_id="doc-1"),
+            DocumentMetadataResponse,
+        )
+        assert isinstance(
+            await client.document_page(tenant=tenant(), doc_id="doc-1", page_number=1),
+            DocumentPageResponse,
+        )
+        assert isinstance(
+            await client.csv_schema(tenant=tenant(), dataset_id="dataset-1"),
+            CsvSchemaResponse,
+        )
