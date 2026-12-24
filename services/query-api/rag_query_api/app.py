@@ -289,7 +289,7 @@ def create_app(
         try:
             return await client.document_metadata(tenant=tenant, doc_id=doc_id)
         except DocServiceUnavailable as exc:
-            status = 404 if "404" in str(exc) else 503
+            status = 404 if exc.status_code == 404 else 503
             raise HTTPException(status_code=status, detail="Document metadata is unavailable") from exc
 
     @app.get("/internal/v1/mcp/documents/{doc_id}/pages/{page_number}", response_model=DocumentPageResponse)
