@@ -200,3 +200,56 @@ async def test_dual_credential_dependency_rejects_missing_assertion() -> None:
     with pytest.raises(HTTPException) as error:
         await dependency(authorization="Bearer service-token", assertion=None)
     assert error.value.status_code == 401
+
+def test_service_actor_accepts_azp_only() -> None:
+    verifier = make_verifier(FakeReplayStore())
+    verifier._decode = lambda *args, **kwargs: ({}, {
+        "aud": "https://query.example",
+        "azp": "mcp-workload",
+        "scope": "rag:query",
+    })
+    verifier.verify_service_token("service")
+
+
+def test_service_actor_accepts_client_id_only() -> None:
+    verifier = make_verifier(FakeReplayStore())
+    verifier._decode = lambda *args, **kwargs: ({}, {
+        "aud": "https://query.example",
+        "client_id": "mcp-workload",
+        "scope": "rag:query",
+    })
+    verifier.verify_service_token("service")
+
+
+def test_service_actor_accepts_both_matching_claims() -> None:
+    verifier = make_verifier(FakeReplayStore())
+    verifier._decode = lambda *args, **kwargs: ({}, {
+        "aud": "https://query.example",
+        "client_id": "mcp-workload",
+        "azp": "mcp-workload",
+        "scope": "rag:query",
+    })
+    verifier.verify_service_token("service")
+
+
+def test_service_actor_rejects_conflicting_claims() -> None:
+    verifier = make_verifier(FakeReplayStore())
+    verifier._decode = lambda *args, **kwargs: ({}, {
+        "aud": "https://query.example",
+        "client_id": "mcp-workload",
+        "azp": "other-workload",
+        "scope": "rag:query",
+    })
+    with pytest.raises(InvalidTokenError, match="actor"):
+        verifier.verify_service_token("service")
+
+
+def test_service_actor_rejects_missing_claims() -> None:
+    verifier = make_verifier(FakeReplayStore())
+    verifier._decode = lambda *args, **kwargs: ({}, {
+        "aud": "https://query.example",
+        "scope": "rag:query",
+    })
+    with pytest.raises(InvalidTokenError, match="actor"):
+        verifier.verify_service_token("service")
+
