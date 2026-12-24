@@ -8,9 +8,20 @@ from uuid import uuid4
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob, IngestStatus, SourceType
 from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest, UploadUrl
+from rag_contracts.mcp_http import (
+    AccessibleSource,
+    AccessibleSourcesResponse,
+    CsvColumn,
+    CsvSchemaResponse,
+    DocumentMetadataResponse,
+)
 from rag_contracts.ports.document_repository import DocumentCreate, DocumentRepository
 from rag_contracts.ports.interfaces import AclSnapshot, JobQueue, ObjectStore
 from rag_contracts.ports.errors import ProviderUnavailable
+
+
+class DocumentPageUnavailable(RuntimeError):
+    """No approved durable page-content source is available (QA-0032)."""
 
 
 class DocumentService:
@@ -157,6 +168,85 @@ class DocumentService:
 
     async def can_access(self, tenant_id: str, principal_id: str, document_id: str) -> bool:
         return await self.repository.can_access(tenant_id, principal_id, document_id)
+
+    async def list_accessible_sources(
+        self, tenant_id: str, principal_id: str, *, source_type: SourceType | None = None
+    ) -> AccessibleSourcesResponse:
+        if not tenant_id or not principal_id:
+            raise ValueError("verified tenant and principal are required")
+        listing = await self.repository.list_documents(
+            tenant_id, source_type=source_type, limit=500
+        )
+        accessible: list[AccessibleSource] = []
+        for document in listing.documents:
+            if await self.repository.can_access(tenant_id, principal_id, document.doc_id):
+                accessible.append(
+                    AccessibleSource(
+                        source_id=document.doc_id,
+                        source_type=document.source_type.value,
+                        display_name=document.filename,
+                        status=document.status.value,
+                    )
+                )
+        return AccessibleSourcesResponse(
+            sources=tuple(accessible[:500]),
+            truncated=listing.truncated,
+        )
+
+    async def get_document_metadata(
+        self, tenant_id: str, principal_id: str, doc_id: str
+    ) -> DocumentMetadataResponse:
+        document = await self.repository.get_document(tenant_id, doc_id)
+        if document is None or not await self.repository.can_access(
+            tenant_id, principal_id, doc_id
+        ):
+            raise KeyError("document not found")
+        content_type = (
+            "application/pdf" if document.source_type is SourceType.PDF else "text/csv"
+        )
+        return DocumentMetadataResponse(
+            doc_id=document.doc_id,
+            filename=document.filename,
+            content_type=content_type,
+            status=document.status.value,
+            page_count=None,
+            version_hash=document.doc_version_hash,
+        )
+
+    async def get_csv_schema(
+        self, tenant_id: str, principal_id: str, dataset_id: str
+    ) -> CsvSchemaResponse:
+        snapshot = await self.repository.get_csv_schema(tenant_id, dataset_id)
+        if snapshot is None or not await self.repository.can_access(
+            tenant_id, principal_id, snapshot.doc_id
+        ):
+            raise KeyError("dataset not found")
+        return CsvSchemaResponse(
+            dataset_id=snapshot.dataset_id,
+            columns=tuple(
+                CsvColumn(
+                    name=column.name,
+                    data_type=column.data_type,
+                    nullable=column.nullable,
+                    masked=column.masked,
+                )
+                for column in snapshot.columns
+            ),
+            truncated=False,
+        )
+
+    async def authorize_document_page(
+        self, tenant_id: str, principal_id: str, doc_id: str, page_number: int
+    ) -> None:
+        if page_number < 1:
+            raise ValueError("page_number must be >= 1")
+        document = await self.repository.get_document(tenant_id, doc_id)
+        if document is None or not await self.repository.can_access(
+            tenant_id, principal_id, doc_id
+        ):
+            raise KeyError("document not found")
+        # QA-0032 explicitly forbids synthesizing page content from S3/vector data.
+        raise DocumentPageUnavailable("persisted document page source is not approved")
 
     async def get_ingest_context(
         self, tenant_id: str, document_id: str
