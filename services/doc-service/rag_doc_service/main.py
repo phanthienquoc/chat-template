@@ -13,12 +13,14 @@ from rag_clients.object_store.s3 import S3ObjectStore
 from rag_clients.queue.sqs import SqsJobQueue
 from rag_doc_service.app import create_app
 from rag_doc_service.service import DocumentService
+from rag_storage.postgres_repository import PostgresDocumentRepository
 
 
 def build_app() -> FastAPI:
     settings = get_settings()
     required = {
         "UPLOAD_BUCKET": settings.upload_bucket,
+        "DATABASE_URL": settings.database_url,
         "INGEST_QUEUE_URL": settings.ingest_queue_url,
         "OAUTH_ISSUER": settings.oauth_issuer,
         "OAUTH_JWKS_URL": settings.oauth_jwks_url,
@@ -50,9 +52,11 @@ def build_app() -> FastAPI:
         audience=settings.mcp_resource_url or "",
         jwks_url=settings.oauth_jwks_url or "",
     )
+    repository = PostgresDocumentRepository(database_url=settings.database_url or "")
     service = DocumentService(
         object_store=object_store,
         job_queue=job_queue,
+        repository=repository,
         bucket=settings.upload_bucket or "",
     )
     return create_app(
