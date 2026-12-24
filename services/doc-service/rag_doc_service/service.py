@@ -1,41 +1,38 @@
-"""Tenant-scoped document upload and ingestion registration."""
+"""Tenant-scoped document upload and durable ingestion registration."""
 
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass
 from uuid import uuid4
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob, IngestStatus, SourceType
 from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest, UploadUrl
+from rag_contracts.mcp_http import (
+    AccessibleSource,
+    AccessibleSourcesResponse,
+    CsvColumn,
+    CsvSchemaResponse,
+    DocumentMetadataResponse,
+)
+from rag_contracts.ports.document_repository import DocumentCreate, DocumentRepository
 from rag_contracts.ports.interfaces import AclSnapshot, JobQueue, ObjectStore
+from rag_contracts.ports.errors import ProviderUnavailable
 
 
-@dataclass(slots=True)
-class DocumentRecord:
-    tenant_id: str
-    document_id: str
-    owner_id: str
-    filename: str
-    source_type: SourceType
-    object_key: str
-    checksum_sha256: str
-    size_bytes: int
-    status: IngestStatus = IngestStatus.UPLOADED
-    event_id: str | None = None
-    visibility: str = "private"
-    allowed_users: tuple[str, ...] = ()
-    allowed_groups: tuple[str, ...] = ()
-    classification: str = "internal"
+class DocumentPageUnavailable(RuntimeError):
+    """No approved durable page-content source is available (QA-0032)."""
 
 
 class DocumentService:
+    """Application service; PostgreSQL repository is the sole durable authority."""
+
     def __init__(
         self,
         *,
         object_store: ObjectStore,
         job_queue: JobQueue,
+        repository: DocumentRepository,
         bucket: str,
         upload_ttl_seconds: int = 900,
     ) -> None:
@@ -45,13 +42,10 @@ class DocumentService:
             raise ValueError("upload_ttl_seconds must be between 1 and 3600")
         self.object_store = object_store
         self.job_queue = job_queue
+        self.repository = repository
         self.bucket = bucket
         self.upload_ttl_seconds = upload_ttl_seconds
-        self.documents: dict[tuple[str, str], DocumentRecord] = {}
-        self._idempotency: dict[str, str] = {}
-        self._jobs: dict[str, IngestJob] = {}
-        self._principal_groups: dict[tuple[str, str], frozenset[str]] = {}
-        self._acl_versions: dict[str, int] = {}
+        self._outbox_worker_id = f"doc-service-{uuid4().hex}"
 
     async def create_upload(
         self, request: UploadRequest, *, tenant: TenantContext
@@ -72,15 +66,17 @@ class DocumentService:
             checksum_sha256=request.checksum_sha256.lower(),
             expires_in=self.upload_ttl_seconds,
         )
-        self.documents[(tenant.tenant_id, document_id)] = DocumentRecord(
-            tenant_id=tenant.tenant_id,
-            document_id=document_id,
-            owner_id=tenant.subject,
-            filename=filename,
-            source_type=source_type,
-            object_key=object_key,
-            checksum_sha256=request.checksum_sha256.lower(),
-            size_bytes=request.size_bytes,
+        await self.repository.create_document(
+            DocumentCreate(
+                tenant_id=tenant.tenant_id,
+                doc_id=document_id,
+                owner_id=tenant.subject,
+                filename=filename,
+                source_type=source_type,
+                object_key=object_key,
+                checksum_sha256=request.checksum_sha256.lower(),
+                size_bytes=request.size_bytes,
+            )
         )
         return UploadUrl(
             document_id=document_id,
@@ -97,105 +93,170 @@ class DocumentService:
         )
 
     async def complete_upload(self, document_id: str, *, tenant: TenantContext) -> IngestJob:
-        record = self.documents.get((tenant.tenant_id, document_id))
-        if record is None:
+        snapshot = await self.repository.get_document(tenant.tenant_id, document_id)
+        if snapshot is None:
             raise KeyError("document not found")
-        if record.owner_id != tenant.subject:
-            raise PermissionError("only the document owner can complete this upload")
-        if record.event_id:
-            return self._jobs[record.event_id]
-        object_info = await self.object_store.head(record.object_key)
-        if object_info.size_bytes != record.size_bytes:
+        if snapshot.owner_id != tenant.subject and "rag:admin" not in tenant.scopes:
+            raise PermissionError("only the document owner or tenant admin can complete upload")
+
+        object_info = await self.object_store.head(snapshot.object_key)
+        if object_info.size_bytes != snapshot.size_bytes:
             raise ValueError("uploaded object size does not match the declared size")
-        if object_info.checksum_sha256 != record.checksum_sha256:
+        if object_info.checksum_sha256.lower() != snapshot.checksum_sha256.lower():
             raise ValueError("uploaded object checksum does not match the declared SHA-256")
-        version_hash = record.checksum_sha256
-        idempotency_key = f"{tenant.tenant_id}:{document_id}:{version_hash}:v1"
-        event_id = f"evt_{uuid4().hex}"
-        job = IngestJob(
-            event_id=event_id,
-            idempotency_key=idempotency_key,
-            tenant_id=tenant.tenant_id,
+
+        index_version = await self.repository.get_active_index(tenant.tenant_id)
+        job = await self.repository.complete_upload(
+            tenant=tenant,
             doc_id=document_id,
-            source_type=record.source_type,
-            s3_uri=f"s3://{self.bucket}/{record.object_key}",
             schema_version="v1",
-            acl_version=self._acl_versions.get(tenant.tenant_id, 0),
-            attempt=1,
+            index_version=index_version,
+            s3_uri=f"s3://{self.bucket}/{snapshot.object_key}",
+            expected_size_bytes=snapshot.size_bytes,
+            expected_checksum_sha256=snapshot.checksum_sha256,
         )
-        await self.job_queue.publish(job)
-        record.status = IngestStatus.QUEUED
-        record.event_id = event_id
-        self._idempotency[idempotency_key] = event_id
-        self._jobs[event_id] = job
+
+        # PostgreSQL commits job + outbox atomically. Publish only claimed ingest
+        # events after commit; never publish ACL events from this dispatcher.
+        claimed = await self.repository.claim_outbox(
+            tenant_id=tenant.tenant_id,
+            event_type="document.ingest.requested",
+            worker_id=self._outbox_worker_id,
+            limit=100,
+            lease_seconds=60,
+        )
+        for record in claimed:
+            try:
+                queued_job = IngestJob.model_validate(record.payload)
+                await self.job_queue.publish(queued_job)
+            except Exception as exc:
+                await self.repository.release_outbox(
+                    tenant_id=record.tenant_id,
+                    event_id=record.event_id,
+                    worker_id=self._outbox_worker_id,
+                    error="queue publish failed",
+                )
+                raise ProviderUnavailable("ingest queue is unavailable") from exc
+            delivered = await self.repository.mark_outbox_delivered(
+                tenant_id=record.tenant_id,
+                event_id=record.event_id,
+                worker_id=self._outbox_worker_id,
+            )
+            if not delivered:
+                # A lost/expired lease is not acknowledged. Queue delivery is
+                # idempotent by event_id and the durable outbox remains retryable.
+                continue
         return job
 
-    def update_acl(
+    async def update_acl(
         self, document_id: str, update: AclUpdate, *, tenant: TenantContext
+    ) -> tuple[int, int]:
+        return await self.repository.update_acl(
+            tenant=tenant, doc_id=document_id, update=update
+        )
+
+    async def set_principal_groups(
+        self, tenant_id: str, principal_id: str, groups: tuple[str, ...]
     ) -> int:
-        record = self.documents.get((tenant.tenant_id, document_id))
-        if record is None:
-            raise KeyError("document not found")
-        if record.owner_id != tenant.subject and "rag:admin" not in tenant.scopes:
-            raise PermissionError("only the owner or tenant admin can update document ACL")
-        record.visibility = update.visibility
-        record.allowed_users = update.allowed_users
-        record.allowed_groups = update.allowed_groups
-        record.classification = update.classification
-        next_version = self._acl_versions.get(tenant.tenant_id, 0) + 1
-        self._acl_versions[tenant.tenant_id] = next_version
-        return next_version
-
-    def set_principal_groups(
-        self, tenant_id: str, principal_id: str, groups: frozenset[str]
-    ) -> None:
-        self._principal_groups[(tenant_id, principal_id)] = groups
-        self._acl_versions[tenant_id] = self._acl_versions.get(tenant_id, 0) + 1
-
-    def resolve_acl(self, tenant_id: str, principal_id: str) -> AclSnapshot:
-        return AclSnapshot(
-            groups=self._principal_groups.get((tenant_id, principal_id), frozenset()),
-            acl_version=self._acl_versions.get(tenant_id, 0),
+        return await self.repository.set_principal_groups(
+            tenant_id=tenant_id, principal_id=principal_id, groups=groups
         )
 
-    def can_access(self, tenant_id: str, principal_id: str, document_id: str) -> bool:
-        record = self.documents.get((tenant_id, document_id))
-        if record is None or record.status in {
-            IngestStatus.DELETING, IngestStatus.DELETED
-        }:
-            return False
-        if record.visibility == "org_public" or record.owner_id == principal_id:
-            return True
-        if principal_id in record.allowed_users:
-            return True
-        groups = self._principal_groups.get((tenant_id, principal_id), frozenset())
-        return record.visibility == "group" and bool(groups.intersection(record.allowed_groups))
+    async def resolve_acl(self, tenant_id: str, principal_id: str) -> AclSnapshot:
+        groups, acl_version = await self.repository.resolve_acl(tenant_id, principal_id)
+        return AclSnapshot(groups=groups, acl_version=acl_version)
 
-    def get_ingest_context(self, tenant_id: str, document_id: str) -> DocumentIngestContext:
-        record = self.documents.get((tenant_id, document_id))
-        if record is None or record.status in {
-            IngestStatus.DELETING, IngestStatus.DELETED
-        }:
-            raise KeyError("document not found")
-        return DocumentIngestContext(
-            tenant_id=record.tenant_id,
-            doc_id=record.document_id,
-            owner_id=record.owner_id,
-            filename=record.filename,
-            object_key=record.object_key,
-            doc_version_hash=record.checksum_sha256,
-            source_type=record.source_type.value,
-            visibility=record.visibility,
-            allowed_users=record.allowed_users,
-            allowed_groups=record.allowed_groups,
-            classification=record.classification,
-            index_version="v1",
+    async def can_access(self, tenant_id: str, principal_id: str, document_id: str) -> bool:
+        return await self.repository.can_access(tenant_id, principal_id, document_id)
+
+    async def list_accessible_sources(
+        self, tenant_id: str, principal_id: str, *, source_type: SourceType | None = None
+    ) -> AccessibleSourcesResponse:
+        if not tenant_id or not principal_id:
+            raise ValueError("verified tenant and principal are required")
+        listing = await self.repository.list_documents(
+            tenant_id, source_type=source_type, limit=500
+        )
+        accessible: list[AccessibleSource] = []
+        for document in listing.documents:
+            if await self.repository.can_access(tenant_id, principal_id, document.doc_id):
+                accessible.append(
+                    AccessibleSource(
+                        source_id=document.doc_id,
+                        source_type=document.source_type.value,
+                        display_name=document.filename,
+                        status=document.status.value,
+                    )
+                )
+        return AccessibleSourcesResponse(
+            sources=tuple(accessible[:500]),
+            truncated=listing.truncated,
         )
 
-    def get_status(self, document_id: str, *, tenant: TenantContext) -> IngestStatus:
-        record = self.documents.get((tenant.tenant_id, document_id))
-        if record is None or not self.can_access(
-            tenant.tenant_id, tenant.subject, document_id
+    async def get_document_metadata(
+        self, tenant_id: str, principal_id: str, doc_id: str
+    ) -> DocumentMetadataResponse:
+        document = await self.repository.get_document(tenant_id, doc_id)
+        if document is None or not await self.repository.can_access(
+            tenant_id, principal_id, doc_id
         ):
             raise KeyError("document not found")
-        return record.status
+        content_type = (
+            "application/pdf" if document.source_type is SourceType.PDF else "text/csv"
+        )
+        return DocumentMetadataResponse(
+            doc_id=document.doc_id,
+            filename=document.filename,
+            content_type=content_type,
+            status=document.status.value,
+            page_count=None,
+            version_hash=document.doc_version_hash,
+        )
+
+    async def get_csv_schema(
+        self, tenant_id: str, principal_id: str, dataset_id: str
+    ) -> CsvSchemaResponse:
+        snapshot = await self.repository.get_csv_schema(tenant_id, dataset_id)
+        if snapshot is None or not await self.repository.can_access(
+            tenant_id, principal_id, snapshot.doc_id
+        ):
+            raise KeyError("dataset not found")
+        return CsvSchemaResponse(
+            dataset_id=snapshot.dataset_id,
+            columns=tuple(
+                CsvColumn(
+                    name=column.name,
+                    data_type=column.data_type,
+                    nullable=column.nullable,
+                    masked=column.masked,
+                )
+                for column in snapshot.columns
+            ),
+            truncated=snapshot.truncated,
+        )
+
+    async def authorize_document_page(
+        self, tenant_id: str, principal_id: str, doc_id: str, page_number: int
+    ) -> None:
+        if page_number < 1:
+            raise ValueError("page_number must be >= 1")
+        document = await self.repository.get_document(tenant_id, doc_id)
+        if document is None or not await self.repository.can_access(
+            tenant_id, principal_id, doc_id
+        ):
+            raise KeyError("document not found")
+        # QA-0032 explicitly forbids synthesizing page content from S3/vector data.
+        raise DocumentPageUnavailable("persisted document page source is not approved")
+
+    async def get_ingest_context(
+        self, tenant_id: str, document_id: str
+    ) -> DocumentIngestContext:
+        return await self.repository.get_ingest_context(tenant_id, document_id)
+
+    async def get_status(self, document_id: str, *, tenant: TenantContext) -> IngestStatus:
+        allowed = await self.repository.can_access(
+            tenant.tenant_id, tenant.subject, document_id
+        )
+        if not allowed:
+            raise KeyError("document not found")
+        return await self.repository.get_status(tenant.tenant_id, document_id)
