@@ -177,3 +177,26 @@ def test_assertion_requires_expected_actor_and_short_lifetime() -> None:
     claims["exp"] = 1_100
     with pytest.raises(InvalidTokenError, match="lifetime"):
         verifier.verify_assertion("assertion")
+
+@pytest.mark.asyncio
+async def test_dual_credential_dependency_rejects_missing_service_bearer() -> None:
+    from fastapi import HTTPException
+
+    from rag_query_api.internal_auth import dual_credential_dependency
+
+    dependency = dual_credential_dependency(make_verifier(FakeReplayStore()))
+    with pytest.raises(HTTPException) as error:
+        await dependency(authorization=None, assertion="signed-assertion")
+    assert error.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_dual_credential_dependency_rejects_missing_assertion() -> None:
+    from fastapi import HTTPException
+
+    from rag_query_api.internal_auth import dual_credential_dependency
+
+    dependency = dual_credential_dependency(make_verifier(FakeReplayStore()))
+    with pytest.raises(HTTPException) as error:
+        await dependency(authorization="Bearer service-token", assertion=None)
+    assert error.value.status_code == 401
