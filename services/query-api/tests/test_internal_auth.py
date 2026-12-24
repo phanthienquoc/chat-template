@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 from jwt.exceptions import InvalidTokenError
 
@@ -92,15 +90,17 @@ async def test_replay_store_outage_fails_closed() -> None:
 
 def test_assertion_rejects_non_allowlisted_scope() -> None:
     verifier = make_verifier(FakeReplayStore())
-    verifier.verify_assertion = lambda token: {  # type: ignore[method-assign]
+    verifier._decode = lambda *args, **kwargs: ({}, {  # type: ignore[method-assign]
         "sub": "user-1",
         "tenant_id": "tenant-1",
+        "act": {"sub": "mcp-workload"},
         "scope": "rag:admin",
         "jti": "0123456789abcdefghijkl",
+        "iat": 990,
+        "nbf": 990,
         "exp": 1_030,
-    }
-    with pytest.raises(InvalidTokenError):
-        # The assertion parser is exercised independently from async replay.
+    })
+    with pytest.raises(InvalidTokenError, match="non-allowlisted"):
         verifier.verify_assertion("assertion")
 
 
