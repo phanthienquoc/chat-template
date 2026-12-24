@@ -35,6 +35,9 @@ from rag_contracts.ports.document_repository import (
     DocumentCreate,
     DocumentListing,
     DocumentVersionUnavailable,
+    CsvSchemaColumn,
+    CsvSchemaSnapshot,
+    CsvSchemaUnavailable,
     DocumentSnapshot,
     OutboxRecord,
 )
@@ -278,6 +281,73 @@ class PostgresDocumentRepository:
             documents = tuple(self._snapshot(row) for row in rows[:limit])
             await self._close(connection, transaction)
             return DocumentListing(documents=documents, truncated=truncated)
+        except BaseException as exc:
+            await self._close(connection, transaction, exc)
+            raise
+
+    async def get_csv_schema(
+        self, tenant_id: str, dataset_id: str
+    ) -> CsvSchemaSnapshot | None:
+        """Read only the registry-selected generated masked view under tenant RLS."""
+        if not tenant_id or not dataset_id:
+            raise ValueError("tenant_id and dataset_id are required")
+        connection, transaction = await self._tenant_connection(tenant_id, repeatable_read=True)
+        try:
+            cursor = await connection.execute(
+                """
+                SELECT doc_id, table_name, allowed_columns, masked_columns
+                FROM csv_datasets
+                WHERE tenant_id = %s AND dataset_id = %s
+                """,
+                (tenant_id, dataset_id),
+            )
+            registry = await cursor.fetchone()
+            if registry is None:
+                await self._close(connection, transaction)
+                return None
+            view_name = registry.get("table_name")
+            if not isinstance(view_name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", view_name):
+                raise CsvSchemaUnavailable("generated CSV view identity is invalid")
+            allowed = tuple(registry.get("allowed_columns") or ())
+            masked = tuple(registry.get("masked_columns") or ())
+            if (
+                len(set(allowed)) != len(allowed)
+                or len(set(masked)) != len(masked)
+                or set(allowed).intersection(masked)
+                or any(not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,127}", name) for name in (*allowed, *masked))
+            ):
+                raise CsvSchemaUnavailable("CSV schema registry metadata is inconsistent")
+            cursor = await connection.execute(
+                """
+                SELECT column_name, data_type, is_nullable
+                FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = %s
+                ORDER BY ordinal_position
+                """,
+                (view_name,),
+            )
+            rows = await cursor.fetchall()
+            system_columns = {"tenant_id", "dataset_id", "row_id"}
+            visible = [row for row in rows if row["column_name"] not in system_columns]
+            registry_columns = set(allowed).union(masked)
+            if not visible or {row["column_name"] for row in visible} != registry_columns:
+                raise CsvSchemaUnavailable("generated CSV view does not match its registry")
+            columns = tuple(
+                CsvSchemaColumn(
+                    name=str(row["column_name"]),
+                    data_type=str(row["data_type"])[:64],
+                    nullable=str(row["is_nullable"]).upper() == "YES",
+                    masked=str(row["column_name"]) in set(masked),
+                )
+                for row in visible
+            )
+            result = CsvSchemaSnapshot(
+                dataset_id=dataset_id,
+                doc_id=str(registry["doc_id"]),
+                columns=columns,
+            )
+            await self._close(connection, transaction)
+            return result
         except BaseException as exc:
             await self._close(connection, transaction, exc)
             raise
