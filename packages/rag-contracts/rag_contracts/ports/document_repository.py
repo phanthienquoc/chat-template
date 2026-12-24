@@ -37,6 +37,25 @@ class DocumentVersionUnavailable(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
+class CsvSchemaColumn:
+    name: str
+    data_type: str
+    nullable: bool
+    masked: bool
+
+
+@dataclass(frozen=True, slots=True)
+class CsvSchemaSnapshot:
+    dataset_id: str
+    doc_id: str
+    columns: tuple[CsvSchemaColumn, ...]
+
+
+class CsvSchemaUnavailable(RuntimeError):
+    """The registry-backed generated masked CSV view is unavailable or inconsistent."""
+
+
+@dataclass(frozen=True, slots=True)
 class DocumentSnapshot:
     tenant_id: str
     doc_id: str
@@ -184,6 +203,8 @@ class DocumentRepository(Protocol):
     async def list_documents(
         self, tenant_id: str, *, source_type: SourceType | None = None, limit: int = 500
     ) -> DocumentListing: ...
+    async def get_csv_schema(self, tenant_id: str, dataset_id: str) -> CsvSchemaSnapshot | None: ...
+
     async def get_ingest_context(self, tenant_id: str, doc_id: str) -> DocumentIngestContext: ...
     async def get_status(self, tenant_id: str, doc_id: str) -> IngestStatus: ...
 
