@@ -36,7 +36,7 @@ def create_app(
     app = FastAPI(title="RAG Document Service", version="1.0.0")
     app.state.document_service = service
 
-    def require_internal(request: Request) -> tuple[str, str]:
+    def require_internal(request: Request) -> None:
         if not service_token:
             raise HTTPException(status_code=503, detail="Internal service authentication is not configured")
         expected = f"Bearer {service_token}"
@@ -47,6 +47,8 @@ def create_app(
                 detail="Internal service token required",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+    def require_internal_identity(request: Request) -> tuple[str, str]:
+        require_internal(request)
         tenant_id = request.headers.get("x-rag-tenant-id", "")
         principal_id = request.headers.get("x-rag-principal-id", "")
         if (
@@ -231,7 +233,7 @@ def create_app(
         request: Request,
         source_type: SourceType | None = None,
     ) -> AccessibleSourcesResponse | JSONResponse:
-        tenant_id, principal_id = require_internal(request)
+        tenant_id, principal_id = require_internal_identity(request)
         try:
             return await service.list_accessible_sources(
                 tenant_id, principal_id, source_type=source_type
@@ -248,7 +250,7 @@ def create_app(
     async def get_mcp_document_metadata(
         doc_id: str, request: Request
     ) -> DocumentMetadataResponse | JSONResponse:
-        tenant_id, principal_id = require_internal(request)
+        tenant_id, principal_id = require_internal_identity(request)
         try:
             return await service.get_document_metadata(tenant_id, principal_id, doc_id)
         except KeyError:
@@ -260,7 +262,7 @@ def create_app(
     async def get_mcp_document_page(
         doc_id: str, page_number: int, request: Request
     ) -> JSONResponse:
-        tenant_id, principal_id = require_internal(request)
+        tenant_id, principal_id = require_internal_identity(request)
         try:
             await service.authorize_document_page(
                 tenant_id, principal_id, doc_id, page_number
@@ -271,6 +273,8 @@ def create_app(
             return downstream_error(422, "INVALID_ARGUMENT", "page_number must be >= 1")
         except DocumentPageUnavailable:
             return downstream_error(503, "UNAVAILABLE", "Document page content is unavailable", retryable=True)
+        except DocumentVersionUnavailable:
+            return downstream_error(503, "UNAVAILABLE", "Document page content is unavailable", retryable=True)
         return downstream_error(503, "UNAVAILABLE", "Document page content is unavailable", retryable=True)
 
     @app.get(
@@ -280,7 +284,7 @@ def create_app(
     async def get_mcp_csv_schema(
         dataset_id: str, request: Request
     ) -> CsvSchemaResponse | JSONResponse:
-        tenant_id, principal_id = require_internal(request)
+        tenant_id, principal_id = require_internal_identity(request)
         try:
             return await service.get_csv_schema(tenant_id, principal_id, dataset_id)
         except KeyError:
