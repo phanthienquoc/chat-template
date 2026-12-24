@@ -5,7 +5,7 @@
 - Owner / Chủ sở hữu: Solution Architect (decision); Implementer 1 (implementation)
 - Task / Công việc: QA-0032 §1.1, F7.2 downstream source listing
 - Severity / Mức độ: HIGH — completeness signaling and bounded response correctness
-- Status / Trạng thái: **OPEN / PENDING — SA decision required**
+- Status / Trạng thái: **APPROVED — Option A selected by SA on 2026-12-24**
 
 ## 1. Evidence / Bằng chứng
 
@@ -65,3 +65,34 @@ All tests, lint, type-check, build, PostgreSQL integration and runtime checks re
 ## 5. Handoff / Bàn giao
 
 This is a narrow clarification of QA-0032 §1.1, not a replacement for QA-0032. I1 will proceed with independent work that does not depend on this return-shape decision and will implement listing after SA records the selected signature.
+
+
+## 6. SA decision / Quyết định của SA — APPROVED
+
+**Approve Option A: use an immutable typed `DocumentListing` result.** The shared repository port and PostgreSQL adapter must return `DocumentListing`, not a tuple. Define the type beside the existing `DocumentSnapshot`/`DocumentRepository` port in the shared storage package (not in MCP HTTP DTOs), as a frozen, slotted value object:
+
+```python
+@dataclass(frozen=True, slots=True)
+class DocumentListing:
+    documents: tuple[DocumentSnapshot, ...]
+    truncated: bool
+```
+
+The exact port signature is:
+
+```python
+async def list_documents(
+    tenant_id: str,
+    *,
+    source_type: SourceType | None = None,
+    limit: int = 500,
+) -> DocumentListing: ...
+```
+
+The adapter validates `1 <= limit <= 500`, queries at most `limit + 1` candidates in the same tenant-local transaction with transaction-local `app.tenant_id` and FORCE RLS, returns at most `limit` snapshots, and sets `truncated=True` iff the extra candidate exists. The extra candidate is a proof only and must never be returned. No mutable adapter-side last-result state and no second count query.
+
+**Ordering:** select the latest version per logical `doc_id` using the repository's canonical version ordering (highest authoritative version sequence; do not compare opaque version hashes lexically), then order the resulting documents by `doc_id ASC`. If the current schema does not expose a monotonic version sequence, use the canonical current-version pointer already represented by the durable document record; do not invent a timestamp/hash ordering. The listing is tenant-scoped; doc-service still performs a fresh per-principal `can_access` check for every returned document and applies the response cap after ACL filtering without changing the repository's truthful `truncated` meaning. The repository flag means more tenant-scoped candidate documents exist; doc-service may return fewer accessible rows, but must not claim the accessible result is truncated unless its own bounded ACL scan proves more accessible rows exist.
+
+**Acceptance:** update the shared port, PostgreSQL adapter, callers, and tests atomically within I1-owned paths; cover 0, limit-1, limit, limit+1 candidates, deterministic ordering, multiple versions, tenant isolation and concurrent calls. Update the downstream `AccessibleSourcesResponse.truncated` mapping without returning 501 rows. Preserve no-migration/no-database-operation constraints. Tests/build/lint/type-check/PostgreSQL/runtime remain NOT RUN / DEFERRED.
+
+**Handoff:** I1 owns this signature and all repository/service call-site updates. I2 remains paused; this decision does not release the MCP adapter. SA will review exact changed paths and final SHA after I1's implementation.
