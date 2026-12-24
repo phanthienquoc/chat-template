@@ -323,6 +323,7 @@ class PostgresDocumentRepository:
                 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = %s
                 ORDER BY ordinal_position
+                LIMIT 260
                 """,
                 (view_name,),
             )
@@ -330,8 +331,15 @@ class PostgresDocumentRepository:
             system_columns = {"tenant_id", "dataset_id", "row_id"}
             visible = [row for row in rows if row["column_name"] not in system_columns]
             registry_columns = set(allowed).union(masked)
-            if not visible or {row["column_name"] for row in visible} != registry_columns:
+            visible_names = {row["column_name"] for row in visible}
+            if (
+                not visible
+                or not visible_names.issubset(registry_columns)
+                or (len(rows) < 260 and visible_names != registry_columns)
+                or len(registry_columns) < len(visible_names)
+            ):
                 raise CsvSchemaUnavailable("generated CSV view does not match its registry")
+            truncated = len(visible) > 256
             columns = tuple(
                 CsvSchemaColumn(
                     name=str(row["column_name"]),
@@ -339,12 +347,13 @@ class PostgresDocumentRepository:
                     nullable=str(row["is_nullable"]).upper() == "YES",
                     masked=str(row["column_name"]) in set(masked),
                 )
-                for row in visible
+                for row in visible[:256]
             )
             result = CsvSchemaSnapshot(
                 dataset_id=dataset_id,
                 doc_id=str(registry["doc_id"]),
                 columns=columns,
+                truncated=truncated,
             )
             await self._close(connection, transaction)
             return result
