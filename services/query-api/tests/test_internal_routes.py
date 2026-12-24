@@ -122,3 +122,40 @@ def test_missing_internal_auth_provider_fails_closed():
     )
     assert response.status_code == 503
     assert response.json()["code"] == "UNAVAILABLE"
+
+
+def test_internal_request_body_is_bounded_before_model_parsing():
+    client, _, _ = build_client()
+    response = client.post(
+        "/internal/v1/mcp/pdf/search",
+        content=b'{"query":"' + b"x" * (64 * 1024) + b'"}',
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "INVALID_ARGUMENT"
+
+
+def test_search_content_is_clipped_and_marks_response_truncated():
+    client, service, _ = build_client()
+    service.retrieve_items.return_value = [
+        RetrievedItem(
+            citation=Citation(doc_id="doc-1", file="policy.pdf", page=1),
+            score=0.9,
+            content="x" * 5000,
+        )
+    ]
+    response = client.post(
+        "/internal/v1/mcp/pdf/search",
+        json={"query": "policy", "top_k": 1},
+    )
+    assert response.status_code == 200
+    assert response.json()["truncated"] is True
+    assert len(response.json()["items"][0]["content"]) == 4096
+
+
+def test_read_scope_denial_is_mapped_before_doc_service_lookup():
+    client, _, docs = build_client(("rag:query",))
+    response = client.get("/internal/v1/mcp/documents/doc-1/metadata")
+    assert response.status_code == 403
+    assert response.json()["code"] == "FORBIDDEN"
+    docs.document_metadata.assert_not_awaited()
