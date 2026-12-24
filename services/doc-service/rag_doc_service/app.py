@@ -10,6 +10,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Request, status
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob
 from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest, UploadUrl
+from rag_contracts.ports.document_repository import DocumentVersionUnavailable
 from rag_contracts.ports.errors import ProviderUnavailable
 from rag_core.auth.fastapi import require_scope
 from rag_core.observability import RequestContextMiddleware
@@ -57,6 +58,8 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except ProviderUnavailable as exc:
             raise HTTPException(status_code=503, detail="Object storage is unavailable") from exc
+        except DocumentVersionUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Document version is temporarily unavailable") from exc
 
     @app.post("/v1/documents/{document_id}/complete", response_model=IngestJob)
     async def complete_upload(
@@ -66,10 +69,12 @@ def create_app(
         require_scope(tenant, "rag:write")
         try:
             return await service.complete_upload(document_id, tenant=tenant)
+        except DocumentVersionUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Document version is temporarily unavailable") from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
         except PermissionError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
+            raise HTTPException(status_code=403, detail="Document operation is not permitted") from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except ProviderUnavailable as exc:
@@ -83,6 +88,8 @@ def create_app(
         require_scope(tenant, "rag:read")
         try:
             current = await service.get_status(document_id, tenant=tenant)
+        except DocumentVersionUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Document version is temporarily unavailable") from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
         return {"document_id": document_id, "status": current.value}
@@ -96,10 +103,12 @@ def create_app(
         require_scope(tenant, "rag:write")
         try:
             acl_revision, acl_version = await service.update_acl(document_id, update, tenant=tenant)
+        except DocumentVersionUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Document version is temporarily unavailable") from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
         except PermissionError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
+            raise HTTPException(status_code=403, detail="Document ACL update is not permitted") from exc
         return {"acl_revision": acl_revision, "acl_version": acl_version}
 
     @app.get("/internal/v1/tenants/{tenant_id}/principals/{principal_id}/acl")
@@ -148,6 +157,8 @@ def create_app(
         require_internal(request)
         try:
             return await service.get_ingest_context(tenant_id, document_id)
+        except DocumentVersionUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Document version is temporarily unavailable") from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
 
