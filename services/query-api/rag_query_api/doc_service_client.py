@@ -78,6 +78,7 @@ class DocServiceClient:
                     method.upper(),
                     f"{self._base_url}{path}",
                     params=params,
+                    timeout=httpx.Timeout(connect=3.0, read=30.0, write=3.0, pool=3.0),
                     content=body,
                     headers=headers,
                 ) as response:
