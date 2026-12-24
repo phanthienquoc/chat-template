@@ -232,7 +232,7 @@ class DocumentService:
                 )
                 for column in snapshot.columns
             ),
-            truncated=False,
+            truncated=snapshot.truncated,
         )
 
     async def authorize_document_page(
