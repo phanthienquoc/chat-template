@@ -132,6 +132,24 @@ class RagQueryService:
         await self._cache_result(cache_key, result)
         return result
 
+    async def retrieve_items(
+        self, query: str, *, tenant: TenantContext, top_k: int,
+        metadata_filters: dict[str, Any],
+    ) -> list[RetrievedItem]:
+        return await self.retriever.retrieve(
+            query, tenant=tenant, top_k=top_k, metadata_filters=metadata_filters
+        )
+
+    async def run_analytics(
+        self, question: str, *, tenant: TenantContext, dataset_id: str
+    ) -> tuple[str, tuple[Citation, ...], bool]:
+        if self.analytical_handler is None:
+            raise NotImplementedError("analytical query handler is not configured")
+        answer, citations, truncated = await self.analytical_handler.run_bounded(
+            question, tenant=tenant, filters={"dataset_ids": [dataset_id]}
+        )
+        return answer, tuple(citations), truncated
+
     async def _cache_result(self, key: str | None, result: QueryResult) -> None:
         if key is None or self.cache is None or self.cache_ttl_seconds <= 0:
             return
