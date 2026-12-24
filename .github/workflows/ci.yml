@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - master
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
+  CI_REPORT_DIR: ${{ runner.temp }}/ci-reports
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Restore uv cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: ${{ runner.os }}-uv-3.12-${{ hashFiles('pyproject.toml', 'packages/**/pyproject.toml', 'services/**/pyproject.toml', 'jobs/**/pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-uv-3.12-
+      - name: Install workspace dependencies
+        run: bash .ci/scripts/bootstrap.sh
+      - name: Ruff and mypy
+        run: bash .ci/scripts/ci.sh quality
+
+  unit-contract:
+    name: unit-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Restore uv cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: ${{ runner.os }}-uv-3.12-${{ hashFiles('pyproject.toml', 'packages/**/pyproject.toml', 'services/**/pyproject.toml', 'jobs/**/pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-uv-3.12-
+      - name: Install workspace dependencies
+        run: bash .ci/scripts/bootstrap.sh
+      - name: Unit and contract tests across the workspace
+        run: bash .ci/scripts/ci.sh unit-contract
+      - name: Upload JUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-unit-contract-report
+          path: ${{ env.CI_REPORT_DIR }}/unit-contract.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  postgres-redis-integration:
+    name: postgres-redis-integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: rag
+          POSTGRES_USER: rag
+          POSTGRES_PASSWORD: rag
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rag -d rag"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      RAG_TEST_DATABASE_URL: postgresql://rag:rag@localhost:5432/rag
+      RAG_TEST_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Restore uv cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: ${{ runner.os }}-uv-3.12-${{ hashFiles('pyproject.toml', 'packages/**/pyproject.toml', 'services/**/pyproject.toml', 'jobs/**/pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-uv-3.12-
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y postgresql-client
+      - name: Install workspace dependencies
+        run: bash .ci/scripts/bootstrap.sh
+      - name: Apply migrations and run PostgreSQL/Redis integration tests
+        run: bash .ci/scripts/ci.sh integration
+      - name: Upload integration JUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-integration-report
+          path: ${{ env.CI_REPORT_DIR }}/integration.xml
+          if-no-files-found: ignore
+          retention-days: 7
