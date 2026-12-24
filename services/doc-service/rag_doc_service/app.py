@@ -240,7 +240,7 @@ def create_app(
             )
         except DocumentVersionUnavailable:
             return downstream_error(503, "UNAVAILABLE", "Document metadata is temporarily unavailable", retryable=True)
-        except (ValueError, CsvSchemaUnavailable):
+        except Exception:
             return downstream_error(503, "UNAVAILABLE", "Source listing is temporarily unavailable", retryable=True)
 
     @app.get(
@@ -256,6 +256,8 @@ def create_app(
         except KeyError:
             return downstream_error(404, "NOT_FOUND", "Document not found")
         except DocumentVersionUnavailable:
+            return downstream_error(503, "UNAVAILABLE", "Document metadata is temporarily unavailable", retryable=True)
+        except Exception:
             return downstream_error(503, "UNAVAILABLE", "Document metadata is temporarily unavailable", retryable=True)
 
     @app.get("/internal/v1/mcp/documents/{doc_id}/pages/{page_number}")
@@ -275,6 +277,8 @@ def create_app(
             return downstream_error(503, "UNAVAILABLE", "Document page content is unavailable", retryable=True)
         except DocumentVersionUnavailable:
             return downstream_error(503, "UNAVAILABLE", "Document page content is unavailable", retryable=True)
+        except Exception:
+            return downstream_error(503, "UNAVAILABLE", "Document page content is unavailable", retryable=True)
         return downstream_error(503, "UNAVAILABLE", "Document page content is unavailable", retryable=True)
 
     @app.get(
@@ -290,6 +294,10 @@ def create_app(
         except KeyError:
             return downstream_error(404, "NOT_FOUND", "CSV dataset not found")
         except CsvSchemaUnavailable:
+            return downstream_error(503, "UNAVAILABLE", "CSV schema is temporarily unavailable", retryable=True)
+        except DocumentVersionUnavailable:
+            return downstream_error(503, "UNAVAILABLE", "CSV schema is temporarily unavailable", retryable=True)
+        except Exception:
             return downstream_error(503, "UNAVAILABLE", "CSV schema is temporarily unavailable", retryable=True)
 
     app.add_middleware(RequestContextMiddleware)
