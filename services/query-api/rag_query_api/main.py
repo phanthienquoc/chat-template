@@ -21,6 +21,7 @@ from rag_query_api.analytics import CsvAnalyticsHandler, PostgresDatasetResolver
 from rag_query_api.app import create_app
 from rag_query_api.quota import QuotaAwareLlmProvider, QuotaAwareRagQueryService
 from rag_query_api.service import RagQueryService
+from rag_query_api.tenant_config import PostgresTenantConfigStore
 
 
 def build_app() -> FastAPI:
@@ -97,6 +98,7 @@ def build_app() -> FastAPI:
         analytical_handler=analytical_handler,
         cache=acl_cache,
         cache_ttl_seconds=settings.query_cache_ttl_seconds,
+        tenant_config_store=PostgresTenantConfigStore(database_url=settings.database_url),
     )
     query_service = QuotaAwareRagQueryService(
         delegate=query_service,
