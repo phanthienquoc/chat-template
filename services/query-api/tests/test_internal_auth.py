@@ -123,3 +123,57 @@ def test_assertion_verifier_uses_a_distinct_delegation_jwks_client() -> None:
 
     assert verifier.service_jwks is service_jwks
     assert verifier.delegation_jwks is delegation_jwks
+
+def test_service_token_requires_exact_audience_actor_and_scope() -> None:
+    verifier = make_verifier(FakeReplayStore())
+    verifier._decode = lambda *args, **kwargs: ({}, {  # type: ignore[method-assign]
+        "aud": "https://query.example",
+        "client_id": "mcp-workload",
+        "scope": "rag:query",
+    })
+    verifier.verify_service_token("service")
+    verifier._decode = lambda *args, **kwargs: ({}, {  # type: ignore[method-assign]
+        "aud": ["https://query.example", "https://other.example"],
+        "client_id": "mcp-workload",
+        "scope": "rag:query",
+    })
+    with pytest.raises(InvalidTokenError, match="exactly"):
+        verifier.verify_service_token("service")
+    verifier._decode = lambda *args, **kwargs: ({}, {  # type: ignore[method-assign]
+        "aud": "https://query.example",
+        "client_id": "untrusted-workload",
+        "scope": "rag:query",
+    })
+    with pytest.raises(InvalidTokenError, match="actor"):
+        verifier.verify_service_token("service")
+    verifier._decode = lambda *args, **kwargs: ({}, {  # type: ignore[method-assign]
+        "aud": "https://query.example",
+        "client_id": "mcp-workload",
+        "scope": "rag:read",
+    })
+    with pytest.raises(InvalidTokenError, match="rag:query"):
+        verifier.verify_service_token("service")
+
+
+def test_assertion_requires_expected_actor_and_short_lifetime() -> None:
+    verifier = make_verifier(FakeReplayStore())
+    claims = {
+        "aud": "https://query.example",
+        "sub": "user-1",
+        "tenant_id": "tenant-1",
+        "act": {"sub": "mcp-workload"},
+        "scope": "rag:read",
+        "jti": "0123456789abcdefghijkl",
+        "iat": 990,
+        "nbf": 990,
+        "exp": 1_030,
+    }
+    verifier._decode = lambda *args, **kwargs: ({}, claims)  # type: ignore[method-assign]
+    assert verifier.verify_assertion("assertion")["sub"] == "user-1"
+    claims["act"] = {"sub": "other-workload"}
+    with pytest.raises(InvalidTokenError, match="actor"):
+        verifier.verify_assertion("assertion")
+    claims["act"] = {"sub": "mcp-workload"}
+    claims["exp"] = 1_100
+    with pytest.raises(InvalidTokenError, match="lifetime"):
+        verifier.verify_assertion("assertion")
