@@ -27,13 +27,17 @@ def guard_readonly_sql(
     allowed_tables: frozenset[str],
     max_rows: int = 200,
 ) -> str:
-    """Accept one SELECT, restrict relations/functions, and cap its LIMIT."""
+    """Accept one SELECT, restrict relations/functions, and cap its LIMIT.
+
+    201 is reserved for query-api's limit+1 truncation probe; public results
+    are trimmed to the approved 200-row maximum before response serialization.
+    """
     if not statement.strip():
         raise SqlGuardError("SQL statement must not be empty")
     if not allowed_tables:
         raise SqlGuardError("at least one allowed dataset table is required")
-    if not 1 <= max_rows <= 200:
-        raise SqlGuardError("max_rows must be between 1 and 200")
+    if not 1 <= max_rows <= 201:
+        raise SqlGuardError("max_rows must be between 1 and 201")
     try:
         parsed = sqlglot.parse(statement, read="postgres")
     except ParseError as exc:
