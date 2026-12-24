@@ -4,17 +4,27 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import TypeVar
 from urllib.parse import quote
 
 import httpx
+from pydantic import ValidationError
 
 from rag_contracts.auth import TenantContext
+from rag_contracts.mcp_http import (
+    AccessibleSourcesResponse,
+    CsvSchemaResponse,
+    DocumentMetadataResponse,
+    DocumentPageResponse,
+)
+from rag_contracts.models import ContractModel
 from rag_core.observability import propagation_headers
 
 MAX_REQUEST_BYTES = 64 * 1024
 MAX_RESPONSE_BYTES = 256 * 1024
 TOTAL_DEADLINE_SECONDS = 35.0
+
+ResponseT = TypeVar("ResponseT", bound=ContractModel)
 
 
 class DocServiceUnavailable(RuntimeError):
@@ -54,9 +64,10 @@ class DocServiceClient:
         path: str,
         *,
         tenant: TenantContext,
+        response_model: type[ResponseT],
         params: dict[str, str] | None = None,
-        payload: dict[str, Any] | None = None,
-    ) -> Any:
+        payload: dict[str, object] | None = None,
+    ) -> ResponseT:
         if not path.startswith("/") or path.startswith("//"):
             raise ValueError("internal path must be an absolute path")
         body = None if payload is None else json.dumps(
@@ -97,41 +108,56 @@ class DocServiceClient:
                             raise DocServiceUnavailable("doc-service response exceeds 256 KiB")
                         chunks.append(chunk)
                     try:
-                        return json.loads(b"".join(chunks))
-                    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                        raise DocServiceUnavailable("doc-service returned invalid JSON") from exc
+                        return response_model.model_validate_json(
+                            b"".join(chunks), strict=True
+                        )
+                    except ValidationError as exc:
+                        raise DocServiceUnavailable(
+                            "doc-service returned an invalid response contract"
+                        ) from exc
         except (httpx.TimeoutException, httpx.TransportError, TimeoutError) as exc:
             raise DocServiceUnavailable("doc-service request failed") from exc
 
     async def list_sources(
         self, *, tenant: TenantContext, source_type: str | None = None
-    ) -> Any:
+    ) -> AccessibleSourcesResponse:
         params = {} if source_type is None else {"source_type": source_type}
         return await self.request_json(
-            "GET", "/internal/v1/mcp/sources", tenant=tenant, params=params
+            "GET",
+            "/internal/v1/mcp/sources",
+            tenant=tenant,
+            response_model=AccessibleSourcesResponse,
+            params=params,
         )
 
-    async def document_metadata(self, *, tenant: TenantContext, doc_id: str) -> Any:
+    async def document_metadata(
+        self, *, tenant: TenantContext, doc_id: str
+    ) -> DocumentMetadataResponse:
         return await self.request_json(
             "GET",
             f"/internal/v1/mcp/documents/{quote(doc_id, safe='')}/metadata",
             tenant=tenant,
+            response_model=DocumentMetadataResponse,
         )
 
     async def document_page(
         self, *, tenant: TenantContext, doc_id: str, page_number: int
-    ) -> Any:
+    ) -> DocumentPageResponse:
         if page_number < 1:
             raise ValueError("page_number must be >= 1")
         return await self.request_json(
             "GET",
             f"/internal/v1/mcp/documents/{quote(doc_id, safe='')}/pages/{page_number}",
             tenant=tenant,
+            response_model=DocumentPageResponse,
         )
 
-    async def csv_schema(self, *, tenant: TenantContext, dataset_id: str) -> Any:
+    async def csv_schema(
+        self, *, tenant: TenantContext, dataset_id: str
+    ) -> CsvSchemaResponse:
         return await self.request_json(
             "GET",
             f"/internal/v1/mcp/csv-datasets/{quote(dataset_id, safe='')}/schema",
             tenant=tenant,
+            response_model=CsvSchemaResponse,
         )
