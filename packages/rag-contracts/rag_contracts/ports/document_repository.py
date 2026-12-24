@@ -49,6 +49,7 @@ class CsvSchemaSnapshot:
     dataset_id: str
     doc_id: str
     columns: tuple[CsvSchemaColumn, ...]
+    truncated: bool = False
 
 
 class CsvSchemaUnavailable(RuntimeError):
