@@ -25,6 +25,18 @@ class DocumentCreate:
 
 
 @dataclass(frozen=True, slots=True)
+class DocumentListing:
+    """Bounded tenant candidate page and truthful extra-candidate signal."""
+
+    documents: tuple[DocumentSnapshot, ...]
+    truncated: bool
+
+
+class DocumentVersionUnavailable(RuntimeError):
+    """A document has no authoritative current-version pointer yet."""
+
+
+@dataclass(frozen=True, slots=True)
 class DocumentSnapshot:
     tenant_id: str
     doc_id: str
@@ -169,6 +181,9 @@ class DocumentRepository(Protocol):
 
     async def create_document(self, document: DocumentCreate) -> DocumentSnapshot: ...
     async def get_document(self, tenant_id: str, doc_id: str) -> DocumentSnapshot | None: ...
+    async def list_documents(
+        self, tenant_id: str, *, source_type: SourceType | None = None, limit: int = 500
+    ) -> DocumentListing: ...
     async def get_ingest_context(self, tenant_id: str, doc_id: str) -> DocumentIngestContext: ...
     async def get_status(self, tenant_id: str, doc_id: str) -> IngestStatus: ...
 
