@@ -21,7 +21,7 @@ from rag_contracts.mcp_http import (
     DownstreamError,
     PdfSearchRequest,
 )
-from rag_contracts.models import McpSearchOutput, QueryRequest
+from rag_contracts.models import McpSearchOutput, QueryRequest, RetrievedItem
 from rag_contracts.ports.errors import (
     ContentBlocked,
     ProviderError,
@@ -48,6 +48,17 @@ def _downstream_error(
             code=code, message=message, retryable=retryable
         ).model_dump(mode="json"),
     )
+
+
+def _bounded_search_items(items: list[RetrievedItem], limit: int) -> tuple[tuple[RetrievedItem, ...], bool]:
+    selected = items[:limit]
+    truncated = len(items) > limit
+    bounded: list[RetrievedItem] = []
+    for item in selected:
+        content = item.content[:4096]
+        truncated = truncated or len(content) != len(item.content)
+        bounded.append(RetrievedItem(citation=item.citation, score=item.score, content=content))
+    return tuple(bounded), truncated
 
 
 def create_app(
@@ -168,11 +179,9 @@ def create_app(
             raise
         except Exception as exc:
             raise HTTPException(status_code=503, detail="Search is unavailable") from exc
-        truncated = len(items) > request.top_k
+        bounded_items, truncated = _bounded_search_items(items, request.top_k)
         return McpSearchOutput(
-            index_version=service.active_index,
-            items=tuple(items[:request.top_k]),
-            truncated=truncated,
+            index_version=service.active_index, items=bounded_items, truncated=truncated,
         )
 
     @app.post("/internal/v1/mcp/csv/semantic-query", response_model=McpSearchOutput)
@@ -201,10 +210,9 @@ def create_app(
             raise
         except Exception as exc:
             raise HTTPException(status_code=503, detail="CSV semantic search is unavailable") from exc
+        bounded_items, truncated = _bounded_search_items(items, request.top_k)
         return McpSearchOutput(
-            index_version=service.active_index,
-            items=tuple(items[:request.top_k]),
-            truncated=len(items) > request.top_k,
+            index_version=service.active_index, items=bounded_items, truncated=truncated,
         )
 
     @app.post("/internal/v1/mcp/csv/sql-query", response_model=CsvSqlQueryResponse)
@@ -217,8 +225,12 @@ def create_app(
             answer, citations, truncated = await service.run_analytics(
                 request.intent_or_sql, tenant=tenant, dataset_id=request.dataset_id
             )
+            answer_truncated = len(answer) > 50_000
+            citations_truncated = len(citations) > 200
             return CsvSqlQueryResponse(
-                result_text=answer[:50_000], citations=tuple(citations[:200]), truncated=truncated
+                result_text=answer[:50_000],
+                citations=tuple(citations[:200]),
+                truncated=truncated or answer_truncated or citations_truncated,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="The SQL query is invalid") from exc
