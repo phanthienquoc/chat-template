@@ -1566,12 +1566,10 @@ class PostgresDocumentRepository:
                        m.chunk_ids
                 FROM document_deletion_operations o
                 JOIN documents d ON d.tenant_id = o.tenant_id AND d.doc_id = o.doc_id
-                JOIN LATERAL (
-                    SELECT doc_version_hash, object_key
-                    FROM document_versions
-                    WHERE tenant_id = o.tenant_id AND doc_id = o.doc_id
-                    ORDER BY created_at DESC LIMIT 1
-                ) v ON true
+                LEFT JOIN document_versions v
+                  ON v.tenant_id = d.tenant_id
+                 AND v.doc_id = d.doc_id
+                 AND v.doc_version_hash = d.current_version_hash
                 LEFT JOIN LATERAL (
                     SELECT array_agg(DISTINCT chunks.chunk_id ORDER BY chunks.chunk_id) AS chunk_ids
                     FROM chunk_manifest cm
@@ -1587,6 +1585,8 @@ class PostgresDocumentRepository:
             row = await cursor.fetchone()
             if row is None:
                 raise KeyError("deletion operation not found")
+            if row.get("doc_version_hash") is None or row.get("object_key") is None:
+                raise DocumentVersionUnavailable("document current version is unresolved")
             chunk_ids = tuple(row["chunk_ids"] or ())
             if not chunk_ids or any(not item for item in chunk_ids) or len(set(chunk_ids)) != len(chunk_ids):
                 raise ValueError("complete persisted chunk manifest is required before deletion")
