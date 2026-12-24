@@ -6,6 +6,7 @@ import secrets
 from collections.abc import Callable
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from rag_contracts.auth import TenantContext
@@ -65,6 +66,38 @@ def create_app(
                 code=code, message=message, retryable=retryable
             ).model_dump(mode="json"),
         )
+
+    @app.exception_handler(HTTPException)
+    async def internal_http_error(request: Request, exc: HTTPException) -> JSONResponse:
+        if not request.url.path.startswith("/internal/"):
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"detail": exc.detail},
+                headers=exc.headers,
+            )
+        mapping = {
+            401: ("UNAUTHENTICATED", "Internal authentication failed", False),
+            403: ("FORBIDDEN", "Operation is not permitted", False),
+            404: ("NOT_FOUND", "Resource not found", False),
+            409: ("CONFLICT", "Request conflicts with current state", False),
+            422: ("INVALID_ARGUMENT", "Request arguments are invalid", False),
+            429: ("RATE_LIMITED", "Request rate limit exceeded", True),
+            503: ("UNAVAILABLE", "Internal service is unavailable", True),
+        }
+        code, message, retryable = mapping.get(
+            exc.status_code, ("INTERNAL", "Internal request failed", False)
+        )
+        return downstream_error(exc.status_code, code, message, retryable=retryable)
+
+    @app.exception_handler(RequestValidationError)
+    async def internal_validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        if request.url.path.startswith("/internal/"):
+            return downstream_error(
+                422, "INVALID_ARGUMENT", "Request arguments are invalid"
+            )
+        return JSONResponse(status_code=422, content={"detail": "Request validation failed"})
 
     @app.get("/health")
     async def health() -> dict[str, str]:
