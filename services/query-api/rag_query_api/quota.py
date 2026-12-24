@@ -81,6 +81,36 @@ class QuotaAwareRagQueryService(RagQueryService):
         self.delegate = delegate
         self.quota_manager = quota_manager
 
+    async def retrieve_items(
+        self, query: str, *, tenant: TenantContext, top_k: int,
+        metadata_filters: dict[str, Any],
+    ):
+        try:
+            await self.quota_manager.consume_request(tenant.tenant_id)
+        except TenantQuotaExceeded as exc:
+            raise _quota_http_error(exc) from exc
+        return await self.delegate.retriever.retrieve(
+            query, tenant=tenant, top_k=top_k, metadata_filters=metadata_filters
+        )
+
+    async def run_analytics(
+        self, question: str, *, tenant: TenantContext, dataset_id: str
+    ):
+        if self.delegate.analytical_handler is None:
+            raise NotImplementedError("analytical query handler is not configured")
+        try:
+            await self.quota_manager.consume_request(tenant.tenant_id)
+        except TenantQuotaExceeded as exc:
+            raise _quota_http_error(exc) from exc
+        token = _current_tenant_id.set(tenant.tenant_id)
+        try:
+            answer, citations, truncated = await self.delegate.analytical_handler.run_bounded(
+                question, tenant=tenant, filters={"dataset_ids": [dataset_id]}
+            )
+            return answer, tuple(citations), truncated
+        finally:
+            _current_tenant_id.reset(token)
+
     async def query(
         self,
         question: str,
