@@ -14,7 +14,7 @@ from psycopg.rows import dict_row
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestStatus, SourceType
 from rag_contracts.models import AclUpdate
-from rag_contracts.ports.document_repository import DocumentCreate
+from rag_contracts.ports.document_repository import DocumentCreate, DocumentVersionUnavailable
 from rag_storage.postgres_repository import PostgresDocumentRepository
 
 
@@ -1218,3 +1218,177 @@ async def test_qa0030_snapshot_replay_rejects_duplicate_version_identity():
         raise
     with pytest.raises(ValueError, match="duplicate version resources"):
         await repository.load_deletion_snapshot(tenant_id=tenant_id, operation_id=operation.operation_id)
+
+
+@pytest.mark.asyncio
+async def test_current_version_pointer_and_bounded_document_listing():
+    tenant_id = f"it-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    for index in range(3):
+        doc_id = f"doc-{index:02d}"
+        await repository.create_document(
+            DocumentCreate(
+                tenant_id=tenant_id,
+                doc_id=doc_id,
+                owner_id="owner-1",
+                filename=f"{doc_id}.pdf",
+                source_type=SourceType.PDF,
+                object_key=f"{tenant_id}/{doc_id}/{doc_id}.pdf",
+                checksum_sha256=f"{index + 1:064x}",
+                size_bytes=64,
+            )
+        )
+
+    page = await repository.list_documents(tenant_id, limit=2)
+    assert [item.doc_id for item in page.documents] == ["doc-00", "doc-01"]
+    assert page.truncated is True
+    assert len(page.documents) == 2
+
+    last_page = await repository.list_documents(tenant_id, limit=3)
+    assert [item.doc_id for item in last_page.documents] == ["doc-00", "doc-01", "doc-02"]
+    assert last_page.truncated is False
+
+    assert (await repository.get_document(tenant_id, "doc-01")).doc_version_hash == f"{2:064x}"
+
+
+@pytest.mark.asyncio
+async def test_document_listing_validates_limit_and_is_tenant_scoped():
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    for invalid in (0, -1, 501):
+        with pytest.raises(ValueError, match="limit"):
+            await repository.list_documents("tenant-unused", limit=invalid)
+    assert (await repository.list_documents(f"other-{uuid4().hex}")).documents == ()
+
+
+@pytest.mark.asyncio
+async def test_get_document_uses_pointer_not_timestamp_or_hash_order():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    first_hash = "a" * 64
+    second_hash = "f" * 64
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id, doc_id=doc_id, owner_id="owner-1",
+            filename="versioned.pdf", source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/first.pdf",
+            checksum_sha256=first_hash, size_bytes=64,
+        )
+    )
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute("SELECT set_config('app.tenant_id', %s, true)", (tenant_id,))
+            await connection.execute(
+                """
+                INSERT INTO document_versions
+                    (tenant_id, doc_id, doc_version_hash, object_key, size_bytes, status)
+                VALUES (%s, %s, %s, %s, %s, 'UPLOADED')
+                """,
+                (tenant_id, doc_id, second_hash, f"{tenant_id}/{doc_id}/second.pdf", 96),
+            )
+            await connection.execute(
+                "UPDATE documents SET current_version_hash = %s WHERE tenant_id = %s AND doc_id = %s",
+                (first_hash, tenant_id, doc_id),
+            )
+    selected = await repository.get_document(tenant_id, doc_id)
+    assert selected is not None
+    assert selected.doc_version_hash == first_hash
+
+
+@pytest.mark.asyncio
+async def test_unresolved_legacy_current_version_fails_closed():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id, doc_id=doc_id, owner_id="owner-1",
+            filename="legacy.pdf", source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/legacy.pdf",
+            checksum_sha256="9" * 64, size_bytes=64,
+        )
+    )
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute("SELECT set_config('app.tenant_id', %s, true)", (tenant_id,))
+            await connection.execute(
+                "UPDATE documents SET current_version_hash = NULL WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+    with pytest.raises(DocumentVersionUnavailable):
+        await repository.get_document(tenant_id, doc_id)
+    with pytest.raises(DocumentVersionUnavailable):
+        await repository.list_documents(tenant_id)
+
+
+@pytest.mark.asyncio
+async def test_load_deletion_context_uses_current_pointer_not_newer_timestamp():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    first_hash = "a" * 64
+    second_hash = "f" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id, doc_id=doc_id, owner_id="owner-1",
+            filename="versioned.pdf", source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/first.pdf",
+            checksum_sha256=first_hash, size_bytes=64,
+        )
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, first_hash, "v1", ("current-chunk",))
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute("SELECT set_config('app.tenant_id', %s, true)", (tenant_id,))
+            await connection.execute(
+                """
+                INSERT INTO document_versions
+                    (tenant_id, doc_id, doc_version_hash, object_key, size_bytes, status, created_at)
+                VALUES (%s, %s, %s, %s, %s, 'UPLOADED', now() + interval '1 day')
+                """,
+                (tenant_id, doc_id, second_hash, f"{tenant_id}/{doc_id}/newer-audit-time.pdf", 96),
+            )
+            await connection.execute(
+                "UPDATE documents SET current_version_hash = %s WHERE tenant_id = %s AND doc_id = %s",
+                (first_hash, tenant_id, doc_id),
+            )
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-pointer-version"
+    )
+    context = await repository.load_deletion_context(
+        tenant_id=tenant_id, operation_id=operation.operation_id
+    )
+    assert context.doc_version_hash == first_hash
+    assert context.object_key == f"{tenant_id}/{doc_id}/first.pdf"
+    assert context.chunk_ids == ("current-chunk",)
+
+
+@pytest.mark.asyncio
+async def test_load_deletion_context_fails_closed_for_unresolved_current_pointer():
+    tenant_id = f"it-{uuid4().hex}"
+    doc_id = f"doc-{uuid4().hex}"
+    checksum = "c" * 64
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    await repository.create_document(
+        DocumentCreate(
+            tenant_id=tenant_id, doc_id=doc_id, owner_id="owner-1",
+            filename="legacy.pdf", source_type=SourceType.PDF,
+            object_key=f"{tenant_id}/{doc_id}/legacy.pdf",
+            checksum_sha256=checksum, size_bytes=64,
+        )
+    )
+    await repository.put_chunk_manifest(tenant_id, doc_id, checksum, "v1", ("legacy-chunk",))
+    operation = await repository.begin_deletion(
+        tenant=tenant_context(tenant_id), doc_id=doc_id, idempotency_key="delete-unresolved-pointer"
+    )
+    async with await AsyncConnection.connect(DATABASE_URL or "") as connection:
+        async with connection.transaction():
+            await connection.execute("SELECT set_config('app.tenant_id', %s, true)", (tenant_id,))
+            await connection.execute(
+                "UPDATE documents SET current_version_hash = NULL WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+    with pytest.raises(DocumentVersionUnavailable):
+        await repository.load_deletion_context(
+            tenant_id=tenant_id, operation_id=operation.operation_id
+        )
