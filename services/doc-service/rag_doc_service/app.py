@@ -6,15 +6,24 @@ import secrets
 from collections.abc import Callable
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 
 from rag_contracts.auth import TenantContext
 from rag_contracts.events import IngestJob
 from rag_contracts.models import AclUpdate, DocumentIngestContext, UploadRequest, UploadUrl
+from rag_contracts.mcp_http import (
+    AccessibleSourcesResponse,
+    DownstreamError,
+    CsvSchemaResponse,
+    DocumentMetadataResponse,
+)
+from rag_contracts.events import SourceType
+from rag_contracts.ports.document_repository import CsvSchemaUnavailable
 from rag_contracts.ports.document_repository import DocumentVersionUnavailable
 from rag_contracts.ports.errors import ProviderUnavailable
 from rag_core.auth.fastapi import require_scope
 from rag_core.observability import RequestContextMiddleware
-from rag_doc_service.service import DocumentService
+from rag_doc_service.service import DocumentPageUnavailable, DocumentService
 
 
 def create_app(
@@ -26,7 +35,7 @@ def create_app(
     app = FastAPI(title="RAG Document Service", version="1.0.0")
     app.state.document_service = service
 
-    def require_internal(request: Request) -> None:
+    def require_internal(request: Request) -> tuple[str, str]:
         if not service_token:
             raise HTTPException(status_code=503, detail="Internal service authentication is not configured")
         expected = f"Bearer {service_token}"
@@ -37,6 +46,25 @@ def create_app(
                 detail="Internal service token required",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        tenant_id = request.headers.get("x-rag-tenant-id", "")
+        principal_id = request.headers.get("x-rag-principal-id", "")
+        if (
+            not tenant_id or not principal_id
+            or len(tenant_id) > 128 or len(principal_id) > 128
+            or tenant_id.strip() != tenant_id or principal_id.strip() != principal_id
+        ):
+            raise HTTPException(status_code=401, detail="Verified internal identity required")
+        return tenant_id, principal_id
+
+    def downstream_error(
+        status_code: int, code: str, message: str, *, retryable: bool = False
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status_code,
+            content=DownstreamError(
+                code=code, message=message, retryable=retryable
+            ).model_dump(mode="json"),
+        )
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -161,6 +189,71 @@ def create_app(
             raise HTTPException(status_code=503, detail="Document version is temporarily unavailable") from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Document not found") from exc
+
+    @app.get(
+        "/internal/v1/mcp/sources",
+        response_model=AccessibleSourcesResponse,
+    )
+    async def list_mcp_sources(
+        request: Request,
+        source_type: SourceType | None = None,
+    ) -> AccessibleSourcesResponse | JSONResponse:
+        tenant_id, principal_id = require_internal(request)
+        try:
+            return await service.list_accessible_sources(
+                tenant_id, principal_id, source_type=source_type
+            )
+        except DocumentVersionUnavailable:
+            return downstream_error(503, "UNAVAILABLE", "Document metadata is temporarily unavailable", retryable=True)
+        except (ValueError, CsvSchemaUnavailable):
+            return downstream_error(503, "UNAVAILABLE", "Source listing is temporarily unavailable", retryable=True)
+
+    @app.get(
+        "/internal/v1/mcp/documents/{doc_id}/metadata",
+        response_model=DocumentMetadataResponse,
+    )
+    async def get_mcp_document_metadata(
+        doc_id: str, request: Request
+    ) -> DocumentMetadataResponse | JSONResponse:
+        tenant_id, principal_id = require_internal(request)
+        try:
+            return await service.get_document_metadata(tenant_id, principal_id, doc_id)
+        except KeyError:
+            return downstream_error(404, "NOT_FOUND", "Document not found")
+        except DocumentVersionUnavailable:
+            return downstream_error(503, "UNAVAILABLE", "Document metadata is temporarily unavailable", retryable=True)
+
+    @app.get("/internal/v1/mcp/documents/{doc_id}/pages/{page_number}")
+    async def get_mcp_document_page(
+        doc_id: str, page_number: int, request: Request
+    ) -> JSONResponse:
+        tenant_id, principal_id = require_internal(request)
+        try:
+            await service.authorize_document_page(
+                tenant_id, principal_id, doc_id, page_number
+            )
+        except KeyError:
+            return downstream_error(404, "NOT_FOUND", "Document not found")
+        except ValueError:
+            return downstream_error(422, "INVALID_ARGUMENT", "page_number must be >= 1")
+        except DocumentPageUnavailable:
+            return downstream_error(503, "UNAVAILABLE", "Document page content is unavailable", retryable=True)
+        return downstream_error(503, "UNAVAILABLE", "Document page content is unavailable", retryable=True)
+
+    @app.get(
+        "/internal/v1/mcp/csv-datasets/{dataset_id}/schema",
+        response_model=CsvSchemaResponse,
+    )
+    async def get_mcp_csv_schema(
+        dataset_id: str, request: Request
+    ) -> CsvSchemaResponse | JSONResponse:
+        tenant_id, principal_id = require_internal(request)
+        try:
+            return await service.get_csv_schema(tenant_id, principal_id, dataset_id)
+        except KeyError:
+            return downstream_error(404, "NOT_FOUND", "CSV dataset not found")
+        except CsvSchemaUnavailable:
+            return downstream_error(503, "UNAVAILABLE", "CSV schema is temporarily unavailable", retryable=True)
 
     app.add_middleware(RequestContextMiddleware)
     return app
