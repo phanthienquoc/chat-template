@@ -30,6 +30,10 @@ ResponseT = TypeVar("ResponseT", bound=ContractModel)
 class DocServiceUnavailable(RuntimeError):
     """The internal document service failed or returned an invalid response."""
 
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class DocServiceClient:
     """Call only authenticated internal doc-service routes with verified identity."""
@@ -103,7 +107,7 @@ class DocServiceClient:
                                 "doc-service rejected the internal request "
                                 f"(HTTP {response.status_code})"
                             )
-                        raise DocServiceUnavailable(message)
+                        raise DocServiceUnavailable(message, status_code=response.status_code)
                     chunks: list[bytes] = []
                     size = 0
                     async for chunk in response.aiter_bytes():
