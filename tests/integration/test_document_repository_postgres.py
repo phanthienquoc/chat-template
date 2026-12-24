@@ -1218,3 +1218,43 @@ async def test_qa0030_snapshot_replay_rejects_duplicate_version_identity():
         raise
     with pytest.raises(ValueError, match="duplicate version resources"):
         await repository.load_deletion_snapshot(tenant_id=tenant_id, operation_id=operation.operation_id)
+
+
+@pytest.mark.asyncio
+async def test_current_version_pointer_and_bounded_document_listing():
+    tenant_id = f"it-{uuid4().hex}"
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    for index in range(3):
+        doc_id = f"doc-{index:02d}"
+        await repository.create_document(
+            DocumentCreate(
+                tenant_id=tenant_id,
+                doc_id=doc_id,
+                owner_id="owner-1",
+                filename=f"{doc_id}.pdf",
+                source_type=SourceType.PDF,
+                object_key=f"{tenant_id}/{doc_id}/{doc_id}.pdf",
+                checksum_sha256=f"{index + 1:064x}",
+                size_bytes=64,
+            )
+        )
+
+    page = await repository.list_documents(tenant_id, limit=2)
+    assert [item.doc_id for item in page.documents] == ["doc-00", "doc-01"]
+    assert page.truncated is True
+    assert len(page.documents) == 2
+
+    last_page = await repository.list_documents(tenant_id, limit=3)
+    assert [item.doc_id for item in last_page.documents] == ["doc-00", "doc-01", "doc-02"]
+    assert last_page.truncated is False
+
+    assert (await repository.get_document(tenant_id, "doc-01")).doc_version_hash == f"{2:064x}"
+
+
+@pytest.mark.asyncio
+async def test_document_listing_validates_limit_and_is_tenant_scoped():
+    repository = PostgresDocumentRepository(database_url=DATABASE_URL or "")
+    for invalid in (0, -1, 501):
+        with pytest.raises(ValueError, match="limit"):
+            await repository.list_documents("tenant-unused", limit=invalid)
+    assert (await repository.list_documents(f"other-{uuid4().hex}")).documents == ()
