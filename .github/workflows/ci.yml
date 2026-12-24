@@ -69,12 +69,14 @@ jobs:
         run: bash .ci/scripts/bootstrap.sh
       - name: Unit and contract tests across the workspace
         run: bash .ci/scripts/ci.sh unit-contract
-      - name: Upload JUnit report
+      - name: Upload JUnit and coverage reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ci-unit-contract-report
-          path: ${{ env.CI_REPORT_DIR }}/unit-contract.xml
+          path: |
+            ${{ env.CI_REPORT_DIR }}/unit-contract.xml
+            ${{ env.CI_REPORT_DIR }}/unit-contract-coverage.xml
           if-no-files-found: ignore
           retention-days: 7
 
@@ -131,11 +133,13 @@ jobs:
         run: bash .ci/scripts/bootstrap.sh
       - name: Apply migrations and run PostgreSQL/Redis integration tests
         run: bash .ci/scripts/ci.sh integration
-      - name: Upload integration JUnit report
+      - name: Upload integration JUnit and coverage reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ci-integration-report
-          path: ${{ env.CI_REPORT_DIR }}/integration.xml
+          path: |
+            ${{ env.CI_REPORT_DIR }}/integration.xml
+            ${{ env.CI_REPORT_DIR }}/integration-coverage.xml
           if-no-files-found: ignore
           retention-days: 7
