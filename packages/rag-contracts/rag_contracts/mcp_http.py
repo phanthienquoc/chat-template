@@ -5,6 +5,7 @@ contain no tenant or principal fields: identity is derived from verified auth.
 """
 from __future__ import annotations
 
+import math
 from typing import Annotated, Literal
 
 from pydantic import Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator
@@ -37,6 +38,8 @@ class CsvSemanticQueryRequest(ContractModel):
         for item in value.values():
             if isinstance(item, str) and len(item) > 1024:
                 raise ValueError("filter string values must not exceed 1024 characters")
+            if isinstance(item, float) and not math.isfinite(item):
+                raise ValueError("filter float values must be finite JSON numbers")
         return value
 
 
