@@ -69,7 +69,7 @@ This is a narrow clarification of QA-0032 §1.1, not a replacement for QA-0032. 
 
 ## 6. SA decision / Quyết định của SA — APPROVED
 
-**Approve Option A: use an immutable typed `DocumentListing` result.** The shared repository port and PostgreSQL adapter must return `DocumentListing`, not a tuple. Define the type beside the existing `DocumentSnapshot`/`DocumentRepository` port in the shared storage package (not in MCP HTTP DTOs), as a frozen, slotted value object:
+**Approve Option A: use an immutable typed `DocumentListing` result.** The shared repository port and PostgreSQL adapter must return `DocumentListing`, not a tuple. Define the type beside the existing `DocumentSnapshot`/`DocumentRepository` port in `packages/rag-contracts/rag_contracts/ports/document_repository.py` (the shared contracts package) (not in MCP HTTP DTOs), as a frozen, slotted value object:
 
 ```python
 @dataclass(frozen=True, slots=True)
