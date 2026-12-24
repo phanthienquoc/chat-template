@@ -48,13 +48,13 @@ class CsvAnalyticsHandler:
         self.dataset_resolver = dataset_resolver
         self.max_rows = max_rows
 
-    async def run(
+    async def run_bounded(
         self,
         question: str,
         *,
         tenant: TenantContext,
         filters: dict[str, Any],
-    ) -> tuple[str, Sequence[Citation]]:
+    ) -> tuple[str, Sequence[Citation], bool]:
         datasets = list(await self.dataset_resolver.resolve(tenant))
         requested_ids = filters.get("dataset_ids")
         if requested_ids is not None:
@@ -65,7 +65,7 @@ class CsvAnalyticsHandler:
             requested = set(requested_ids)
             datasets = [dataset for dataset in datasets if dataset.dataset_id in requested]
         if not datasets:
-            return "No accessible CSV datasets are available for this tenant.", ()
+            return "No accessible CSV datasets are available for this tenant.", (), False
 
         table_to_dataset: dict[str, DatasetDefinition] = {}
         for dataset in datasets:
@@ -95,7 +95,7 @@ class CsvAnalyticsHandler:
         guarded_sql = guard_readonly_sql(
             generated_sql,
             allowed_tables=frozenset(table_to_dataset),
-            max_rows=self.max_rows,
+            max_rows=self.max_rows + 1,
         )
         rows = await self.sql_store.fetch_readonly(
             guarded_sql,
@@ -103,10 +103,12 @@ class CsvAnalyticsHandler:
             tenant=tenant,
             allowed_datasets=frozenset(dataset.dataset_id for dataset in datasets),
             allowed_tables=frozenset(table_to_dataset),
-            max_rows=self.max_rows,
+            max_rows=self.max_rows + 1,
         )
         if not rows:
-            return "The accessible datasets returned no matching rows.", ()
+            return "The accessible datasets returned no matching rows.", (), False
+        truncated = len(rows) > self.max_rows
+        rows = rows[:self.max_rows]
 
         citations: list[Citation] = []
         used_tables = {
@@ -151,7 +153,15 @@ class CsvAnalyticsHandler:
             temperature=0.0,
             max_tokens=1200,
         )
-        return answer.text, tuple(citations)
+        return answer.text, tuple(citations), truncated
+
+    async def run(
+        self, question: str, *, tenant: TenantContext, filters: dict[str, Any]
+    ) -> tuple[str, Sequence[Citation]]:
+        answer, citations, _ = await self.run_bounded(
+            question, tenant=tenant, filters=filters
+        )
+        return answer, citations
 
     @staticmethod
     def _strip_sql_fence(value: str) -> str:
